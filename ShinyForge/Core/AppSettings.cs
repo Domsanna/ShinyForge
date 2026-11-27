@@ -86,6 +86,8 @@ public sealed class AppSettings
     public string SwitchScreenDevice { get; set; } = "";
     /// <summary>The Pokémon HOME box sorter's options (Services.HomeSorter) - Pokémon Automation's options plus ShinyForge's.</summary>
     public Services.HomeSorter.HomeSorterOptions HomeSorter { get; set; } = new();
+    /// <summary>The event distribution trade bot's choices (Services.EventTrade).</summary>
+    public Services.EventTrade.EventTradeOptions EventTrade { get; set; } = new();
     [JsonIgnore] public bool SwitchUsb => SwitchConnection.Equals("USB", StringComparison.OrdinalIgnoreCase);
     /// <summary>Session-only: remembered while ShinyForge runs, asked again after a restart (never saved to settings.json).</summary>
     [JsonIgnore]

@@ -171,6 +171,55 @@ internal sealed class SysBotSession : IDisposable
         return reply != null && reply.Length == size ? reply : null;
     }
 
+    /// <summary>Writes bytes into the game's heap (sys-botbase "poke").</summary>
+    public void Poke(uint heapOffset, ReadOnlySpan<byte> data) => Send($"poke 0x{heapOffset:X8} 0x{Convert.ToHexString(data)}");
+
+    /// <summary>Bytes from an absolute address (from <see cref="PointerAll"/>), or null.</summary>
+    public byte[]? PeekAbsolute(ulong address, int size)
+    {
+        var reply = _link.Request($"peekAbsolute 0x{address:X16} {size}", SysBotReply.Bytes);
+        return reply != null && reply.Length == size ? reply : null;
+    }
+
+    /// <summary>Bytes from the game's main module (sys-botbase "peekMain"), or null.</summary>
+    public byte[]? PeekMain(ulong offset, int size)
+    {
+        var reply = _link.Request($"peekMain 0x{offset:X16} {size}", SysBotReply.Bytes);
+        return reply != null && reply.Length == size ? reply : null;
+    }
+
+    /// <summary>Writes bytes at an absolute address (sys-botbase "pokeAbsolute").</summary>
+    public void PokeAbsolute(ulong address, ReadOnlySpan<byte> data) => Send($"pokeAbsolute 0x{address:X16} 0x{Convert.ToHexString(data)}");
+
+    /// <summary>
+    /// Follows a pointer chain (first jump from the game's main module, the last one added, not followed) and returns the
+    /// absolute address, or 0 when the chain can't be followed right now (e.g. the menu it points into isn't open).
+    /// </summary>
+    public ulong PointerAll(IReadOnlyList<long> jumps)
+    {
+        var reply = _link.Request("pointerAll" + string.Concat(jumps.Select(j => " " + j)), SysBotReply.Value);
+        if (reply == null) return 0;
+        if (_link.IsUsb) return reply.Length >= 8 ? BinaryPrimitives.ReadUInt64LittleEndian(reply) : 0;
+        var text = Encoding.ASCII.GetString(reply).Trim();
+        return ulong.TryParse(text, System.Globalization.NumberStyles.HexNumber, null, out var a) ? a : 0;
+    }
+
+    /// <summary>The running game's own version ("1.3.2"), or null when sys-botbase doesn't say.</summary>
+    public string? GameVersionText(int timeoutMs = 5000)
+    {
+        _link.ReadTimeoutMs = timeoutMs;
+        try { return _link.Request("game version", SysBotReply.Text) is { } v ? Encoding.ASCII.GetString(v).Replace(((char)0).ToString(), "").Trim() : null; }
+        catch (IOException) { return null; }
+        finally { _link.ReadTimeoutMs = 15000; }
+    }
+
+    /// <summary>Holds a button for <paramref name="holdMs"/>, then waits <paramref name="waitMs"/>.</summary>
+    public void PressAndHold(string button, int holdMs, int waitMs)
+    {
+        if (!_controller) throw new InvalidOperationException("This sys-botbase session is read-only.");
+        Send("press " + button); Thread.Sleep(holdMs); Send("release " + button); Thread.Sleep(waitMs);
+    }
+
     /// <summary>
     /// sys-botbase's version ("2.5", "3.33", ...), or null if it doesn't say. Very old versions don't know the command and
     /// never answer, so this waits only <paramref name="timeoutMs"/> (the session isn't usable afterwards if it timed out).

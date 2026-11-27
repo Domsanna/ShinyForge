@@ -516,6 +516,31 @@
     <li>New pokeldn versions show up in <b>Tools &amp; Updates</b>.</li>
   </ul>
   <p>For the portable version, pokeldn, esptool and the ESP32-S3 firmware can also sit in the <b>Backup Tools</b> folder. ShinyForge uses them from there.</p>
+
+  <h3 id="eventbot">Event distribution trade bot (Link Trades)</h3>
+  <p>Gives out event (Mystery Gift) Pokémon one trade after the other, like the distribution bots on stream. Open it on a Switch game's page: <b>Shiny Hunt card → Event trade bot</b>. Two ways to trade:</p>
+  <ul>
+    <li><b>Local wireless (offline, the default)</b> - through your <b>ESP32-S3 board with pokeldn</b>, the same board and app as <a href="#trades">Wireless trades</a>. The board itself is the trade partner: no Switch runs a bot and nothing goes online. Whoever wants the event searches for a local trade on their console near the board. ShinyForge runs pokeldn's trade host for the game in the background with up to six events queued per session, and starts the next session by itself. Needs pokeldn installed, its Wireless firmware on the board and prod.keys chosen (all in the Wireless trades window); close the pokeldn app and the HOME Box Sorter first, as only one program can use the board.</li>
+    <li><b>Online</b> (tick <b>Trade online</b>) - through a Switch 1 with Atmosphère + sys-botbase that runs the game, using ShinyForge's usual connection. Its Pokémon go out through box 1 slot 1 (backed up and put back when the bot stops).</li>
+  </ul>
+  <table>
+    <tr><th>Game</th><th>Local wireless (board) - what the other console does</th><th>Online (sys-botbase)</th></tr>
+    <tr><td>Sword / Shield</td><td>Y-Comm, Link Trade, local communication (the same Link Code if one is set)</td><td>Yes, game update 1.3.2</td></tr>
+    <tr><td>Brilliant Diamond / Shining Pearl</td><td>Pokémon Center 2F, Union Room (the same password if one is set), Y, Communicate, Trade Pokémon</td><td>Yes, game update 1.3.0</td></tr>
+    <tr><td>Legends: Arceus</td><td>Trade NPC in Jubilife Village, local trade, code (default 0000 0000)</td><td>Yes, game update 1.1.1</td></tr>
+    <tr><td>Scarlet / Violet</td><td>Poké Portal, Link Trade, offline, no Link Code</td><td>Yes, game update 4.0.0</td></tr>
+    <tr><td>Legends: Z-A</td><td>X, Link Play, Link Trade, Nearby Players, code (default 0000 0000)</td><td>Yes, game update 2.0.2</td></tr>
+    <tr><td>Let's Go, Pikachu! / Eevee!</td><td>X, Communicate, Local Communication, Trade, link code Pikachu, Pikachu, Pikachu</td><td>No</td></tr>
+    <tr><td>3DS and DS games</td><td colspan="2">No (their online services closed and the board speaks Switch local wireless only) - the events can be saved as files</td></tr>
+  </table>
+  <ul>
+    <li><b>Events come from PKHeX's own Mystery Gift database</b> (about 2,300 Pokémon cards), so new PKHeX versions bring new events. Every Pokémon is made by PKHeX and must pass its <b>legality check</b> before it's offered (pokeldn checks it again); a card that doesn't is skipped and named in the log. Events without their own OT get the OT in the window (local wireless) or the game's trainer (online).</li>
+    <li><b>Game-aware</b>: a game only offers its own cards, and version-only cards only in their version. PKHeX's data says the Shiny Koraidon card is received in <b>Violet</b> and the Shiny Miraidon card in <b>Scarlet</b>, so a Violet bot gives out shiny Koraidon and never shiny Miraidon (and the other way round).</li>
+    <li><b>Regions</b>: tick American / International (English), Chinese, European (French, German, Italian, Spanish), Japanese and/or Korean. A ticked region shows <b>its own events plus every worldwide event</b> (handed out in every region), never events only other regions had - e.g. American / International shows the English-language distributions and the worldwide ones, but no Japan-only or Korea-only events. A card handed out in two regions (e.g. JPN/ENG) shows under both. None ticked = every event. Copies are made in a ticked region's language.</li>
+    <li><b>Events</b>: search by name or card number, <b>Shiny events only</b>, tick the ones to give out (none ticked = all of them, in turn or in random order). <b>Save as files</b> writes them as PKHeX files - for any game.</li>
+    <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back is kept in its <b>Received</b> folder. Problems show up in the Health window with a fix list.</li>
+  </ul>
+  <div class="callout warn"><strong>Online trades</strong>They need Nintendo Switch Online, and your Switch goes online while running custom firmware - Nintendo can ban consoles it sees doing that. Local wireless through the board never goes online.</div>
 </section>
 
 <!-- ============================================================ 10 -->
@@ -843,7 +868,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Pokémon Automation Computer Control</td><td>The Pokémon Automation team (Mysticial and contributors). Personal, non-profit use</td><td>Linked and started from ShinyForge for unmodified Switches (not bundled)</td></tr>
     <tr><td>Zadig</td><td>Pete Batard (Akeo). GPL-3.0</td><td>Installs the WinUSB driver for the USB connection (you run it yourself)</td></tr>
     <tr><td>Atmosphère</td><td>SciresM and the Atmosphère-NX contributors. GPL-2.0</td><td>Switch custom firmware that runs sys-botbase</td></tr>
-    <tr><td>SysBot.NET</td><td>Kurt (kwsch) and contributors. AGPL-3.0</td><td>The bot framework behind SysBot.exe</td></tr>
+    <tr><td>SysBot.NET</td><td>Kurt (kwsch) and contributors. AGPL-3.0</td><td>The bot framework behind SysBot.exe; its trade bots' game memory locations and Link Trade steps, re-implemented in ShinyForge's event trade bot</td></tr>
     <tr><td>Sys-EncounterBot.NET</td><td>Manu098vm and contributors (a SysBot.NET fork)</td><td>Encounter bots for Let's Go, Sword/Shield, BD/SP, plus the FRLG routine</td></tr>
     <tr><td>FRLG RAM research</td><td>Lusamine (SysBot.NET <i>moarencounterbots</i>), also used by LegoFigure11's GRASS</td><td>FireRed/LeafGreen memory locations for the Switch</td></tr>
     <tr><td>Luma3DS &amp; Rosalina</td><td>AuroraWright, TuxSH and contributors. GPL-3.0</td><td>3DS custom firmware: InputRedirection and the debugger used for 3DS hunting</td></tr>
@@ -874,7 +899,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <h3>Wireless trades &amp; Checkpoint saves</h3>
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
-    <tr><td>pokeldn</td><td>Decryptu and contributors (Gr3nSkyDragon, ismailhasannnnnn, easyworld, capito27, DedHapp3n, elsardine6k7, junkmailkeep, MarcJa420, axechaso, FrozenGEE, Matcore962, gfaraujosousa). AGPL-3.0</td><td>Local wireless trades and Mystery Gift through an ESP32 board. Included as source (submodule) and as its official app and firmware</td></tr>
+    <tr><td>pokeldn</td><td>Decryptu and contributors (Gr3nSkyDragon, ismailhasannnnnn, easyworld, capito27, DedHapp3n, elsardine6k7, junkmailkeep, MarcJa420, axechaso, FrozenGEE, Matcore962, gfaraujosousa). AGPL-3.0</td><td>Local wireless trades and Mystery Gift through an ESP32 board, and the event trade bot's local wireless distribution (its trade hosts run headless). Included as source (submodule) and as its official app and firmware</td></tr>
     <tr><td>frlg-ldn-trade</td><td>MercuryEnigma, and tornadus (original), with trowgundam</td><td>The projects pokeldn grew from</td></tr>
     <tr><td>LDN library &amp; NintendoClients wiki</td><td>kinnay</td><td>The Switch local wireless protocol pokeldn builds on</td></tr>
     <tr><td>esptool</td><td>Espressif Systems and contributors. GPL-2.0</td><td>Installing the radio firmware on the ESP32-S3</td></tr>

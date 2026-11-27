@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `1.X.Z`: `X` goes up for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **Event distribution trade bot** (Switch game page → Shiny Hunt card → **Event trade bot**). Gives out event (Mystery Gift) Pokémon one trade after the other. **Local wireless (offline) by default, through the ESP32-S3 board with pokeldn**: the board is the trade partner, so no console runs a bot and nothing goes online - Sword/Shield, Brilliant Diamond/Shining Pearl, Legends: Arceus, Scarlet/Violet, Legends: Z-A and Let's Go. ShinyForge runs pokeldn's trade host in the background, six queued events per session, and counts every trade. Online trades on request through a Switch with sys-botbase (Sword/Shield 1.3.2, BDSP 1.3.0, Legends: Arceus 1.1.1, Scarlet/Violet 4.0.0, Z-A 2.0.2). 3DS/DS events can be saved as files.
+  - Events come from PKHeX's built-in Mystery Gift database (about 2,300 Pokémon cards, Gen 4 to Z-A), each one generated for the bot's trainer and checked by PKHeX's legality analysis before it's offered.
+  - Game-aware: each game only offers its own cards, version-only cards only in their version (a Violet bot gives out the Violet Shiny Koraidon card, never Scarlet's Shiny Miraidon).
+  - Region filter: American / International (English), Chinese, European, Japanese, Korean - a ticked region shows its own events plus every worldwide event, never events only other regions had; copies are made in a chosen region's language.
+  - Pick events by search, shiny only, or all; fixed or random Link Trade code; every trade logged to `Documents\ShinyForge\Event Trades\trades.csv`; online, box 1 slot 1 is backed up and put back when the bot stops.
+
 ## 1.6.0
 
 ### Added

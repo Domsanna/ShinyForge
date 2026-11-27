@@ -93,6 +93,19 @@ public static class ErrorDoctor
                 },
                 "Repair the data folder", () => Task.FromResult(RepairDataFolder()));
 
+        if (f == EventTrade.EventTradeRunner.Feature)
+            return new("The event trade bot stopped: " + m,
+                new[]
+                {
+                    "Local wireless: the ESP32-S3 board must be plugged in with pokeldn's Wireless firmware, and the pokeldn app and the HOME Box Sorter closed.",
+                    "Online: make sure the Switch is on, on the same network, and runs sys-botbase (Settings has its IP address).",
+                    "Open the game the bot is set to, load your save and stand on the overworld (Legends: Arceus: in front of Simona).",
+                    "The game must be on the update the bot names in its window - other updates move the game's memory.",
+                    "Check the Switch's internet connection and that Nintendo Switch Online is active, then start the bot again.",
+                    "If box 1 slot 1 wasn't put back, its backup is in Documents\\ShinyForge\\Event Trades.",
+                },
+                "Test the connection to the Switch", () => Task.Run(() => TestPort("Switch", s.SwitchIP, s.SwitchPort)));
+
         if (f == "Keep awake")
             return new("The computer went to sleep during a hunt or recording, which pauses everything.",
                 new[]

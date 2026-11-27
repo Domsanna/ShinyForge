@@ -1,6 +1,7 @@
 ﻿using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services;
+using ShinyForge.Services.EventTrade;
 using ShinyForge.UI;
 
 // Usage: SelfTest <workdir> [saves|sheet|record|live|deps|render]...
@@ -3185,5 +3186,184 @@ if (tests.Contains("homeplan"))
     var crc = ~ShinyForge.Services.HomeSorter.PaBotBase2.Crc32C(0xFFFFFFFF, "123456789"u8);
     Check(crc == 0xE3069283, $"CRC32C check value {crc:X8}");
 }
+// Event distribution trade bot: the catalogue's game / region filters, PKHeX legality of what it offers, the Link Trade code
+// presses. Offline - no Switch needed.
+if (tests.Contains("events"))
+{
+    var cat = EventCatalog.All;
+    Check(cat.Count > 1000, $"event catalogue: {cat.Count} event Pokémon cards from PKHeX's database");
+    var none = new EventFilter();
+    bool IsShinyMascot(EventEntry e, ushort species) => e.Species == species && e.Shiny;
+    var violet = EventCatalog.For(GameVersion.VL, none);
+    var scarlet = EventCatalog.For(GameVersion.SL, none);
+    // PKHeX's cards: Shiny Koraidon is received in Violet, Shiny Miraidon in Scarlet (RestrictVersion) - the bot follows the card
+    Check(violet.Any(e => IsShinyMascot(e, 1007)) && !violet.Any(e => IsShinyMascot(e, 1008)),
+        $"Violet bot offers the Violet card (shiny Koraidon) but not the Scarlet one (shiny Miraidon): {string.Join(", ", violet.Where(e => e.Species is 1007 or 1008 && e.Shiny).Select(e => e.SpeciesName))}");
+    Check(scarlet.Any(e => IsShinyMascot(e, 1008)) && !scarlet.Any(e => IsShinyMascot(e, 1007)),
+        $"Scarlet bot offers shiny Miraidon but not shiny Koraidon: {string.Join(", ", scarlet.Where(e => e.Species is 1007 or 1008 && e.Shiny).Select(e => e.SpeciesName))}");
+    Check(EventCatalog.For(GameVersion.SW, none).All(e => e.Gift is WC8) && EventCatalog.For(GameVersion.BD, none).All(e => e.Gift is WB8)
+          && EventCatalog.For(GameVersion.PLA, none).All(e => e.Gift is WA8) && EventCatalog.For(GameVersion.ZA, none).All(e => e.Gift is WA9),
+        "every game only gets its own cards (Sword: WC8, BDSP: WB8, Legends: Arceus: WA8, Z-A: WA9)");
+    var swOnly = EventCatalog.For(GameVersion.SW, none).Where(e => !EventCatalog.CanBeReceivedBy(e, GameVersion.SH)).ToList();
+    Console.WriteLine($"   Sword-only cards: {swOnly.Count} ({string.Join(", ", swOnly.Take(4))})");
+
+    // a ticked region = its own events + the worldwide ones, never another region's own (in every game that has events)
+    var jpn = new EventFilter { Regions = { EventRegion.Japan } };
+    var jpnSv = EventCatalog.For(GameVersion.SL, jpn).Concat(EventCatalog.For(GameVersion.VL, jpn)).ToList();
+    var jpnOnly = jpnSv.Where(e => !e.Worldwide).ToList();
+    Check(jpnOnly.Count > 0 && jpnOnly.All(e => e.Regions.Contains(EventRegion.Japan)) && jpnSv.Any(e => e.Worldwide)
+          && jpnSv.All(e => EventCatalog.LanguageFor(e, jpn) == 1),
+        $"Japanese filter (Scarlet/Violet): {jpnOnly.Count} Japanese distributions plus {jpnSv.Count - jpnOnly.Count} worldwide, every copy in Japanese (e.g. {jpnOnly.FirstOrDefault()})");
+    var wrong = new List<string>();
+    var missing = new List<string>();
+    foreach (var v in TradeGames.EventGames)
+    {
+        var all = EventCatalog.For(v, new EventFilter());
+        foreach (var r in EventRegions.All)
+        {
+            var shown = EventCatalog.For(v, new EventFilter { Regions = { r } });
+            var keys = shown.Select(e => e.Key + e.Title + string.Join(",", e.Languages)).ToHashSet();
+            wrong.AddRange(shown.Where(e => !e.Worldwide && !e.Regions.Contains(r)).Select(e => $"{TradeGames.Name(v)} {EventRegions.Short(r)}: {e}"));
+            missing.AddRange(all.Where(e => (e.Worldwide || e.Regions.Contains(r)) && !keys.Contains(e.Key + e.Title + string.Join(",", e.Languages)))
+                                .Select(e => $"{TradeGames.Name(v)} {EventRegions.Short(r)} lacks {e}"));
+        }
+    }
+    var worldCount = TradeGames.EventGames.Sum(v => EventCatalog.For(v, new EventFilter()).Count(e => e.Worldwide));
+    Check(wrong.Count == 0 && missing.Count == 0 && worldCount > 0,
+        $"every game, every region: only that region's events + all {worldCount} worldwide ones" +
+        (wrong.Count + missing.Count > 0 ? ": " + string.Join("; ", wrong.Concat(missing).Take(5)) : ""));
+    var engVl = EventCatalog.For(GameVersion.VL, new EventFilter { Regions = { EventRegion.International } });
+    Check(!engVl.Any(e => e.Languages.SequenceEqual(new[] { 1 }) || e.Languages.SequenceEqual(new[] { 8 })) && engVl.Any(e => e.Worldwide),
+        $"American / International (Violet): {engVl.Count} events, no Japan-only or Korea-only ones");
+    var eng = new EventFilter { Regions = { EventRegion.International } };
+    Check(EventCatalog.For(GameVersion.VL, eng).All(e => e.Languages.Contains(2)), "American/International filter: every card exists in English");
+    Check(EventCatalog.For(GameVersion.VL, new EventFilter { ShinyOnly = true }).All(e => e.Shiny), "shiny-only filter");
+    Check(EventCatalog.For(GameVersion.VL, new EventFilter { Search = "koraidon" }).All(e => e.SpeciesName == "Koraidon" || e.Title.Contains("Koraidon")), "search by species");
+
+    // what the bot would trade: generated for a trainer, legal by PKHeX, in the chosen language
+    var trainer = new SimpleTrainerInfo(GameVersion.VL) { OT = "Forge", TID16 = 12345, SID16 = 54321, Language = 2 };
+    if (jpnSv.FirstOrDefault(e => EventCatalog.CanBeReceivedBy(e, GameVersion.VL)) is { } jp)
+    {
+        var pk = EventCatalog.Generate(jp, GameVersion.VL, trainer, EventCatalog.LanguageFor(jp, jpn), out var why);
+        Check(pk != null && pk.Language == 1 && new LegalityAnalysis(pk).Valid, $"Japanese-only card made legal in Japanese: {jp} -> {(pk == null ? why : $"lang {pk.Language}, OT {pk.OriginalTrainerName}")}");
+    }
+    foreach (var v in new[] { GameVersion.SW, GameVersion.SH, GameVersion.BD, GameVersion.SP, GameVersion.PLA, GameVersion.SL, GameVersion.VL, GameVersion.ZA, GameVersion.GP, GameVersion.GE })
+    {
+        var tr = new SimpleTrainerInfo(v) { OT = "Forge", TID16 = 12345, SID16 = 54321, Language = 2 };
+        var list = EventCatalog.For(v, none);
+        int legal = 0;
+        var bad = new List<string>();
+        foreach (var e in list)
+        {
+            var pk = EventCatalog.Generate(e, v, tr, EventCatalog.LanguageFor(e, none), out var why);
+            if (pk != null && new LegalityAnalysis(pk).Valid && pk.Species == e.Species) legal++;
+            else bad.Add($"{e}: {why}");
+        }
+        // PKHeX itself can't make a few cards legal (e.g. three Z-A HOME gifts on 26.10.18) - those are skipped, never offered
+        Check(list.Count > 0 && legal * 3 >= list.Count * 2, $"{TradeGames.Name(v)}: {legal} of {list.Count} events generate legal (the rest are never offered)");
+        foreach (var b in bad.Take(3)) Console.WriteLine("     skipped " + b);
+    }
+    Check(!TradeGames.For(GameVersion.X).CanTrade && !TradeGames.For(GameVersion.HG).CanTrade && TradeGames.For(GameVersion.GP).CanTrade
+          && TradeGames.For(GameVersion.VL).CanTrade && TradeGames.For(GameVersion.SW).CanTrade && TradeGames.For(GameVersion.ZA).CanTrade,
+        "trade support: Switch games (Let's Go through the board) yes, 3DS / DS no");
+    // local wireless (offline) = the ESP32 board with pokeldn: every Switch game it trades in, Let's Go included; online = sys-botbase
+    Check(new[] { GameVersion.SW, GameVersion.SH, GameVersion.BD, GameVersion.SP, GameVersion.PLA, GameVersion.SL, GameVersion.VL, GameVersion.ZA, GameVersion.GP, GameVersion.GE }
+              .All(v => TradeGames.For(v).Board && BoardDistributor.HostFor(v) != null)
+          && !TradeGames.For(GameVersion.GP).Online && TradeGames.For(GameVersion.VL).Online && !new EventTradeOptions().Online,
+        "local wireless through the board is the default and covers SwSh, BDSP, PLA, SV, Z-A and Let's Go; online stays sys-botbase");
+    Check(BoardDistributor.CodeText(GameVersion.PLA, new EventTradeOptions(), null) == "0000 0000" && BoardDistributor.CodeText(GameVersion.SW, new EventTradeOptions(), 48261937) == "4826 1937"
+          && BoardDistributor.CodeText(GameVersion.VL, new EventTradeOptions(), 48261937) == "no Link Code" && BoardDistributor.CodeText(GameVersion.GP, new EventTradeOptions(), null) == "pikachu, pikachu, pikachu",
+        "board link codes per game (PLA default 0000 0000, SV none, Let's Go pictures)");
+    // the files pokeldn writes per trade: FILE, FILE-2, FILE-3 (BDSP: PREFIX_1, PREFIX_2) -> trades in order
+    var recvDir = Directory.CreateDirectory(Path.Combine(work, "board-received")).FullName;
+    foreach (var f in Directory.GetFiles(recvDir)) File.Delete(f);
+    foreach (var n in new[] { "sv-1.pk9", "sv-1-3.pk9", "sv-1-2.pk9", "sv-10.pk9", "bdsp-1_2.pb8", "bdsp-1_1.pb8" }) File.WriteAllText(Path.Combine(recvDir, n), "x");
+    var svFiles = BoardDistributor.ReceivedFiles(Path.Combine(recvDir, "sv-1.pk9"), BoardDistributor.HostFor(GameVersion.VL)!).Select(Path.GetFileName).ToList();
+    var bdFiles = BoardDistributor.ReceivedFiles(Path.Combine(recvDir, "bdsp-1"), BoardDistributor.HostFor(GameVersion.BD)!).Select(Path.GetFileName).ToList();
+    Check(svFiles.SequenceEqual(new[] { "sv-1.pk9", "sv-1-2.pk9", "sv-1-3.pk9" }) && bdFiles.SequenceEqual(new[] { "bdsp-1_1.pb8", "bdsp-1_2.pb8" }),
+        $"received files counted as trades in order: {string.Join(" ", svFiles)} | {string.Join(" ", bdFiles)}");
+    Check(TradeGames.FromGameId("sw_violet") == GameVersion.VL && TradeGames.FromGameId("sw_sword") == GameVersion.SW, "game page -> version");
+
+    // Link Trade code presses walk the number pad to the right digits (pad: 1-9 in rows, 0 below; from 0, up -> 8)
+    var codesOk = true;
+    foreach (var code in new[] { 0, 12345678, 90909090, 10000001, 99999999, 73914620 }.Concat(Enumerable.Range(0, 200).Select(_ => Random.Shared.Next(0, 100_000_000))))
+    {
+        int r = 0, c = 0; // on 1
+        var typed = "";
+        foreach (var b in TradeRoutine.CodePresses(code))
+        {
+            if (b == "A") { typed += r == 3 ? "0" : (r * 3 + c + 1).ToString(); continue; }
+            if (r == 3) { if (b == "DUP") { r = 2; c = 1; } continue; }
+            if (b == "DDOWN") { r++; if (r == 3) c = 1; }
+            else if (b == "DUP") r--;
+            else if (b == "DRIGHT") c++;
+            else if (b == "DLEFT") c--;
+            if (r < 0 || c < 0 || c > 2 || r > 3) { codesOk = false; break; }
+        }
+        if (typed != code.ToString("00000000")) { codesOk = false; Console.WriteLine($"   code {code:00000000} typed as {typed}"); }
+    }
+    Check(codesOk, "Link Trade code presses type every code correctly");
+}
+
+// Event trade bot window drawn to a picture (Violet, nothing started)
+if (tests.Contains("eventform"))
+{
+    InitUi();
+    AppSettings.Current.CheckUpdatesOnStart = false;
+    // an event ticked last time is ticked again while the window is built (that once crashed: BeginInvoke before the handle)
+    AppSettings.Current.EventTrade.Events = EventCatalog.For(GameVersion.VL, new EventFilter()).Where(e => e.Species == 1007 && e.Shiny).Select(e => e.Key).ToList();
+    var form = new EventTradeForm("sw_violet") { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) };
+    form.Show();
+    Application.DoEvents();
+    var list = form.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<CheckedListBox>()).FirstOrDefault()
+               ?? form.Controls.Cast<Control>().SelectMany(c => c.Controls.Cast<Control>()).OfType<CheckedListBox>().First();
+    Check(list.Items.Count > 0 && list.Items.Cast<EventEntry>().Any(e => e.Species == 1007 && e.Shiny), $"event window lists {list.Items.Count} Violet events incl. shiny Koraidon");
+    var regionBoxes = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll).Controls.OfType<CheckBox>()
+        .Where(c => EventRegions.All.Any(r => EventRegions.Label(r) == c.Text)).Select(c => c.Text).ToList();
+    Check(regionBoxes.Count == 5 && regionBoxes.SequenceEqual(regionBoxes.Order(StringComparer.CurrentCultureIgnoreCase)), $"regions in alphabetical order: {string.Join(" | ", regionBoxes)}");
+    // short window (a scaled 1080p screen): scrolled to the end, the last row must be fully visible
+    form.Height = 700;
+    Application.DoEvents();
+    var left = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll);
+    left.AutoScrollPosition = new Point(0, left.DisplayRectangle.Height);
+    Application.DoEvents();
+    var rows = left.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 1).ToList();
+    Check(rows.Last().Bottom <= left.ClientSize.Height && left.VerticalScroll.Visible,
+        $"event window 700 px high, scrolled down: last row ends at {rows.Last().Bottom}, visible area {left.ClientSize.Height}, scroll bar {left.VerticalScroll.Visible}");
+    Check(form.Height <= Screen.PrimaryScreen!.WorkingArea.Height, "event window fits the screen");
+    using var bmp = new Bitmap(form.Width, form.Height);
+    form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
+    var file = Path.Combine(work, "eventform.png");
+    bmp.Save(file);
+    Console.WriteLine("   window -> " + file);
+    form.Dispose();
+}
+
+// Event trade bot against the real Switch, READ-ONLY: running game + update, the bot's memory addresses, trainer, box 1 slot 1.
+// Presses nothing and never goes online (the session doesn't attach a controller).
+if (tests.Contains("eventlive"))
+{
+    var s = AppSettings.Current;
+    using var sb = new SysBotSession(s.SwitchIP, s.SwitchPort, controller: false);
+    var title = sb.TitleId();
+    var ver = sb.GameVersionText();
+    Console.WriteLine($"   running title {title ?? "(none)"}, game update {ver ?? "(unknown)"}");
+    var game = TradeGames.EventGames.Where(v => TradeGames.For(v).CanTrade).FirstOrDefault(v => TradeGames.TitleIds(v).Contains(title ?? ""));
+    if (game == 0) Console.WriteLine("   no tradeable game running - only the connection was checked");
+    else
+    {
+        var routine = TradeRoutine.Create(game, title, sb, l => Console.WriteLine("   " + l))!;
+        routine.Init();
+        var tr = routine.ReadTrainer();
+        Check(tr != null, $"{TradeGames.Name(game)}: trainer read from the game ({(tr == null ? "-" : $"OT length {tr.OT.Length}, language {tr.Language}")})");
+        var slot = routine.ReadSlotRaw();
+        Check(slot != null, $"{TradeGames.Name(game)}: box 1 slot 1 readable ({slot?.Length} bytes)");
+        var mon = routine.ReadSlot();
+        Check(slot != null && (mon == null ? slot.All(b => b == 0) : mon.ChecksumValid && mon.Species > 0),
+            $"{TradeGames.Name(game)}: box 1 slot 1 decodes: {(mon == null ? "empty" : $"{GameInfo.Strings.Species[mon.Species]} Lv. {mon.CurrentLevel}, checksum ok")}");
+        Console.WriteLine($"   flags: {routine.State()}");
+    }
+}
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures;

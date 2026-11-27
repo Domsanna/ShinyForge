@@ -265,7 +265,15 @@ public sealed class GamePage : UserControl
         sbb.Click += async (_, _) => await SysBotBaseMenu();
         var pa = new FancyButton("Pokémon Automation", Theme.GlyphPlay, Theme.PanelHi);
         pa.Click += async (_, _) => { if (await SysBotCurrent()) PokemonAutomationMenu(); };
-        card.Body.Controls.Add(Row(sbb, pa));
+        var row = Row(sbb, pa);
+        // event distribution trade bot (local wireless through the ESP32 board, or online) for the games it can trade in
+        if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
+        {
+            var events = new FancyButton("Event trade bot", Theme.GlyphSparkle, Theme.PanelHi);
+            events.Click += (_, _) => EventTradeForm.ShowFor(FindForm(), _game.Id);
+            row.Controls.Add(events);
+        }
+        card.Body.Controls.Add(row);
     }
 
     /// <summary>The whole page of an app like Pokémon HOME: only Pokémon Automation.</summary>
