@@ -155,7 +155,7 @@ public sealed class GamePage : UserControl, IDisposable
         var update = o.SelfBuilt ? "Open the download page" : "Update now";
         var r = await Dialogs.Show(this,
             $"SysBot.exe is version {o.Installed}, but {o.Latest} is out. Please update it before continuing." +
-            (o.SelfBuilt ? "\n\nYour copy is built from source (with your own routines, such as FRLG), so it's updated by getting the new source and building it again." : ""),
+            (o.SelfBuilt ? "\n\nYour copy is built from source (with your own routines), so it's updated by getting the new source and building it again." : ""),
             "SysBot update", update, "Continue without updating", Dialogs.Cancel);
         if (r == "Continue without updating") return true;
         if (r != update) return false;

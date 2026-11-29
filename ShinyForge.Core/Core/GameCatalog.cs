@@ -8,7 +8,7 @@ public enum Platform { GB, GBC, GBA, NDS, N3DS, Switch }
 public enum BotKind
 {
     None,
-    FrlgSwitch,     // our FRLG bot (Python or the SysBot FRLG_EncounterBot routine)
+    FrlgSwitch,     // ShinyForge's own FireRed / LeafGreen hunter (Python)
     SysBotLGPE,
     SysBotSWSH,
     SysBotBDSP,

@@ -9,8 +9,8 @@ public sealed record HuntOption(string Key, string Title, string Description);
 /// <summary>Starts the right shiny-hunting bot for a game: the ShinyForge Python bot or SysBot.exe with a routine pre-selected.</summary>
 public static class HuntService
 {
-    // PokeRoutineType values in Sys-EncounterBot (incl. the FRLG routine added there).
-    private const int LGPE = 2, SWSH = 4, BDSP = 6, FRLG = 7;
+    // PokeRoutineType values in Sys-EncounterBot.
+    private const int LGPE = 2, SWSH = 4, BDSP = 6;
 
     /// <summary>The bots for a game on this OS (SysBot.exe is a Windows program, so its options are Windows-only).</summary>
     public static List<HuntOption> OptionsFor(Game game) =>
@@ -23,8 +23,6 @@ public static class HuntService
             new("python", "ShinyForge hunter (Python)",
                 "Auto mode: detects where you are. Soft resets at legendary spots (Deoxys, birds, Mewtwo, Lugia/Ho-Oh, Snorlax), " +
                 "walks for wild encounters elsewhere, never runs from legendaries. Logs IVs/EVs/nature for every encounter."),
-            new("sysbot", "SysBot.exe - FRLG_EncounterBot",
-                "The same hunting logic inside Sys-EncounterBot (Auto / Static / Wild / Fishing modes)."),
         },
         BotKind.SysBotLGPE => new() { new("sysbot", "SysBot.exe - LGPE_EncounterBot", "Let's Go encounter bot (stationary, gifts, trades, GO Park, live stats).") },
         BotKind.SysBotSWSH => new() { new("sysbot", "SysBot.exe - SWSH_EncounterBot", "Sword/Shield encounter bot (resets, lines, dogs, Keldeo, Max Lair, eggs, live stats).") },
@@ -365,7 +363,11 @@ public static class HuntService
             throw new PlatformNotSupportedException("SysBot.exe (Sys-EncounterBot) runs only on Windows.");
         var sysbot = DependencyService.PathOf("SysBot.exe")
             ?? throw new FileNotFoundException($"SysBot.exe wasn't found on this PC or in the Backup Tools folder ({AppPaths.BackupToolsDir}). Set its path in Settings.", s.SysBotPath);
-        var routine = game.Bot switch { BotKind.SysBotLGPE => LGPE, BotKind.SysBotSWSH => SWSH, BotKind.SysBotBDSP => BDSP, _ => FRLG };
+        var routine = game.Bot switch
+        {
+            BotKind.SysBotLGPE => LGPE, BotKind.SysBotSWSH => SWSH, BotKind.SysBotBDSP => BDSP,
+            _ => throw new InvalidOperationException($"SysBot.exe has no hunt for Pokémon {game.Title} - ShinyForge's own hunter does it."),
+        };
         PrepareSysBotConfig(Path.Combine(Path.GetDirectoryName(sysbot)!, "config.json"), s.SwitchIP, s.SwitchPort, routine, game);
         Process.Start(new ProcessStartInfo(sysbot) { WorkingDirectory = Path.GetDirectoryName(sysbot)!, UseShellExecute = true });
     }

@@ -224,7 +224,7 @@ public static class DependencyService
 
     /// <summary>
     /// Downloads the latest Sys-EncounterBot.NET release (Manu098vm on GitHub, prebuilt zip) into ShinyForge's Tools folder.
-    /// Note: the official release doesn't contain custom routines added to a self-built copy (e.g. FRLG_EncounterBot).
+    /// Note: the official release doesn't contain custom routines added to a self-built copy.
     /// </summary>
     private static async Task<string> InstallSysBot(Action<string> progress)
     {
@@ -642,7 +642,7 @@ public static class DependencyService
 
     /// <summary>
     /// SysBot.exe (Sys-EncounterBot.NET). A copy ShinyForge downloaded is updated with one click. A copy built from source
-    /// (…\bin\…\SysBot.exe - e.g. with the user's own FRLG routine) is only reported: the download wouldn't have those routines.
+    /// (…\bin\…\SysBot.exe - e.g. with the user's own routines) is only reported: the download wouldn't have those routines.
     /// </summary>
     private static async Task<List<UpdateInfo>> CheckSysBot()
     {

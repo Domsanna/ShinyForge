@@ -19,7 +19,10 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
     to open links / folders, one edit-distance helper;
   - the 3DS controller speaks Luma3DS's InputRedirection itself (touch, ZL / ZR, C-stick, HOME / POWER) - Python and TPPFLUSH
     are no longer needed for it, and the state is re-sent every 50 ms so a lost "let go" can't leave a button held;
-  - "Install to this PC" in Settings is gone - the installer does that (with an uninstaller).
+  - "Install to this PC" in Settings is gone - the installer does that (with an uninstaller);
+  - FireRed / LeafGreen are hunted by ShinyForge's own hunter only (SysBot.exe's FRLG_EncounterBot option is gone - it did
+    the same, with fewer features: no RNG, auto-catch, hunter output or shiny clips). SysBot.exe still hunts Let's Go,
+    Sword/Shield and BD/SP.
 - Only one ShinyForge runs per data folder on every system (starting it again brings the open window forward).
 - An error inside a window no longer closes ShinyForge (it's reported in the health panel instead).
 - Excel trackers are always updated on a thread Excel's automation supports.
