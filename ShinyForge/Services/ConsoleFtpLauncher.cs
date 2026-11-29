@@ -2,9 +2,6 @@ using ShinyForge.Core;
 
 namespace ShinyForge.Services;
 
-/// <summary>A decoded picture: 3 bytes (R, G, B) per pixel, row by row.</summary>
-public sealed record RgbImage(int Width, int Height, byte[] Pixels);
-
 /// <summary>
 /// Starts the FTP app on the Switch so <see cref="ConsoleSdService"/> can read the SD card, using sys-botbase only:
 ///   1. the game must be closed (checked with getTitleID - the user closes it, ShinyForge never closes a game),
@@ -16,9 +13,6 @@ public sealed record RgbImage(int Width, int Height, byte[] Pixels);
 /// </summary>
 public static class ConsoleFtpLauncher
 {
-    /// <summary>JPEG → RGB. Set by each program at start (System.Drawing on Windows, Avalonia on macOS / Linux).</summary>
-    public static Func<byte[], RgbImage?>? Decode { get; set; }
-
     /// <summary>When set, every screenshot taken while looking through the Homebrew Menu is saved here (troubleshooting / SelfTest).</summary>
     public static string? ScreenshotDir { get; set; }
 
@@ -93,7 +87,7 @@ public static class ConsoleFtpLauncher
         foreach (var (name, icon, port) in Apps)
         {
             var path = Path.Combine(AppPaths.AssetsDir, "Homebrew", icon);
-            if (!File.Exists(path) || Decode?.Invoke(File.ReadAllBytes(path)) is not { } img) continue;
+            if (!File.Exists(path) || Images.Decode(File.ReadAllBytes(path)) is not { } img) continue;
             list.Add((name, port, Fingerprint(img, (0, 0, img.Width, img.Height))));
         }
         return list;
@@ -114,7 +108,6 @@ public static class ConsoleFtpLauncher
     /// </summary>
     public static int StartFtpApp(string host, int botPort, Action<string>? progress = null, CancellationToken ct = default)
     {
-        if (Decode == null) throw new InvalidOperationException("No image decoder is set up.");
         var refs = References();
         if (refs.Count == 0) throw new InvalidOperationException("The FTP app icons (Assets/Homebrew) are missing.");
         using var bot = new SysBotSession(host, botPort);
@@ -147,7 +140,7 @@ public static class ConsoleFtpLauncher
         {
             ct.ThrowIfCancellationRequested();
             Thread.Sleep(800);
-            if (bot.Screenshot() is not { } boot || Decode(boot) is not { } bootImg) continue;
+            if (bot.Screenshot() is not { } boot || Images.DecodeScreen(boot) is not { } bootImg) continue;
             var top = Fingerprint(bootImg, (0, 0, 1280, 30), 4);
             var logoGone = top.Average() > 12;   // the logo screen's top bar is black
             var now = Fingerprint(bootImg, IconBox).Concat(Fingerprint(bootImg, NameBox)).ToArray();
@@ -166,7 +159,7 @@ public static class ConsoleFtpLauncher
             ct.ThrowIfCancellationRequested();
             var shot = bot.Screenshot();
             if (shot != null && ScreenshotDir != null) { Directory.CreateDirectory(ScreenshotDir); File.WriteAllBytes(Path.Combine(ScreenshotDir, $"entry{index:000}.jpg"), shot); }
-            var img = shot == null ? null : Decode(shot);
+            var img = shot == null ? null : Images.DecodeScreen(shot);
             if (img == null) throw new IOException("Couldn't take a screenshot of the Switch.");
             var (name, port, _) = Identify(img, refs);
             if (name != null && !found.ContainsKey(name)) found[name] = (index, port);
@@ -194,7 +187,7 @@ public static class ConsoleFtpLauncher
         // Go back to it and make sure it's selected before pressing A.
         for (var i = index; i > target; i--) bot.Tap("DLEFT", 300);
         Thread.Sleep(300);
-        var check = bot.Screenshot() is { } s2 ? Decode(s2) : null;
+        var check = bot.Screenshot() is { } s2 ? Images.DecodeScreen(s2) : null;
         if (check == null || Identify(check, refs).Name != pick.Name)
             throw new IOException($"Lost the {pick.Name} entry in the Homebrew Menu - nothing was started.");
         progress?.Invoke($"Starting {pick.Name}...");

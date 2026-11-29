@@ -177,7 +177,7 @@ public static class SysBotBaseInstaller
     /// What a frozen sys-botbase means and what to do. sys-botbase-cpp freezes when it's asked for a screenshot while a game or
     /// the Homebrew Menu runs: its fixed 3 MB of memory can't hold it (std::bad_alloc in pixelPeek_cmd in its log.txt), its
     /// command thread dies and it still accepts connections but answers nothing until the Switch restarts. ShinyForge 1.4 and
-    /// its hunter take those screenshots from the capture card instead (<see cref="SwitchScreen"/>).
+    /// its hunter take those screenshots from the capture card instead (<see cref="CaptureCard"/>).
     /// </summary>
     public const string FrozenHelp =
         "sys-botbase accepts the connection but answers nothing - it froze. sys-botbase-cpp does that when it's asked for a screenshot " +
@@ -199,7 +199,7 @@ public static class SysBotBaseInstaller
     public static bool ScreenshotWorks(string host, int port, string? version)
     {
         if (version == null || version == Frozen) return false;
-        if (IsCpp(version) && !AppSettings.Current.SwitchUsb) return SwitchScreen.Grab() != null;
+        if (IsCpp(version) && !AppSettings.Current.SwitchUsb) return CaptureCard.GrabSwitch1() != null;
         try
         {
             using var bot = new SysBotSession(host, port, controller: false);

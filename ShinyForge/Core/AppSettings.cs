@@ -81,7 +81,7 @@ public sealed class AppSettings
     public string SwitchConnection { get; set; } = "WiFi";
     /// <summary>
     /// The capture card that shows the Switch, for screenshots while it runs sys-botbase-cpp ("" = found by itself: the
-    /// card the Switch games record from, else an Elgato / Game Capture card) - see Services.SwitchScreen.
+    /// card the Switch games record from, else an Elgato / Game Capture card) - see Services.CaptureCard.
     /// </summary>
     public string SwitchScreenDevice { get; set; } = "";
     /// <summary>The Pokémon HOME box sorter's options (Services.HomeSorter) - Pokémon Automation's options plus ShinyForge's.</summary>

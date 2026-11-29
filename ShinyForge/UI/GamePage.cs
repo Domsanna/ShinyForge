@@ -351,7 +351,7 @@ public sealed class GamePage : UserControl
             Text = (version == null ? (s.SwitchUsb ? IpPrompt.UsbMissing : $"Nothing answers at {s.SwitchIP}:{s.SwitchPort}. Is the Switch on, on WiFi, and running Atmosphère?") + "\n\n" : "") +
                    (frozen ? "⚠ " + SysBotBaseInstaller.FrozenHelp + "\n\n"
                     : cpp && !s.SwitchUsb && !shots ? "⚠ " + SysBotBaseInstaller.CppNeedsCaptureCard + " " + restoreHow + "\n\n"
-                    : cpp && !s.SwitchUsb ? $"✓ Screenshots come from the capture card ({SwitchScreen.Device()}): sys-botbase-cpp has too little memory for them while a game runs.\n\n"
+                    : cpp && !s.SwitchUsb ? $"✓ Screenshots come from the capture card ({CaptureCard.Switch1Device()}): sys-botbase-cpp has too little memory for them while a game runs.\n\n"
                     : version != null && !shots ? "⚠ It can't take screenshots on this Switch, and ShinyForge needs them to open games, find the FTP app and save. " + restoreHow + "\n\n" : "") +
                    $"Connection: {(s.SwitchUsb ? "USB cable" : "WiFi")}.\n\n" +
                    "sys-botbase-cpp (github.com/PokemonAutomation/sys-botbase-cpp, GPL-3.0) is a rewrite of sys-botbase with the same commands: " +

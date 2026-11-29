@@ -14,11 +14,8 @@ namespace ShinyForge.Services.HomeSorter;
 public static class HomeVision
 {
     /// <summary>OCR: (picture part, BCP-47 language or "") → text, or null when no OCR is available.</summary>
-    public static Func<RgbImage, string, string?>? Ocr { get; set; }
     /// <summary>OCR, every reading it can make (different sizes) - for text that must match a pattern, like "12/300".</summary>
-    public static Func<RgbImage, string, IEnumerable<string>>? OcrAll { get; set; }
     /// <summary>PNG → RGBA pixels (alpha kept), for Pokémon Automation's sprite sheets.</summary>
-    public static Func<byte[], (int W, int H, byte[] Rgba)?>? DecodeRgba { get; set; }
 
     public readonly record struct Box(double X, double Y, double W, double H);
 
@@ -59,7 +56,7 @@ public static class HomeVision
     private static int[] ReadStats(RgbImage img)
     {
         var r = new int[6];
-        if (OcrAll == null) return r;
+        if (!TextRecognition.Available) return r;
         var crops = StatBoxes.Select(b => Crop(img, b)).ToList();
         var bg = (crops[0].Pixels[0], crops[0].Pixels[1], crops[0].Pixels[2]);
         RgbImage Compose(bool sideBySide, int gap)
@@ -85,10 +82,10 @@ public static class HomeVision
             for (var k = 0; k < 6; k++) StatDigits.Learn(crops[k], r[k].ToString());
             return true;
         }
-        foreach (var text in OcrAll(Compose(false, 14), "en"))
+        foreach (var text in TextRecognition.ReadAll(Compose(false, 14), "en"))
             if (Take(text.Split('\n').Select(l => Regex.Replace(Digits(l), @"\D", "")).Where(l => l.Length > 0).ToList())) return r;
         foreach (var gap in new[] { 8, 16, 26, 40 })
-            foreach (var text in OcrAll(Compose(true, gap), "en"))
+            foreach (var text in TextRecognition.ReadAll(Compose(true, gap), "en"))
                 if (Take(Regex.Matches(Digits(text), @"\d+").Select(m => m.Value).ToList())) return r;
         // single digits (level 1 stats) defeat Windows OCR: read each number from learned digit shapes
         r = new int[6];
@@ -279,7 +276,7 @@ public static class HomeVision
         if (lead is < 1 or > 3) return null;
         var votes = new Dictionary<(int, int), int>();
         int? onesOnly = Enumerable.Range(0, lead).All(i => glyphs[i].Narrow) ? int.Parse(new string('1', lead)) : null;
-        var texts = OcrAll != null ? OcrAll(crop, "en") : Read(img, CounterBox) is { } one ? new[] { one } : Array.Empty<string>();
+        var texts = TextRecognition.Available ? TextRecognition.ReadAll(crop, "en") : Read(img, CounterBox) is { } one ? new[] { one } : Array.Empty<string>();
         foreach (var raw in texts)
         {
             var t = Regex.Replace(raw, @"[|lIi!\]\[]", "1").Replace('O', '0').Replace('o', '0').Replace(" ", "");
@@ -320,7 +317,7 @@ public static class HomeVision
     internal static IEnumerable<string> DebugGlyphs(RgbImage img)
     {
         var c = Crop(img, CounterBox);
-        var ocr = OcrAll != null ? string.Join(" | ", OcrAll(c, "en").Select(t => "'" + t + "'")) : "";
+        var ocr = TextRecognition.Available ? string.Join(" | ", TextRecognition.ReadAll(c, "en").Select(t => "'" + t + "'")) : "";
         return Glyphs(c).Select(g => $"[{g.X0}-{g.X1}{(g.Narrow ? " narrow" : "")}{(IsSlash(c, g.X0, g.X1) ? " slash" : "")}]").Append("ocr: " + ocr);
     }
 
@@ -340,7 +337,7 @@ public static class HomeVision
     /// <summary>OCR of the box number's characters copied apart with gaps (and nothing else) - checked against the narrow 1s.</summary>
     private static (int Box, int Total)? SpacedDigits(RgbImage crop, List<(int X0, int X1, bool Narrow)> glyphs, int lead)
     {
-        if (OcrAll == null) return null;
+        if (!TextRecognition.Available) return null;
         const int gap = 10;
         var w = glyphs.Take(lead).Sum(g => g.X1 - g.X0) + gap * (lead + 1);
         var h = crop.Height + 20;
@@ -352,7 +349,7 @@ public static class HomeVision
                 Buffer.BlockCopy(crop.Pixels, (y * crop.Width + x0) * 3, px, ((y + 10) * w + x) * 3, (x1 - x0) * 3);
             x += x1 - x0 + gap;
         }
-        foreach (var raw in OcrAll(new RgbImage(w, h, px), "en"))
+        foreach (var raw in TextRecognition.ReadAll(new RgbImage(w, h, px), "en"))
         {
             var t = Regex.Replace(raw, @"[|lIi!\]\[]", "1").Replace('O', '0').Replace('o', '0').Replace(" ", "");
             if (!Regex.IsMatch(t, @"^\d+$") || t.Length != lead) continue;
@@ -489,7 +486,7 @@ public static class HomeVision
     /// </summary>
     public static int? KeyboardLength(RgbImage img)
     {
-        var texts = OcrAll != null ? OcrAll(Crop(img, KeyboardCountBox), "en") : Read(img, KeyboardCountBox) is { } one ? new[] { one } : Array.Empty<string>();
+        var texts = TextRecognition.Available ? TextRecognition.ReadAll(Crop(img, KeyboardCountBox), "en") : Read(img, KeyboardCountBox) is { } one ? new[] { one } : Array.Empty<string>();
         foreach (var t in texts)
             if (Regex.Match(t.Replace(" ", "").Replace('O', '0').Replace('o', '0').Replace('l', '1').Replace('I', '1').Replace('|', '1'), @"(\d{1,2})/16") is { Success: true } m)
                 return int.Parse(m.Groups[1].Value);
@@ -668,7 +665,7 @@ public static class HomeVision
     public static int ReadDex(RgbImage img, string homeLanguage = "en")
     {
         var votes = new Dictionary<int, int>();
-        var texts = OcrAll != null ? OcrAll(Crop(img, DexBox), "en") : Read(img, DexBox) is { } one ? new[] { one } : Array.Empty<string>();
+        var texts = TextRecognition.Available ? TextRecognition.ReadAll(Crop(img, DexBox), "en") : Read(img, DexBox) is { } one ? new[] { one } : Array.Empty<string>();
         foreach (var raw in texts)
         {
             var t = raw.Trim();
@@ -824,7 +821,7 @@ public static class HomeVision
     {
         var crop = Crop(img, LevelBox);
         var glyphs = LevelGlyphs(crop);
-        foreach (var t in OcrAll != null ? OcrAll(crop, "en") : new[] { Read(img, LevelBox) ?? "" })
+        foreach (var t in TextRecognition.Available ? TextRecognition.ReadAll(crop, "en") : new[] { Read(img, LevelBox) ?? "" })
             if (Regex.Match(LevelDigits(t), @"(\d{1,3})\s*$") is { Success: true } lv
                 && int.Parse(lv.Groups[1].Value) is var l and >= 1 and <= 100
                 && (glyphs.Count == 0 || glyphs.Count == lv.Groups[1].Value.Length))
@@ -871,8 +868,8 @@ public static class HomeVision
     // ================================================================ OCR + pixels
     private static string? Read(RgbImage img, Box b, bool digits = false, string lang = "en")
     {
-        if (Ocr == null) return null;
-        var t = Ocr(Crop(img, b), lang.Length == 0 ? "en" : lang);
+        if (!TextRecognition.Available) return null;
+        var t = TextRecognition.Read(Crop(img, b), lang.Length == 0 ? "en" : lang);
         if (t == null) return null;
         t = t.Trim();
         if (digits) t = t.Replace('O', '0').Replace('o', '0').Replace('I', '1').Replace('l', '1');
@@ -966,7 +963,7 @@ public static class HomeVision
     /// </summary>
     public static class References
     {
-        private sealed record Sprite(string Name, int W, int H, byte[] Rgba);
+        private sealed record Sprite(string Name, int Width, int Height, byte[] Pixels);
         private static List<Sprite>? _balls, _types, _origins;
         private static readonly object Gate = new();
 
@@ -979,12 +976,12 @@ public static class HomeVision
                 if (_balls != null) return;
                 _balls = new(); _types = new(); _origins = new();
                 var res = Folder ?? DexTemplates.ResourceFolder();
-                if (res == null || DecodeRgba == null) return;
+                if (res == null) return;
                 try
                 {
                     var sheet = Path.Combine(res, "PokemonHome", "PokeballSprites.png");
                     var map = Path.Combine(res, "PokemonHome", "PokeballSprites.json");
-                    if (File.Exists(sheet) && File.Exists(map) && DecodeRgba(File.ReadAllBytes(sheet)) is { } s)
+                    if (File.Exists(sheet) && File.Exists(map) && Images.DecodeRgba(File.ReadAllBytes(sheet)) is { } s)
                     {
                         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(map));
                         var sw = doc.RootElement.GetProperty("spriteWidth").GetInt32();
@@ -995,15 +992,15 @@ public static class HomeVision
                             var left = p.Value.GetProperty("left").GetInt32();
                             var px = new byte[sw * sh * 4];
                             for (var y = 0; y < sh; y++)
-                                Buffer.BlockCopy(s.Rgba, ((top + y) * s.W + left) * 4, px, y * sw * 4, sw * 4);
+                                Buffer.BlockCopy(s.Pixels, ((top + y) * s.Width + left) * 4, px, y * sw * 4, sw * 4);
                             _balls.Add(new Sprite(p.Name, sw, sh, px));
                         }
                     }
                     foreach (var (folder, list) in new[] { (Path.Combine(res, "Pokemon", "Types", "Gen9"), _types), (Path.Combine(res, "PokemonHome", "OriginMarks"), _origins) })
                         if (Directory.Exists(folder))
                             foreach (var f in Directory.GetFiles(folder, "*.png"))
-                                if (DecodeRgba(File.ReadAllBytes(f)) is { } t)
-                                    list.Add(new Sprite(Path.GetFileNameWithoutExtension(f), t.W, t.H, t.Rgba));
+                                if (Images.DecodeRgba(File.ReadAllBytes(f)) is { } t)
+                                    list.Add(new Sprite(Path.GetFileNameWithoutExtension(f), t.Width, t.Height, t.Pixels));
                 }
                 catch (Exception e) { AppPaths.Log("HOME sorter: couldn't read Pokémon Automation's reference pictures: " + e.Message); }
             }
@@ -1025,12 +1022,12 @@ public static class HomeVision
                 if (_home != null) return;
                 _home = new(); _national = new();
                 var res = Folder ?? DexTemplates.ResourceFolder();
-                if (res == null || DecodeRgba == null) return;
+                if (res == null) return;
                 try
                 {
                     var sheet = Path.Combine(res, "Pokemon", "AllHomeSprites.png");
                     var map = Path.Combine(res, "Pokemon", "AllHomeSprites.json");
-                    if (File.Exists(sheet) && File.Exists(map) && DecodeRgba(File.ReadAllBytes(sheet)) is { } s)
+                    if (File.Exists(sheet) && File.Exists(map) && Images.DecodeRgba(File.ReadAllBytes(sheet)) is { } s)
                     {
                         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(map));
                         var sw = doc.RootElement.GetProperty("spriteWidth").GetInt32();
@@ -1040,7 +1037,7 @@ public static class HomeVision
                             var top = p.Value.GetProperty("top").GetInt32();
                             var left = p.Value.GetProperty("left").GetInt32();
                             var px = new byte[sw * sh * 4];
-                            for (var y = 0; y < sh; y++) Buffer.BlockCopy(s.Rgba, ((top + y) * s.W + left) * 4, px, y * sw * 4, sw * 4);
+                            for (var y = 0; y < sh; y++) Buffer.BlockCopy(s.Pixels, ((top + y) * s.Width + left) * 4, px, y * sw * 4, sw * 4);
                             _home[p.Name] = new Sprite(p.Name, sw, sh, px);
                         }
                     }
@@ -1109,11 +1106,11 @@ public static class HomeVision
                 var s = _home![slug];
                 var (sx0, sy0, sx1, sy1) = OpaqueBounds(s);
                 if (sx1 - sx0 < 4) continue;
-                var cells = Cells(8, sx0, sy0, sx1, sy1, (x, y) => { var o = (y * s.W + x) * 4; return s.Rgba[o + 3] < 128 ? null : (s.Rgba[o], s.Rgba[o + 1], s.Rgba[o + 2]); });
+                var cells = Cells(8, sx0, sy0, sx1, sy1, (x, y) => { var o = (y * s.Width + x) * 4; return s.Pixels[o + 3] < 128 ? null : (s.Pixels[o], s.Pixels[o + 1], s.Pixels[o + 2]); });
                 // cells where one has the Pokémon and the other doesn't count as a full mismatch (shape: Unown letters)
                 var d = cells.Zip(shot).Select(z => z.First == null && z.Second == null ? (double?)null
                     : z.First == null || z.Second == null ? 160 : Dist(z.First.Value, z.Second.Value)).OfType<double>().ToList();
-                var sshape = Shape(s.W, s.H, (x, y) => s.Rgba[(y * s.W + x) * 4 + 3] >= 128);
+                var sshape = Shape(s.Width, s.Height, (x, y) => s.Pixels[(y * s.Width + x) * 4 + 3] >= 128);
                 var overlap = shape == null || sshape == null ? 0.5
                     : (double)shape.Zip(sshape, (a, b) => a && b).Count(v => v) / Math.Max(1, shape.Zip(sshape, (a, b) => a || b).Count(v => v));
                 if (d.Count > 0) scores.Add((slug, d.Average() + 120 * (1 - overlap)));
@@ -1148,7 +1145,7 @@ public static class HomeVision
             {
                 var (x0, y0, x1, y1) = OpaqueBounds(s);
                 if (x1 - x0 < 6) continue;
-                var cells = Cells(6, x0, y0, x1, y1, (x, y) => { var o = (y * s.W + x) * 4; return s.Rgba[o + 3] < 200 ? null : (s.Rgba[o], s.Rgba[o + 1], s.Rgba[o + 2]); });
+                var cells = Cells(6, x0, y0, x1, y1, (x, y) => { var o = (y * s.Width + x) * 4; return s.Pixels[o + 3] < 200 ? null : (s.Pixels[o], s.Pixels[o + 1], s.Pixels[o + 2]); });
                 var d = cells.Zip(shot).Where(z => z.First != null && z.Second != null).Select(z => Dist(z.First!.Value, z.Second!.Value)).ToList();
                 if (d.Count < 20) continue;
                 if (d.Average() < bestScore) { bestScore = d.Average(); best = s.Name; }
@@ -1203,7 +1200,7 @@ public static class HomeVision
             string best = ""; var bestScore = 0.0;
             foreach (var o in _origins)
             {
-                var shape = Shape(o.W, o.H, (x, y) => o.Rgba[(y * o.W + x) * 4 + 3] > 128);
+                var shape = Shape(o.Width, o.Height, (x, y) => o.Pixels[(y * o.Width + x) * 4 + 3] > 128);
                 if (shape == null) continue;
                 var both = dark.Zip(shape, (a, b) => a && b).Count(v => v);
                 var either = dark.Zip(shape, (a, b) => a || b).Count(v => v);
@@ -1227,16 +1224,16 @@ public static class HomeVision
 
         private static (int, int, int, int) OpaqueBounds(Sprite s)
         {
-            int x0 = s.W, y0 = s.H, x1 = 0, y1 = 0;
-            for (var y = 0; y < s.H; y++) for (var x = 0; x < s.W; x++)
-                    if (s.Rgba[(y * s.W + x) * 4 + 3] > 128) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x + 1); y1 = Math.Max(y1, y + 1); }
+            int x0 = s.Width, y0 = s.Height, x1 = 0, y1 = 0;
+            for (var y = 0; y < s.Height; y++) for (var x = 0; x < s.Width; x++)
+                    if (s.Pixels[(y * s.Width + x) * 4 + 3] > 128) { x0 = Math.Min(x0, x); y0 = Math.Min(y0, y); x1 = Math.Max(x1, x + 1); y1 = Math.Max(y1, y + 1); }
             return (x0, y0, x1, y1);
         }
 
         private static IEnumerable<(int, int, int)> Opaque(Sprite s)
         {
-            for (var i = 0; i < s.W * s.H; i++)
-                if (s.Rgba[i * 4 + 3] > 200) yield return (s.Rgba[i * 4], s.Rgba[i * 4 + 1], s.Rgba[i * 4 + 2]);
+            for (var i = 0; i < s.Width * s.Height; i++)
+                if (s.Pixels[i * 4 + 3] > 200) yield return (s.Pixels[i * 4], s.Pixels[i * 4 + 1], s.Pixels[i * 4 + 2]);
         }
 
         /// <summary>HOME's teal header behind the type icons.</summary>

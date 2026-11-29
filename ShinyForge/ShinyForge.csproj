@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="PKHeX.Core" Version="26.10.18" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
   </ItemGroup>

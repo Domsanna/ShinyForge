@@ -507,9 +507,9 @@ public sealed class HomeSorterForm : Form
             finally { ConsoleKeepAwake.BoardGate.Release(); }
             try
             {
-                var device = _o.Device.Length > 0 ? _o.Device : HomeCapture.DefaultDevice();
+                var device = _o.Device.Length > 0 ? _o.Device : CaptureCard.HomeDevice();
                 if (device == null) { Log("Capture card: none found."); return; }
-                using var cam = HomeCapture.Start(device);
+                using var cam = CaptureCard.Open(device);
                 var f = cam.Grab(_o.VideoDelayMs, 15000);
                 if (f == null) { Log(cam.NoPictureReason()); return; }
                 Log($"Capture card \"{device}\": {f.Width}x{f.Height}.");
@@ -522,7 +522,7 @@ public sealed class HomeSorterForm : Form
                 if (HomeVision.ReadSummary(f, _o.HomeLanguage, _o.OtNameLanguage.Length > 0 ? _o.OtNameLanguage : "en") is { } mon) Log("Summary screen: " + mon);
                 Log(HomeVision.References.Available ? "Pokémon Automation's ball / type pictures: found." : "Pokémon Automation's ball / type pictures: NOT found (set its folder in Settings).");
                 Log(DexTemplates.ResourceFolder() != null ? "Living dex templates: found." : "Living dex templates: NOT found (Pokémon Automation's folder).");
-                if (WinOcr.Languages() is { } langs) Log("Text reading languages on this PC: " + string.Join(", ", langs));
+                if (TextRecognition.Languages() is { } langs) Log("Text reading languages on this PC: " + string.Join(", ", langs));
             }
             catch (Exception e) { Log("Capture card: " + e.Message); }
         });

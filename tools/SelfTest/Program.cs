@@ -1098,7 +1098,6 @@ if (tests.Contains("checkpoint"))
 if (tests.Contains("switchftp"))
 {
     // REAL HARDWARE: opens the Homebrew Menu on the Switch (game must be closed), starts the FTP app, reads every Pokémon backup.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     ConsoleFtpLauncher.ScreenshotDir = Path.Combine(work, "hbmenu_scan");
     if (Directory.Exists(ConsoleFtpLauncher.ScreenshotDir)) Directory.Delete(ConsoleFtpLauncher.ScreenshotDir, true);
     var s = AppSettings.Current;
@@ -1142,9 +1141,8 @@ if (tests.Contains("homemenu"))
 {
     // Offline: SelfTest <work> homemenu <folder with Switch HOME screenshots> - frame, icon, user-count and All Software checks
     // on saved screenshots (row*.jpg = HOME row, all_*.jpg = All Software, as_open.jpg = "Who is using the software?").
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var dir = args.Skip(1).First(a => a != "homemenu" && Directory.Exists(a));
-    RgbImage Load(string f) => ConsoleFtpLauncher.Decode!(File.ReadAllBytes(Path.Combine(dir, f)))!;
+    RgbImage Load(string f) => Images.Decode(File.ReadAllBytes(Path.Combine(dir, f)))!;
     List<double[]> Icons(string id) => SwitchGameLauncher.IconPrints(SwitchGameLauncher.TitleIds(GameCatalog.Get(id)));
     bool IconAt(RgbImage img, int x, int y, int w, string id)
     {
@@ -1170,7 +1168,6 @@ if (tests.Contains("switchfind"))
 {
     // REAL HARDWARE, starts nothing: SelfTest <work> switchfind <game id> - HOME menu, cursor on the first game, then the game is
     // looked for along the HOME row and in All Software; the cursor is left on it (no A), then back to HOME.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     var game = GameCatalog.Get(args.Skip(1).First(a => a != "switchfind" && GameCatalog.All.Any(g => g.Id == a)));
     using var bot = new SysBotSession(s.SwitchIP, s.SwitchPort);
@@ -1393,7 +1390,6 @@ if (tests.Contains("sbblog"))
 {
     // REAL HARDWARE: SelfTest <work> sbblog - starts the FTP app if needed (an open game is CLOSED first, unsaved) and copies
     // sys-botbase-cpp's log.txt and config.cfg into <work>\sbblog for reading.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     var port = ConsoleSdService.FindPort(s.SwitchIP);
     if (port == null && ConsoleFtpLauncher.RunningGame(s.SwitchIP, s.SwitchPort) is { } open)
@@ -1415,7 +1411,6 @@ if (tests.Contains("sbbinstall"))
 {
     // REAL HARDWARE, writes the SD card: SelfTest <work> sbbinstall - installs sys-botbase-cpp (WiFi mode) over the FTP app,
     // backing up the old files, and copies Atmosphère's crash / fatal reports into <work>\crash for reading.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     Console.WriteLine($"   before: sys-botbase {SysBotBaseInstaller.InstalledVersion(s.SwitchIP, s.SwitchPort) ?? "?"}");
     var backup = SysBotBaseInstaller.Install(s.SwitchIP, s.SwitchPort, "wifi", m => Console.WriteLine("   " + m)).GetAwaiter().GetResult();
@@ -1443,7 +1438,6 @@ if (tests.Contains("sbbinstall"))
 if (tests.Contains("switchopen"))
 {
     // REAL HARDWARE: SelfTest <work> switchopen <game id> - opens the game the way ShinyForge does (FRLG: save loaded).
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     var game = GameCatalog.Get(args.Skip(1).First(a => a != "switchopen" && GameCatalog.All.Any(g => g.Id == a)));
     var t = SwitchGameLauncher.OpenGame(s.SwitchIP, s.SwitchPort, game, m => Console.WriteLine("   " + m));
@@ -1466,7 +1460,7 @@ if (tests.Contains("sbbshot"))
         var sw = System.Diagnostics.Stopwatch.StartNew();
         using var bot = new SysBotSession(host, port, controller: false);
         var jpg = bot.Screenshot();
-        var img = jpg == null ? null : ShinyForge.UI.GdiImage.Decode(jpg);
+        var img = jpg == null ? null : Images.Decode(jpg);
         if (jpg != null) File.WriteAllBytes(Path.Combine(work, $"sbbshot_{i}.jpg"), jpg);
         Check(img != null, $"screenshot {i}: {jpg?.Length ?? 0} bytes, {(img == null ? "not a picture" : $"{img.Width}x{img.Height}")}, {sw.ElapsedMilliseconds} ms");
         var title = bot.TitleId();
@@ -1479,7 +1473,6 @@ if (tests.Contains("switchswap"))
 {
     // REAL HARDWARE, closes and starts games: SelfTest <work> switchswap <game A> <game B> - what Record Gameplay does before
     // recording B while A runs: A is opened, then closed and B started; then B is suspended (HOME) and brought back on screen.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     var pick = args.Skip(1).Where(a => GameCatalog.All.Any(g => g.Id == a)).Select(GameCatalog.Get).ToList();
     var (a, b) = (pick[0], pick[1]);
@@ -1487,7 +1480,7 @@ if (tests.Contains("switchswap"))
     {
         var jpg = bot.Screenshot() ?? throw new IOException("no screenshot");
         File.WriteAllBytes(Path.Combine(work, name + ".jpg"), jpg);
-        return ConsoleFtpLauncher.Decode!(jpg)!;
+        return Images.DecodeScreen(jpg)!;
     }
     string? Try(Func<string> f) { try { return f(); } catch (Exception e) { Console.WriteLine("   " + e.Message); return null; } }
     void Say(string m) => Console.WriteLine("   " + m);
@@ -1516,7 +1509,6 @@ if (tests.Contains("switchgame"))
 {
     // REAL HARDWARE: FTP app → read the LeafGreen backups → close the FTP app → open LeafGreen → save loaded → (hunt: the Python
     // hunter logs an encounter, then it's stopped). The game must be closed (or the FTP app already running) at the start.
-    ConsoleFtpLauncher.Decode = ShinyForge.UI.GdiImage.Decode;
     var s = AppSettings.Current;
     var lg = GameCatalog.Get("sw_frlg_lg");
     var port = ConsoleSdService.FindPort(s.SwitchIP);
@@ -2660,9 +2652,6 @@ if (tests.Contains("slverify"))
 // HOME sorter: screen reading on real HOME screenshots (Pokémon Automation's error reports in its folder), planner on made-up boxes
 if (tests.Contains("homevision"))
 {
-    ShinyForge.Services.HomeSorter.HomeVision.Ocr = WinOcr.Read;
-    ShinyForge.Services.HomeSorter.HomeVision.OcrAll = WinOcr.ReadAll;
-    ShinyForge.Services.HomeSorter.HomeVision.DecodeRgba = WinOcr.DecodeRgba;
     var pa = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64");
     ShinyForge.Services.HomeSorter.HomeVision.References.Folder = Path.Combine(pa, "Resources");
     Check(ShinyForge.Services.HomeSorter.HomeVision.References.Available, "Pokémon Automation's ball pictures load");
@@ -2670,7 +2659,7 @@ if (tests.Contains("homevision"))
     foreach (var shot in Directory.GetFiles(Path.Combine(pa, "ErrorReportsSent"), "Screenshot.png", SearchOption.AllDirectories).Order()
                  .Concat(Directory.Exists(liveShots) ? Directory.GetFiles(liveShots, "*.jpg").Order() : Array.Empty<string>()))
     {
-        var img = GdiImage.Decode(File.ReadAllBytes(shot))!;
+        var img = Images.Decode(File.ReadAllBytes(shot))!;
         var name = shot.EndsWith(".jpg") ? Path.GetFileNameWithoutExtension(shot) : Path.GetFileName(Path.GetDirectoryName(shot));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var mon = ShinyForge.Services.HomeSorter.HomeVision.ReadSummary(img, "en", "en");
@@ -2735,10 +2724,6 @@ if (tests.Contains("homeform"))
 // swap (swap HS_BOX slot 1 <-> slot 2, then back). Needs Pokémon Automation closed (it holds the board's COM port).
 if (tests.Contains("homelive"))
 {
-    ShinyForge.Services.HomeSorter.HomeVision.Ocr = WinOcr.Read;
-    ShinyForge.Services.HomeSorter.HomeVision.OcrAll = WinOcr.ReadAll;
-    ShinyForge.Services.HomeSorter.HomeVision.DecodeRgba = WinOcr.DecodeRgba;
-    ConsoleFtpLauncher.Decode = GdiImage.Decode;
     var pa = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64");
     ShinyForge.Services.HomeSorter.HomeVision.References.Folder = Path.Combine(pa, "Resources");
     AppSettings.Current.PokemonAutomationPath = Path.Combine(pa, "SerialPrograms-Windows.cmd");
@@ -2754,9 +2739,9 @@ if (tests.Contains("homelive"))
     Console.WriteLine("ffmpeg: " + RecordingService.FindFfmpeg() + " | cards: " + string.Join(", ", Equipment.VideoSources()));
     if (step == "ocr")
     {
-        var img = GdiImage.Decode(File.ReadAllBytes(Path.Combine(work, "home_live.jpg")))!;
+        var img = Images.Decode(File.ReadAllBytes(Path.Combine(work, "home_live.jpg")))!;
         foreach (var b in new[] { new ShinyForge.Services.HomeSorter.HomeVision.Box(0.085, 0.715, 0.065, 0.05), new ShinyForge.Services.HomeSorter.HomeVision.Box(0.09, 0.715, 0.06, 0.045) })
-            Console.WriteLine(string.Join(" | ", WinOcr.ReadAll(ShinyForge.Services.HomeSorter.HomeVision.Crop(img, b), "en").Select(t => "'" + t + "'")));
+            Console.WriteLine(string.Join(" | ", TextRecognition.ReadAll(ShinyForge.Services.HomeSorter.HomeVision.Crop(img, b), "en").Select(t => "'" + t + "'")));
         Console.WriteLine("counter: " + ShinyForge.Services.HomeSorter.HomeVision.ReadBoxCounter(img));
         Console.WriteLine("glyphs: " + string.Join(" ", ShinyForge.Services.HomeSorter.HomeVision.DebugGlyphs(img)));
     }
@@ -2771,14 +2756,14 @@ if (tests.Contains("homelive"))
         foreach (var part in Environment.GetEnvironmentVariable("HS_SEED")!.Split(';'))
         {
             var bits = part.Split('|');
-            ShinyForge.Services.HomeSorter.HomeVision.LearnStats(GdiImage.Decode(File.ReadAllBytes(bits[0]))!, bits[1].Split(',').Select(int.Parse).ToArray());
+            ShinyForge.Services.HomeSorter.HomeVision.LearnStats(Images.Decode(File.ReadAllBytes(bits[0]))!, bits[1].Split(',').Select(int.Parse).ToArray());
         }
         File.WriteAllText(Path.Combine(work, "stat_seed.json"), ShinyForge.Services.HomeSorter.HomeVision.StatDigits.Dump());
         // levels: HS_LEVELS = "image|22;image|5"
         foreach (var part in (Environment.GetEnvironmentVariable("HS_LEVELS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var bits = part.Split('|');
-            var crop = ShinyForge.Services.HomeSorter.HomeVision.Crop(GdiImage.Decode(File.ReadAllBytes(bits[0]))!, new(0.506141, 0.090805, 0.100194, 0.057471));
+            var crop = ShinyForge.Services.HomeSorter.HomeVision.Crop(Images.Decode(File.ReadAllBytes(bits[0]))!, new(0.506141, 0.090805, 0.100194, 0.057471));
             var g = ShinyForge.Services.HomeSorter.HomeVision.LevelGlyphs(crop);
             Console.WriteLine($"level {bits[1]}: {g.Count} digit glyph(s); all: " + string.Join(" ", ShinyForge.Services.HomeSorter.HomeVision.DigitBook.Cols(crop).Select(x => $"[{x.X0}-{x.X1} y{x.Y0}-{x.Y1}]")) + $" crop {crop.Width}x{crop.Height}");
             ShinyForge.Services.HomeSorter.HomeVision.LevelDigitShapes.Learn(crop, bits[1], g);
@@ -2788,8 +2773,8 @@ if (tests.Contains("homelive"))
     }
     if (step == "dexocr")
     {
-        var img = GdiImage.Decode(File.ReadAllBytes(Environment.GetEnvironmentVariable("HS_IMG")!))!;
-        Console.WriteLine("dex readings: " + string.Join(" | ", WinOcr.ReadAll(ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new ShinyForge.Services.HomeSorter.HomeVision.Box(0.42, 0.24, 0.08, 0.05)), "en").Select(t => "'" + t + "'")));
+        var img = Images.Decode(File.ReadAllBytes(Environment.GetEnvironmentVariable("HS_IMG")!))!;
+        Console.WriteLine("dex readings: " + string.Join(" | ", TextRecognition.ReadAll(ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new ShinyForge.Services.HomeSorter.HomeVision.Box(0.42, 0.24, 0.08, 0.05)), "en").Select(t => "'" + t + "'")));
         Console.WriteLine("ReadDex = " + ShinyForge.Services.HomeSorter.HomeVision.ReadDex(img) + " cursor = " + ShinyForge.Services.HomeSorter.HomeVision.FindCursor(img) + " counter = " + ShinyForge.Services.HomeSorter.HomeVision.ReadBoxCounter(img));
         var mon = ShinyForge.Services.HomeSorter.HomeVision.ReadSummary(img, "en", "en");
         Console.WriteLine("summary = " + mon); Console.WriteLine("details = " + mon.Details); { var lc = ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new(0.506141, 0.090805, 0.100194, 0.057471)); Console.WriteLine("level by shapes = " + ShinyForge.Services.HomeSorter.HomeVision.LevelDigitShapes.Read(lc, ShinyForge.Services.HomeSorter.HomeVision.LevelGlyphs(lc))); }
@@ -2797,8 +2782,7 @@ if (tests.Contains("homelive"))
     if (step == "icon")
     {
         // HS_IMG = a box-view picture, HS_SLOT = row,col (0-based), HS_DEX, HS_SHINY=1, HS_GENDER
-        ShinyForge.Services.HomeSorter.HomeVision.DecodeRgba = WinOcr.DecodeRgba;
-        var img = GdiImage.Decode(File.ReadAllBytes(Environment.GetEnvironmentVariable("HS_IMG")!))!;
+        var img = Images.Decode(File.ReadAllBytes(Environment.GetEnvironmentVariable("HS_IMG")!))!;
         var rc = Environment.GetEnvironmentVariable("HS_SLOT")!.Split(',').Select(int.Parse).ToArray();
         var icon = ShinyForge.Services.HomeSorter.HomeVision.SlotIcon(img, rc[0], rc[1]);
         var rank = ShinyForge.Services.HomeSorter.HomeVision.References.FormRanking(icon, int.Parse(Environment.GetEnvironmentVariable("HS_DEX")!),
@@ -2810,8 +2794,8 @@ if (tests.Contains("homelive"))
     {
         // which input wakes a dimmed console without doing anything in HOME?
         using var pad = ShinyForge.Services.HomeSorter.PaBotBase2.Connect(o.ComPort, Console.WriteLine);
-        var device = ShinyForge.Services.HomeSorter.HomeCapture.DefaultDevice()!;
-        using var cam = ShinyForge.Services.HomeSorter.HomeCapture.Start(device);
+        var device = ShinyForge.Services.CaptureCard.HomeDevice()!;
+        using var cam = ShinyForge.Services.CaptureCard.Open(device);
         double Bright(RgbImage f) { long t = 0; for (var i = 0; i < f.Pixels.Length; i += 3 * 97) t += f.Pixels[i] + f.Pixels[i + 1] + f.Pixels[i + 2]; return t / (3.0 * (f.Pixels.Length / (3 * 97))); }
         string State(RgbImage f) => $"counter={ShinyForge.Services.HomeSorter.HomeVision.ReadBoxCounter(f)} cursor={ShinyForge.Services.HomeSorter.HomeVision.FindCursor(f)} bar='{ShinyForge.Services.HomeSorter.HomeVision.BarSpecies(f)}'";
         var f0 = cam.Grab(400, 15000)!;
@@ -2838,8 +2822,8 @@ if (tests.Contains("homelive"))
             Check(pad.DeviceName.Length > 0, $"board: {pad.DeviceName}, firmware {pad.FirmwareVersion}, protocol {pad.ProtocolVersion}, mode 0x{pad.ControllerMode:x}, " +
                   $"controllers {string.Join(",", pad.Controllers.Select(c => "0x" + c.ToString("x")))}, console connected: {pad.ConsoleConnected()}");
         }
-        var device = ShinyForge.Services.HomeSorter.HomeCapture.DefaultDevice()!;
-        using var cam = ShinyForge.Services.HomeSorter.HomeCapture.Start(device);
+        var device = ShinyForge.Services.CaptureCard.HomeDevice()!;
+        using var cam = ShinyForge.Services.CaptureCard.Open(device);
         var f = cam.Grab(3000);
         Check(f != null, $"capture card {device}: {f?.Width}x{f?.Height}");
         if (cam.LastJpeg() is { } jpg) File.WriteAllBytes(Path.Combine(work, "home_live.jpg"), jpg);

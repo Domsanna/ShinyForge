@@ -142,10 +142,10 @@ internal sealed class SysBotSession : IDisposable
 
     /// <summary>
     /// The Switch's screen as a JPEG (1280x720), or null. sys-botbase 2.x and USB: sys-botbase's screenshot. sys-botbase-cpp
-    /// over WiFi: only the capture card (<see cref="SwitchScreen"/>) - once a game or the Homebrew Menu has run, its fixed 3 MB
+    /// over WiFi: only the capture card (<see cref="CaptureCard"/>) - once a game or the Homebrew Menu has run, its fixed 3 MB
     /// of memory can't hold a screenshot (std::bad_alloc in pixelPeek_cmd, then it answers nothing until the Switch restarts).
     /// </summary>
-    public byte[]? Screenshot() => _link.IsUsb || !IsCpp() ? _link.Request("pixelPeek", SysBotReply.Image) : SwitchScreen.Grab();
+    public byte[]? Screenshot() => _link.IsUsb || !IsCpp() ? _link.Request("pixelPeek", SysBotReply.Image) : CaptureCard.GrabSwitch1();
 
     /// <summary>sys-botbase-cpp (3.x) at this address? Asked once, remembered for 2 minutes (it only changes with a restart).</summary>
     private bool IsCpp()
@@ -156,7 +156,7 @@ internal sealed class SysBotSession : IDisposable
         var version = Version();
         _link.ReadTimeoutMs = 15000;
         // no answer: can't tell - not remembered, and the safe guess (the capture card) is taken when there is one
-        if (version == null) return SwitchScreen.Device() != null;
+        if (version == null) return CaptureCard.Switch1Device() != null;
         var cpp = SysBotBaseInstaller.IsCpp(version);
         lock (CppKnown) CppKnown[key] = (cpp, DateTime.UtcNow);
         return cpp;

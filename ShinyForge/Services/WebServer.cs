@@ -197,7 +197,7 @@ public static class WebServer
     /// </summary>
     public static byte[]? SwitchScreenshot()
     {
-        if (SwitchScreen.Grab() is { } card) return card;
+        if (CaptureCard.GrabSwitch1() is { } card) return card;
         var s = AppSettings.Current;
         try
         {

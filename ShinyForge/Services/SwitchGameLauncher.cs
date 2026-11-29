@@ -62,7 +62,6 @@ public static class SwitchGameLauncher
     {
         var ids = TitleIds(game);
         if (ids.Length == 0) throw new InvalidOperationException($"Pokémon {game.Title} isn't a Switch game ShinyForge can start.");
-        if (ConsoleFtpLauncher.Decode == null) throw new InvalidOperationException("No image decoder is set up.");
         var icons = IconPrints(ids);
         if (icons.Count == 0) throw new InvalidOperationException($"The icons of Pokémon {game.Title} (Assets/SwitchIcons) are missing.");
         using var bot = new SysBotSession(host, port);
@@ -462,7 +461,7 @@ public static class SwitchGameLauncher
     internal readonly record struct Box(int X, int Y, int W, int H);
 
     private static RgbImage? Shot(SysBotSession bot) =>
-        bot.Screenshot() is { } jpg ? ConsoleFtpLauncher.Decode?.Invoke(jpg) : null;
+        bot.Screenshot() is { } jpg ? Images.DecodeScreen(jpg) : null;
 
     /// <summary>The tile inside its frame (a few pixels in: no frame, no rounded corners).</summary>
     private static (int X, int Y, int W, int H) Inner(Box b) => (b.X + 10, b.Y + 10, b.W - 20, b.H - 20);
@@ -479,7 +478,7 @@ public static class SwitchGameLauncher
         foreach (var id in titleIds)
         {
             var path = Path.Combine(AppPaths.AssetsDir, "SwitchIcons", id + ".jpg");
-            if (File.Exists(path) && ConsoleFtpLauncher.Decode?.Invoke(File.ReadAllBytes(path)) is { } img)
+            if (File.Exists(path) && Images.Decode(File.ReadAllBytes(path)) is { } img)
                 list.Add(ConsoleFtpLauncher.Fingerprint(img, (6, 6, img.Width - 12, img.Height - 12)));
         }
         return list;
@@ -539,7 +538,7 @@ public static class SwitchGameLauncher
     /// </summary>
     internal static bool PickUserIfAsked(SysBotSession bot)
     {
-        if (ConsoleFtpLauncher.Decode is not { } decode || bot.Screenshot() is not { } shot || decode(shot) is not { } img ||
+        if (bot.Screenshot() is not { } shot || Images.DecodeScreen(shot) is not { } img ||
             !ConsoleFtpLauncher.IsUserPicker(img))
             return false;
         var users = CountUsers(img);

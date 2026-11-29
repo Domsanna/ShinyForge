@@ -1,10 +1,11 @@
+using ShinyForge.Services;
 using ShinyForge.Services.HomeSorter;
 
 namespace ShinyForge.UI;
 
 /// <summary>
 /// The console's screen, live, from the HOME capture card (about 10 pictures a second). It shares the one card reader with
-/// the HOME sorter (<see cref="HomeCapture"/>), so watching never blocks sorting. Starts when shown, lets go of the card when
+/// the HOME sorter (<see cref="CaptureCard"/>), so watching never blocks sorting. Starts when shown, lets go of the card when
 /// hidden or closed. Click it to try again after a problem (e.g. Streamlabs had the card).
 /// </summary>
 public sealed class HomeScreenView : Panel
@@ -16,7 +17,7 @@ public sealed class HomeScreenView : Panel
         Font = Theme.Body, Padding = new Padding(20), UseMnemonic = false,
     };
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 100 };
-    private HomeCapture? _cam;
+    private CaptureCard? _cam;
     private DateTime _shown;
     private bool _starting;
     private int _waits;
@@ -53,10 +54,10 @@ public sealed class HomeScreenView : Panel
         {
             try
             {
-                var device = HomeCapture.DefaultDevice();
-                return device == null ? (null, "No capture card was found.") : (HomeCapture.Start(device), (string?)null);
+                var device = CaptureCard.HomeDevice();
+                return device == null ? (null, "No capture card was found.") : (CaptureCard.Open(device), (string?)null);
             }
-            catch (Exception e) { return ((HomeCapture?)null, e.Message); }
+            catch (Exception e) { return ((CaptureCard?)null, e.Message); }
         }).ContinueWith(t =>
         {
             _starting = false;

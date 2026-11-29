@@ -19,7 +19,7 @@ public sealed class HomeSorterRunner
     private readonly Action<string> _log;
     private readonly CancellationToken _ct;
     private PaBotBase2 _pad = null!;
-    private HomeCapture _cam = null!;
+    private CaptureCard _cam = null!;
     private (int Box, int Row, int Col) _cursor = (-1, -1, -1);
     /// <summary>Wait after each quick L / R press when crossing many boxes.</summary>
     private const int FastBoxMs = 230;
@@ -61,7 +61,7 @@ public sealed class HomeSorterRunner
     public static List<string> Check(HomeSorterOptions o, List<DexEntry>? template)
     {
         var p = new List<string>();
-        if (HomeVision.Ocr == null) p.Add("No text reader (OCR) is available on this computer.");
+        if (!TextRecognition.Available) p.Add("No text reader (OCR) is available on this computer.");
         if (o.Mode == SortMode.BoxSorter)
         {
             if (o.Rules.Count == 0) p.Add("At least one sort rule is needed.");
@@ -613,8 +613,8 @@ public sealed class HomeSorterRunner
         if (_pad.ConsoleConnected() == false)
             _log("The board says the Switch isn't talking to it yet - plug the board's USB cable into the dock / console.");
 
-        var device = _o.Device.Length > 0 ? _o.Device : HomeCapture.DefaultDevice() ?? throw new IOException("No capture card was found.");
-        _cam = HomeCapture.Start(device);
+        var device = _o.Device.Length > 0 ? _o.Device : CaptureCard.HomeDevice() ?? throw new IOException("No capture card was found.");
+        _cam = CaptureCard.Open(device);
         _log($"Capture card: {device}.");
         // the card itself takes a few seconds to start (USB Video / MS2109 cards especially)
         if (_cam.Grab(_o.VideoDelayMs, 15000) is not { } first) throw new IOException(_cam.NoPictureReason());
