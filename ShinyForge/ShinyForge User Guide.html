@@ -309,8 +309,8 @@
     <li>For walking, pick <b>Left / Right</b> or <b>Up / Down</b>, then click <b>Start hunting</b>. Every encounter appears in the log on the card.</li>
   </ol>
   <p><b>Stop rules</b> and <b>Statistics</b> work for 3DS hunts too.</p>
-  <h3 id="controller-3ds">3DS controller (TPPFLUSH)</h3>
-  <p>Click <b>3DS controller</b> on any 3DS game's page to play the 3DS from the PC, for example to walk to the right spot before a hunt or to hunt by hand. It uses <a href="https://github.com/u93132/TPPFLUSH">TPPFLUSH</a> and Luma3DS's InputRedirection (Rosalina menu: <b>L + Down + Select → InputRedirection</b>), and needs Python 3.</p>
+  <h3 id="controller-3ds">3DS controller</h3>
+  <p>Click <b>3DS controller</b> on any 3DS game's page to play the 3DS from the PC, for example to walk to the right spot before a hunt or to hunt by hand. It uses Luma3DS's InputRedirection (Rosalina menu: <b>L + Down + Select → InputRedirection</b>) - nothing else to install.</p>
   <ul>
     <li>Click the buttons, or use the keyboard: arrows = D-pad, <b>I J K L</b> = circle pad, <b>X</b> = A, <b>Z</b> = B, <b>S</b> = X, <b>A</b> = Y, <b>Q / E</b> = L / R, <b>1 / 3</b> = ZL / ZR, <b>Enter</b> = START, <b>Backspace</b> = SELECT, <b>H</b> = HOME. A button stays pressed while you hold it.</li>
     <li>Click the grey <b>touch screen</b> area to tap the 3DS's bottom screen at that spot.</li>
@@ -852,7 +852,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <h3>macOS and Linux version</h3>
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
-    <tr><td>Avalonia</td><td>AvaloniaUI OÜ and contributors. MIT</td><td>The cross-platform window toolkit of the macOS / Linux version</td></tr>
+    <tr><td>Avalonia</td><td>AvaloniaUI OÜ and contributors. MIT</td><td>ShinyForge's interface on Windows, macOS and Linux</td></tr>
     <tr><td>SkiaSharp &amp; HarfBuzzSharp</td><td>Microsoft and the Mono project (Skia by Google, HarfBuzz by its authors). MIT</td><td>Drawing and text on macOS and Linux</td></tr>
     <tr><td>rcodesign (apple-codesign)</td><td>Gregory Szorc. MPL-2.0</td><td>Signing the macOS app (ad-hoc) while building it on Linux</td></tr>
   </table></div>
@@ -861,7 +861,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
     <tr><td>PKHeX.Core</td><td>Kurt (kwsch) and the PKHeX contributors. GPL-3.0</td><td>Reading every save file, Pokémon data, Pokédex, evolution and location data</td></tr>
-    <tr><td>.NET &amp; Windows Forms</td><td>Microsoft and the .NET Foundation. MIT</td><td>The application framework</td></tr>
+    <tr><td>.NET</td><td>Microsoft and the .NET Foundation. MIT</td><td>The application framework</td></tr>
     <tr><td>System.Management</td><td>Microsoft. MIT</td><td>Detecting devices and running programs</td></tr>
     <tr><td>DexTracker</td><td>TheNinjask (Tiago Bica). MIT</td><td>The Living Dex and Pokédex (bundled, built from <a href="https://github.com/TheNinjask/DexTracker">TheNinjask/DexTracker</a>)</td></tr>
     <tr><td>Vite, vite-plugin-pwa, PeerJS &amp; node-qrcode</td><td>Evan You and the Vite contributors, Anthony Fu and contributors, the PeerJS contributors, Ryan Day. MIT</td><td>Building DexTracker and its PC ↔ phone savefile sync</td></tr>
@@ -885,7 +885,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Sys-EncounterBot.NET</td><td>Manu098vm and contributors (a SysBot.NET fork)</td><td>Encounter bots for Let's Go, Sword/Shield, BD/SP, plus the FRLG routine</td></tr>
     <tr><td>FRLG RAM research</td><td>Lusamine (SysBot.NET <i>moarencounterbots</i>), also used by LegoFigure11's GRASS</td><td>FireRed/LeafGreen memory locations for the Switch</td></tr>
     <tr><td>Luma3DS &amp; Rosalina</td><td>AuroraWright, TuxSH and contributors. GPL-3.0</td><td>3DS custom firmware: InputRedirection and the debugger used for 3DS hunting</td></tr>
-    <tr><td>TPPFLUSH</td><td>hlixed (original), u93132 (fork used); thanks to TuxSH and Stary2001 for the clients it builds on. MIT</td><td>The <b>3DS controller</b> window: pressing 3DS buttons from the PC through InputRedirection</td></tr>
+    <tr><td>TPPFLUSH</td><td>hlixed (original), u93132 (fork used); thanks to TuxSH and Stary2001 for the clients it builds on. MIT</td><td>The packet layout of the <b>3DS controller</b> window (ShinyForge sends the packets itself).</td></tr>
     <tr><td>3DSShinyHunter</td><td>SirSnorealot. GPL-2.0</td><td>Reference for the InputRedirection and debugger protocols and 3DS memory layout</td></tr>
     <tr><td>PKMN-NTR</td><td>drgoku282 and contributors</td><td>3DS game memory offsets</td></tr>
     <tr><td>pret disassemblies (pokered, pokeyellow, pokegold, pokecrystal)</td><td>The pret contributors</td><td>The Game Boy RAM addresses of the Virtual Console games</td></tr>

@@ -36,7 +36,7 @@
 | 💾 **Saves & Game Info** | Reads saves from Red/Blue to Legends: Z-A and exports every Pokémon into a Pokémon HOME-ready folder. Also writes a readable Game Info report. |
 | 🧬 **DexTracker** | [TheNinjask's DexTracker](https://github.com/TheNinjask/DexTracker) is built in as the Living Dex and Pokédex: HOME-style boxes, Shiny and Form Dexes, each Switch game's Pokédex, OT Registry and Hall of Fame. Your dex is kept in a file on your PC and filled in from your saves. |
 | ⏱️ **Hunt profiles & timer** | Several hunts side by side, each with its own timer (time spent hunting, start and finish date) and encounters. Switch to another hunt and come back later; a shiny of the target finishes the hunt. |
-| 🎮 **3DS controller** | Press 3DS buttons and tap the touch screen from the PC with [TPPFLUSH](https://github.com/u93132/TPPFLUSH) over Luma3DS InputRedirection. |
+| 🎮 **3DS controller** | Press 3DS buttons and tap the touch screen from the PC over Luma3DS InputRedirection. |
 | 📈 **Hunt statistics** | Odds, the chance you'd have found a shiny by now, encounters per hour, ETA and a 24-hour chart, per log or per hunt profile. |
 | 🔔 **Alerts, overlay & remote** | Discord / ntfy phone alerts, a stream overlay for OBS / Streamlabs, and a PIN-protected phone remote. |
 | 🛡️ **Safety** | A system check every minute, a same-Pokémon guard, IP-change detection, keep-awake, automatic backups, and automatic updates from this page. |
@@ -119,22 +119,22 @@ cd ShinyForge
 scripts: every push and pull request is built on Windows and Linux, and a version tag (`v1.X.Z`, matching `version.txt`)
 also creates a draft release with all downloads, checksums and build-provenance attestations, which is published by hand.
 
-The Windows version uses Windows Forms (`ShinyForge/`). The macOS / Linux version uses an [Avalonia](https://avaloniaui.net) interface (`ShinyForge.Desktop/`) over the same `Core` and `Services` code. `tools/XTest` checks the shared services on macOS / Linux.
+ShinyForge is one [Avalonia](https://avaloniaui.net) app on Windows, macOS and Linux (`ShinyForge/`) over one library with everything it does (`ShinyForge.Core/`). The Windows build adds what only Windows has (text recognition for the HOME Box Sorter, Excel trackers, Streamlabs). `tools/SelfTest` tests it on Windows (`SelfTest <workdir> ui` draws every page and window), `tools/XTest` on macOS / Linux.
 
 Or double-click `Install tools and build.bat`, which installs the SDK and Inno Setup with winget and then builds.
 
-**Version numbers:** versions are `1.X.Z`. `X` goes up for big updates (and `Z` starts again at 0); `Z` goes up for patches and small fixes, such as fixes for error reports. The version is set in `version.txt`, which both build scripts read. Releases are tagged `v1.X.Z`, and the in-app updater compares against the latest tag. Versions up to 1.0.15 were numbered by commit count.
+**Version numbers:** versions are `X.Y.Z`. `X` goes up for a rebuild (2.0.0: one app on every system), `Y` for big updates (and `Z` starts again at 0), `Z` for patches and small fixes, such as fixes for error reports. The version is set in `version.txt`, which both build scripts read. Releases are tagged `vX.Y.Z`, and the in-app updater compares against the latest tag. Versions up to 1.0.15 were numbered by commit count.
 
 | Folder | Contents |
 |---|---|
-| `ShinyForge/` | The WinForms app (`Core`, `Services`, `UI`, `Assets`) and the user guide |
-| `ShinyForge.Desktop/` | The macOS / Linux app (Avalonia), sharing `ShinyForge/Core` and `ShinyForge/Services` |
+| `ShinyForge/` | The app (Avalonia `UI`, `Assets`) and the user guide |
+| `ShinyForge.Core/` | Everything the app does, without its interface (`Core`: settings and games, `Services`: hunts, recording, saves, HOME sorter, tools...) |
 | `PythonBot/` | The FireRed/LeafGreen Switch hunter (Python), bundled with the app |
 | `external/pokeldn/` | [pokeldn](https://github.com/Decryptu/pokeldn) (git submodule, AGPL-3.0). ShinyForge uses its official release builds |
 | `external/DexTracker/` | [DexTracker](https://github.com/TheNinjask/DexTracker) (git submodule, MIT). `tools/build-dextracker.ps1` builds it into `ShinyForge/Assets/DexTracker` (needs Node.js; the built files are committed) |
-| `external/TPPFLUSH/` | [TPPFLUSH](https://github.com/u93132/TPPFLUSH) (git submodule, MIT). `tppflush.py` is copied into `ShinyForge/Assets/TPPFLUSH` |
 | `installer/` | Inno Setup script |
-| `tools/SelfTest/` | Test harness: `dotnet run -- <workdir> dextracker huntprofiles tppflush health features ...` |
+| `tools/SelfTest/` | Test harness: `dotnet run -- <workdir> ui homeplan checkpoint inputredirection health features ...` |
+| `docs/3ds-botbase.md` | Design of a planned sys-botbase for the 3DS |
 | `tools/*.py` | Scripts that build the artwork and sprite assets from PokeAPI |
 
 ## Code signing policy
@@ -169,7 +169,7 @@ ShinyForge is built on the work of many people. Thank you!
 - **[Checkpoint](https://github.com/BernardoGiordano/Checkpoint)**: Bernardo Giordano (FlagBrew). The save backups ShinyForge reads, on the SD card or over WiFi.
 - **[ftpd](https://github.com/mtheall/ftpd)**: Michael Theall. The FTP server (inside Checkpoint and as its own app) ShinyForge reads the console's SD card through.
 - **[DexTracker](https://github.com/TheNinjask/DexTracker)**: TheNinjask (Tiago Bica), MIT. The Living Dex and Pokédex. Built with [Vite](https://vitejs.dev), [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa), [PeerJS](https://peerjs.com) and [node-qrcode](https://github.com/soldair/node-qrcode).
-- **[TPPFLUSH](https://github.com/u93132/TPPFLUSH)**: hlixed (original) and u93132, MIT, building on TuxSH's and Stary2001's InputRedirection clients. The 3DS controller.
+- **[TPPFLUSH](https://github.com/u93132/TPPFLUSH)**: hlixed (original) and u93132, MIT, building on TuxSH's and Stary2001's InputRedirection clients. ShinyForge's 3DS controller follows its packet layout.
 - **[Serebii.net](https://www.serebii.net)** (Joe Merrick) and **[Bulbapedia](https://bulbapedia.bulbagarden.net)** (Bulbagarden): the Pokémon pictures and links DexTracker shows.
 - **[PokeAPI](https://github.com/PokeAPI/pokeapi)** and **[PokeAPI/sprites](https://github.com/PokeAPI/sprites)**: sprites for the stream overlay.
 - **[FFmpeg](https://ffmpeg.org)**, with Windows builds by [Gyan Doshi](https://www.gyan.dev/ffmpeg/builds/).

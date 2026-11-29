@@ -1,8 +1,31 @@
 # Changelog
 
-All notable changes to ShinyForge. Versions are `1.X.Z`: `X` goes up for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
+All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
 ## Unreleased
+
+### 2.0.0 - the rebuild
+- **One app on every system.** Windows now uses the same interface as macOS and Linux (Avalonia); the Windows Forms version is
+  gone. Everything the Windows version had is in it - HOME Box Sorter, event trade bot, FullDex, hunter output, Streamlabs scenes,
+  3DS controller, tracker reset, sys-botbase WiFi / USB, recording with Streamlabs scenes - and Mac / Linux get the parts that
+  aren't Windows-only (hunter output, FullDex, event trade bot, 3DS controller...). The source is one library (`ShinyForge.Core`)
+  and one app (`ShinyForge`).
+- **One way of doing each thing:**
+  - one capture-card reader shared by the HOME sorter, live views and Switch screenshots (cheap USB cards can only be opened once);
+  - one picture decoder (SkiaSharp) on every system, and Windows text recognition as part of the program, not of one window;
+  - one way to run the Python hunter on every system (output in the Hunter output card; on Mac / Linux a find used to wait for a
+    typed answer nobody could give);
+  - one way to send error reports to GitHub (the GitHub CLI when it's signed in, else the browser), one update watcher, one way
+    to open links / folders, one edit-distance helper;
+  - the 3DS controller speaks Luma3DS's InputRedirection itself (touch, ZL / ZR, C-stick, HOME / POWER) - Python and TPPFLUSH
+    are no longer needed for it, and the state is re-sent every 50 ms so a lost "let go" can't leave a button held;
+  - "Install to this PC" in Settings is gone - the installer does that (with an uninstaller).
+- Only one ShinyForge runs per data folder on every system (starting it again brings the open window forward).
+- An error inside a window no longer closes ShinyForge (it's reported in the health panel instead).
+- Excel trackers are always updated on a thread Excel's automation supports.
+- The HOME sorter's and event bot's "Files" buttons opened their folder in the web browser; they open the file manager now.
+- The log views keep the newest 3000 lines and stay fast through long HOME sorter runs.
+- Planned: a sys-botbase for the 3DS inside Luma3DS's Rosalina (`docs/3ds-botbase.md`).
 
 ### Added
 - **Event distribution trade bot** (Switch game page → Shiny Hunt card → **Event trade bot**). Gives out event (Mystery Gift) Pokémon one trade after the other. **Local wireless (offline) by default, through the ESP32-S3 board with pokeldn**: the board is the trade partner, so no console runs a bot and nothing goes online - Sword/Shield, Brilliant Diamond/Shining Pearl, Legends: Arceus, Scarlet/Violet, Legends: Z-A and Let's Go. ShinyForge runs pokeldn's trade host in the background, six queued events per session, and counts every trade. Online trades on request through a Switch with sys-botbase (Sword/Shield 1.3.2, BDSP 1.3.0, Legends: Arceus 1.1.1, Scarlet/Violet 4.0.0, Z-A 2.0.2). 3DS/DS events can be saved as files.
