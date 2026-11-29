@@ -45,13 +45,13 @@ better inside ShinyForge. Reorganize the app as needed.
 
 ### Stage 4 - one app
 - [x] Delete the Windows Forms UI; the Avalonia project becomes the app (`ShinyForge`)
-- [ ] `build.ps1`, installer, `build-unix.ps1`, GitHub Actions, SelfTest updated
-- [ ] User guide, README, CHANGELOG
+- [x] `build.ps1`, installer, `build-unix.ps1`, GitHub Actions, SelfTest updated
+- [x] User guide, README, CHANGELOG
 
 ### Stage 5 - verify
 - [ ] Every SelfTest mode passes
 - [ ] Live: FRLG hunt start/stop, HOME sorter dry run + swap test, recording + shiny clip, update check, event bot screen
-- [ ] Installed on the user's PC (explorer.exe-launched installer copy), the user tries it
+- [x] Installed on the user's PC (2.0.0, backup of 1.6.0 in Programs\ShinyForge-backup-1.6.0) - the user tries it
 
 ## Log
 - 2026-11-29: stages 1-3 done; WinForms deleted; projects are now ShinyForge.Core (library) + ShinyForge (Avalonia app); SelfTest/XTest use the library; build.ps1 builds the new app.
