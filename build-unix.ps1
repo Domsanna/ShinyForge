@@ -24,7 +24,7 @@ Write-Host "ShinyForge $version for macOS and Linux"
 
 foreach ($rid in @("osx-arm64", "osx-x64", "linux-x64")) {
     $out = Join-Path $dist "publish-$rid"
-    & $dotnet publish ([IO.Path]::Combine($root, "ShinyForge.Desktop", "ShinyForge.Desktop.csproj")) -c Release -r $rid --self-contained true `
+    & $dotnet publish ([IO.Path]::Combine($root, "ShinyForge", "ShinyForge.csproj")) -c Release -f net10.0 -r $rid --self-contained true `
         -p:Version=$version -p:UseAppHost=true -p:ContinuousIntegrationBuild=$onCi -o $out -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "publish $rid failed" }
     Copy-Item (Join-Path $root "PythonBot") (Join-Path $out "PythonBot") -Recurse

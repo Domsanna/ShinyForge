@@ -23,7 +23,8 @@ if ($version -notmatch '^1\.\d+\.\d+$') { throw "version.txt must hold a version
 Write-Host "ShinyForge $version"
 
 # -p:ContinuousIntegrationBuild makes the build deterministic (no local paths baked into the files)
-& $dotnet publish (Join-Path $root "ShinyForge\ShinyForge.csproj") -c Release -r win-x64 --self-contained true `
+# One app on every OS (Avalonia): Windows uses its net10.0-windows target (Windows' text recognition for the HOME sorter)
+& $dotnet publish (Join-Path $root "ShinyForge\ShinyForge.csproj") -c Release -f net10.0-windows10.0.19041.0 -r win-x64 --self-contained true `
     -p:PublishReadyToRun=true -p:Version=$version -p:ContinuousIntegrationBuild=$onCi -o $publish -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 # The Python hunter for FireRed/LeafGreen on the Switch ships with ShinyForge (PythonBot next to ShinyForge.exe).

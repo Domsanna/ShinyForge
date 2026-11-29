@@ -2,7 +2,6 @@
 using ShinyForge.Core;
 using ShinyForge.Services;
 using ShinyForge.Services.EventTrade;
-using ShinyForge.UI;
 
 // Usage: SelfTest <workdir> [saves|sheet|record|live|deps|render]...
 var work = args[0];
@@ -757,7 +756,7 @@ if (tests.Contains("update"))
     Check(ShinyForge.Core.AppInfo.ParseTag("v1.1.0") > ShinyForge.Core.AppInfo.ParseTag("v1.0.99"), "1.1.0 is newer than 1.0.99");
     var old = AppUpdateService.Parse(System.Text.Json.Nodes.JsonNode.Parse("""{"tag_name":"v0.9.1","assets":[]}""")!.AsObject())!;
     Check(!old.IsNewer, "an older release is not offered");
-    var plain = ShinyForge.UI.UpdateForm.Plain("## What's new\n- **Faster** hunts\nauto - catch");
+    var plain = AppUpdateService.PlainNotes("## What's new\n- **Faster** hunts\nauto - catch");
     Check(plain.Contains("WHAT'S NEW") && plain.Contains("•  Faster hunts") && plain.Contains("auto - catch"), "release notes shown as plain text");
     Check(Browser.Split("\"C:\\Program Files\\Mozilla Firefox\\firefox.exe\" -osint -url \"%1\"") is { Exe: var fx, Args: "-osint -url \"%1\"" } && fx.EndsWith("firefox.exe"),
         "browser command line split");
@@ -2089,167 +2088,6 @@ if (tests.Contains("features"))
     (s.DiscordWebhookUrl, s.NtfyTopic, s.NtfyServer, s.OverlayEnabled, s.RemoteEnabled, s.WebPort, s.AutoBackups) = keep;
 }
 
-if (tests.Contains("gameslist"))
-{
-    // The game lists must end at the last game: the scroll range = the content, no empty screens below it.
-    InitUi();
-    foreach (var sw in new[] { true, false })
-    {
-        // like the main window: the page is built small, then added to a window that's already open, then scrolled to the end
-        var f = new Form { Size = new Size(1320, 900), StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
-        var content = new Panel { Dock = DockStyle.Fill };
-        f.Controls.Add(content);
-        f.Show(); for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        var page = new GamesPage(sw);
-        content.Controls.Add(page);
-        for (var i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        var listPanel = page.Controls.OfType<Panel>().First().Controls[0];
-        var head = listPanel.Controls.OfType<Label>().Skip(2).First();
-        var firstTile = listPanel.Controls.OfType<FlowLayoutPanel>().First().Controls.OfType<GameTile>().First();
-        var tileTop = firstTile.Top + firstTile.Parent!.Top;
-        Console.WriteLine($"   header {head.Bounds}, first tile at y {tileTop}");
-        Check(tileTop - head.Bottom < 40, $"{(sw ? "Switch" : "3DS")} list: the tiles start right under their console header (gap {tileTop - head.Bottom})");
-        page.ScrollTo(int.MaxValue); // scroll as far down as it goes
-        for (var i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        var view = page.Controls.OfType<Panel>().First();
-        var tiles = view.Controls[0].Controls.OfType<FlowLayoutPanel>().SelectMany(f => f.Controls.OfType<GameTile>()).ToList();
-        var lastTile = tiles.Last();
-        int Bottom() => lastTile.Bottom + lastTile.Parent!.Top + lastTile.Parent!.Parent!.Top;
-        var bottom = Bottom();
-        Console.WriteLine($"   tiles: {tiles.Count}, scrolled {page.Offset} of {page.MaxOffset}, last tile bottom {bottom} of {view.ClientSize.Height}");
-        Check(bottom <= view.ClientSize.Height && (page.MaxOffset == 0 || bottom > view.ClientSize.Height - 120), // fits = nothing to scroll
-            $"{(sw ? "Switch" : "3DS")} list scrolled to the end: the last game is the last thing on screen (bottom {bottom} of {view.ClientSize.Height})");
-        f.WindowState = FormWindowState.Maximized; for (var i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(30); }
-        page.ScrollTo(int.MaxValue);
-        bottom = Bottom();
-        Check(bottom <= view.ClientSize.Height + 1, $"{(sw ? "Switch" : "3DS")} list after maximizing: still ends at the last game (bottom {bottom} of {view.ClientSize.Height})");
-        f.Close();
-    }
-}
-
-if (tests.Contains("featuresui"))
-{
-    InitUi();
-    var outDir = Path.Combine(work, "screens"); Directory.CreateDirectory(outDir);
-    void Snap(Form f, string name, int waitMs = 600)
-    {
-        f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-4000, -4000); f.ShowInTaskbar = false;
-        f.Show(); for (int i = 0; i < waitMs / 50; i++) { Application.DoEvents(); Thread.Sleep(50); }
-        using var bmp = new Bitmap(f.Width, f.Height);
-        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-        bmp.Save(Path.Combine(outDir, name + ".png"));
-        f.Close();
-        Console.WriteLine("   rendered " + name);
-    }
-    Snap(new HuntOptionsForm(GameCatalog.Get("sw_frlg_lg"), true), "hunt_options");
-    Snap(new HuntOptionsForm(GameCatalog.Get("sw_sword"), false, targetsOnly: true), "stop_targets_sword");
-    Snap(new HuntStatsForm("Python"), "hunt_stats", 2000);
-    Snap(new SettingsForm(), "settings");
-    Snap(new BackupsForm(), "backups");
-    Snap(new GamePage(GameCatalog.Get("sw_frlg_lg")) is var gp ? new Form { Size = new Size(1320, 1200), Controls = { gp } } : null!, "game_page_frlg", 1500);
-}
-
-if (tests.Contains("newui"))
-{
-    InitUi();
-    var outDir = Path.Combine(work, "screens"); Directory.CreateDirectory(outDir);
-    void Snap(Form f, string name, int waitMs = 600)
-    {
-        f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-4000, -4000); f.ShowInTaskbar = false;
-        f.Show(); for (int i = 0; i < waitMs / 50; i++) { Application.DoEvents(); Thread.Sleep(50); }
-        using var bmp = new Bitmap(f.Width, f.Height);
-        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-        bmp.Save(Path.Combine(outDir, name + ".png"));
-        f.Close();
-        Console.WriteLine("   rendered " + name);
-    }
-    // In memory only (never saved): skip the first-run questions so the window can be drawn.
-    AppSettings.Current.PokeldnSetupDone = true;
-    var keys = Path.Combine(work, "prod.keys");
-    File.WriteAllText(keys, string.Join("\n", PokeldnService.KeysNeeded.Select(k => k + " = 00")));
-    AppSettings.Current.ProdKeysPath = keys;
-    Snap(new PokeldnForm(), "pokeldn", 15000);
-    var desk = devFiles;
-    var us = Path.Combine(desk, @"RoCs-PC-master\RoCs-PC-master\25 - Gen VII - USUM Collection\Save Data\20180228134249 - Ultra Sun\00001b50\main");
-    if (PKHeX.Core.SaveUtil.TryGetSaveFile(us, out var usSav) && usSav != null)
-    {
-        var fake = new List<CheckpointBackup>
-        {
-            new(@"E:\3ds\Checkpoint\saves\0x01B50 Pokémon Ultra Sun\20261110-090000", @"E:\3ds\Checkpoint\saves\0x01B50 Pokémon Ultra Sun", "20261110-090000", new DateTime(2026, 11, 10, 9, 0, 0), new FoundSave(us, usSav)),
-            new(@"E:\3ds\Checkpoint\saves\0x01B50 Pokémon Ultra Sun\20261101-120000", @"E:\3ds\Checkpoint\saves\0x01B50 Pokémon Ultra Sun", "20261101-120000", new DateTime(2026, 11, 1, 12, 0, 0), new FoundSave(us, usSav)),
-        };
-        Snap(new CheckpointPicker("Ultra Sun", fake), "checkpoint_picker");
-    }
-    Snap(new GamePage(GameCatalog.Get("sw_shield")) is var gp ? new Form { Size = new Size(1320, 1200), Controls = { gp } } : null!, "game_page_shield", 1500);
-}
-
-if (tests.Contains("healthui"))
-{
-    InitUi();
-    var outDir = Path.Combine(work, "screens");
-    Directory.CreateDirectory(outDir);
-    void Snap(Form f, string name)
-    {
-        f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-4000, -4000); f.ShowInTaskbar = false;
-        f.Show(); for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(50); }
-        using var bmp = new Bitmap(f.Width, f.Height);
-        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-        bmp.Save(Path.Combine(outDir, name + ".png"));
-        f.Close();
-        Console.WriteLine("   rendered " + name);
-    }
-    var ctor = typeof(IpPrompt).GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)[0];
-    Snap((Form)ctor.Invoke(new object?[] { "Switch", "192.168.0.16", "The Switch doesn't answer at 192.168.0.16:6000. Its IP address may have changed (or it's asleep / sys-botbase isn't running).",
-        "On the Switch: System Settings → Internet → Connection Status shows the IP address.\nThe Switch must be on the same network as this PC, with sys-botbase running." }), "ip_switch");
-    HealthMonitor.Report("Python hunter", HealthState.Warning, "Bot: The same Deoxys (PID 50CA8977) came back 2x in a row - the game did not reset. Fixing: checking the reset and retrying it with a longer hold.");
-    HealthMonitor.Report("Recording (LeafGreen (Switch))", HealthState.Error, "Recording had stopped unexpectedly (ffmpeg exited) - restarted automatically (attempt 1).");
-    Snap(new HealthForm(), "health_form");
-    var main = new MainForm();
-    main.StartPosition = FormStartPosition.Manual; main.Location = new Point(-4000, -4000);
-    main.Show(); for (int i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(50); }
-    main.GetType().GetMethod("OnHealthProblem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-        .Invoke(main, new object[] { HealthMonitor.Items[0] });
-    main.GetType().GetMethod("UpdateHealthLabel", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(main, null);
-    for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(50); }
-    using (var bmp = new Bitmap(main.Width, main.Height)) { main.DrawToBitmap(bmp, new Rectangle(Point.Empty, main.Size)); bmp.Save(Path.Combine(outDir, "main_health.png")); }
-    main.Dispose(); // not Close(): closing asks to stop the user's own running hunt
-    Console.WriteLine("   rendered main_health");
-}
-
-if (tests.Contains("render"))
-{
-    InitUi();
-    var outDir = Path.Combine(work, "screens");
-    Directory.CreateDirectory(outDir);
-    void Shot(Control c, string name, Size size)
-    {
-        var host = new Form { Size = size, StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
-        c.Dock = DockStyle.Fill;
-        host.Controls.Add(c);
-        host.Show();
-        Application.DoEvents();
-        Thread.Sleep(300);
-        Application.DoEvents();
-        using var bmp = new Bitmap(host.ClientSize.Width, host.ClientSize.Height);
-        host.DrawToBitmap(bmp, new Rectangle(Point.Empty, host.ClientSize));
-        bmp.Save(Path.Combine(outDir, name + ".png"));
-        host.Close();
-        Console.WriteLine("   rendered " + name);
-    }
-    Shot(new PlatformPage(), "1_platform", new Size(1320, 760));
-    Shot(new GamesPage(false), "2_games_3ds", new Size(1320, 1500));
-    Shot(new GamesPage(true), "3_games_switch", new Size(1320, 900));
-    Shot(new GamePage(GameCatalog.Get("sw_frlg_lg")), "4_game_leafgreen_switch", new Size(1320, 1120));
-    Shot(new GamePage(GameCatalog.Get("3ds_x")), "5_game_x", new Size(1320, 1120));
-    Shot(new GamePage(GameCatalog.Get("3ds_umoon")), "6_game_ultramoon", new Size(1320, 1220));
-    Shot(new GamePage(GameCatalog.Get("nds_heartgold")), "7_game_heartgold", new Size(1320, 1220));
-    var main = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000) };
-    main.Show(); Application.DoEvents(); Thread.Sleep(500); Application.DoEvents();
-    using (var bmp = new Bitmap(main.Width, main.Height)) { main.DrawToBitmap(bmp, new Rectangle(Point.Empty, main.Size)); bmp.Save(Path.Combine(outDir, "0_mainform.png")); }
-    main.Dispose(); // not Close(): closing asks to stop the user's own running hunt
-    Console.WriteLine("   rendered 0_mainform");
-}
-
 if (tests.Contains("installall"))
 {
     // "Install all missing" in Tools & Updates installs every tool the window shows as "Not installed" - also pokeldn before
@@ -2272,11 +2110,6 @@ if (tests.Contains("installall"))
         Check(pk.State != DepState.Missing, $"pokeldn installed ({pk.Path})");
     }
     s.PokeldnSetupDone = setup;
-    InitUi();
-    using var form = new ToolsForm(true);
-    static IEnumerable<Control> Walk(Control c) => c.Controls.Cast<Control>().SelectMany(x => Walk(x).Prepend(x));
-    var title = Walk(form).OfType<Label>().FirstOrDefault(l => l.Text == "Tools & Updates");
-    Check(title is { UseMnemonic: false }, "title shows \"Tools & Updates\" (the & isn't eaten)");
 }
 
 if (tests.Contains("sbbbackup"))
@@ -2310,18 +2143,6 @@ if (tests.Contains("audit"))
     }
     foreach (var u in found) Console.WriteLine($"   UPDATE {u.Item}: {u.Message}{(u.Apply == null ? "   [needs the user]" : "")}");
     Console.WriteLine("   summary: " + DependencyService.CheckSummary(found.Count));
-
-    // The real Tools & Updates window with these results, drawn to a picture (nothing is clicked or installed)
-    InitUi();
-    var shotDir = args.Skip(1).FirstOrDefault(a => a.StartsWith("shot=")) is { } sa ? sa[5..] : work;
-    using var tf = new ToolsForm(null) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false, Size = new Size(880, 1500) };
-    tf.Show();
-    var until = DateTime.Now.AddSeconds(8); // the window reads the versions when shown; the check above is fresh, so no re-check
-    while (DateTime.Now < until) { Application.DoEvents(); Thread.Sleep(50); }
-    var updAll = (Control)typeof(ToolsForm).GetField("_updateAll", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(tf)!;
-    Check(updAll.Enabled == DependencyService.InstallableUpdates.Count > 0, $"'Install all updates' is {(updAll.Enabled ? "on" : "off")} ({DependencyService.InstallableUpdates.Count} installable)");
-    using (var bmp = new Bitmap(tf.Width, tf.Height)) { tf.DrawToBitmap(bmp, new Rectangle(Point.Empty, tf.Size)); bmp.Save(Path.Combine(shotDir, "_tools_updates.png")); }
-    tf.Close();
 }
 
 if (tests.Contains("updateall"))
@@ -2358,9 +2179,8 @@ if (tests.Contains("updateall"))
 if (tests.Contains("recheck"))
 {
     // A release made while ShinyForge stays open (pokeldn shipped 3 versions overnight; the window opened the evening
-    // before kept saying "up to date"). Drives the REAL main window and Tools & Updates with a fake pokeldn copy whose
-    // version marker is moved (in the work folder only - the real pokeldn and settings aren't touched or saved).
-    InitUi();
+    // before kept saying "up to date"). Drives UpdateWatcher with a fake pokeldn copy whose version marker is moved
+    // (in the work folder only - the real pokeldn and settings aren't touched or saved).
     var s = AppSettings.Current;
     var keep = (s.PokeldnPath, s.PokeldnSetupDone, s.CheckUpdatesOnStart, s.SkippedAppVersion);
     // SelfTest calls itself 1.0.0: the start-up check would offer the newest ShinyForge in a window - skip that version
@@ -2373,24 +2193,44 @@ if (tests.Contains("recheck"))
     const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     void Age(TimeSpan by) => typeof(DependencyService).GetProperty(nameof(DependencyService.LastChecked))!.GetSetMethod(true)!
         .Invoke(null, new object[] { DateTime.Now - by });
-    void Pump(Func<bool> done, int seconds)
+    try
     {
-        var until = DateTime.Now.AddSeconds(seconds);
-        while (DateTime.Now < until && !done()) { Application.DoEvents(); Thread.Sleep(50); }
+        // like the real PC: pokeldn installed with "Install all missing", the wireless-trades setup never done
+        s.PokeldnPath = fakeExe; s.PokeldnSetupDone = false; s.CheckUpdatesOnStart = true;
+        File.WriteAllText(marker, latest); // evening: the newest pokeldn is installed
+        var startText = await UpdateWatcher.CheckAtStart();
+        Check(DependencyService.UpdateFor(DependencyService.All.First(d => d.Name == "pokeldn")) == null,
+            $"start-up: pokeldn {latest} is current - no update (banner: '{startText}')");
+        var announced = new List<string>();
+        Action<string> heard = t => { lock (announced) announced.Add(t); };
+        UpdateWatcher.Announced += heard;
+        try
+        {
+            // overnight: pokeldn publishes a newer version (= the installed one is now older than GitHub's)
+            File.WriteAllText(marker, "v0.1.0");
+            Check(!await UpdateWatcher.Recheck() && announced.Count == 0, "a check less than an hour old isn't repeated (no GitHub call every 5 minutes)");
+            Age(TimeSpan.FromMinutes(61));
+            Check(await UpdateWatcher.Recheck() && announced.Count == 1 && announced[0].Contains("pokeldn"),
+                $"an hour later the re-check finds the new pokeldn and announces it ({(announced.Count > 0 ? announced[0] : "nothing")})");
+            var pk = DependencyService.All.First(d => d.Name == "pokeldn");
+            Check(pk.State == DepState.UpdateAvailable && DependencyService.UpdateFor(pk)?.Message.Contains(latest) == true,
+                $"pokeldn's row: 'Update available' ({DependencyService.UpdateFor(pk)?.Message})");
+            Age(TimeSpan.FromMinutes(61));
+            await UpdateWatcher.Recheck();
+            Check(announced.Count == 1, "the same update isn't announced again every hour after the banner was closed");
+            // two checks at once (hourly + the button) give one consistent answer
+            var both = await Task.WhenAll(DependencyService.CheckUpdates(), DependencyService.CheckUpdates());
+            Check(both[0].Any(u => u.Item == "pokeldn") && both[1].Any(u => u.Item == "pokeldn") && DependencyService.UpdateFor(pk) != null,
+                "two checks at the same time: both find pokeldn, the row keeps it");
+        }
+        finally { UpdateWatcher.Announced -= heard; }
     }
-    // Like the real app: every window and every await on ONE UI thread with the WinForms message loop.
-    Exception? uiError = null;
-    var ui = new Thread(() =>
+    finally
     {
-        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        var body = UiBody();
-        while (!body.IsCompleted) { Application.DoEvents(); Thread.Sleep(20); }
-        uiError = body.Exception?.GetBaseException();
-    });
-    ui.SetApartmentState(ApartmentState.STA);
-    ui.Start();
-    ui.Join();
-    Check(uiError == null, "the window test ran without errors " + uiError);
+        (s.PokeldnPath, s.PokeldnSetupDone, s.CheckUpdatesOnStart, s.SkippedAppVersion) = keep;
+        foreach (var d in DependencyService.All) d.Version = null;
+        await DependencyService.CheckUpdates();
+    }
 
     // The newest release of every GitHub tool, read without GitHub's API (60 questions an hour - running out made every
     // check fail quietly and "No updates found" appear)
@@ -2419,85 +2259,6 @@ if (tests.Contains("recheck"))
     Console.WriteLine("   offline: " + said);
     Check(said.Contains("couldn't check pokeldn, esptool"), "a check that couldn't reach GitHub says so (not just 'No updates found')");
     failProp.GetSetMethod(true)!.Invoke(null, new object[] { new List<string>() });
-
-    async Task UiBody()
-    {
-    MainForm? main = null;
-    try
-    {
-        // like the real PC: pokeldn installed with "Install all missing", the wireless-trades setup never done
-        s.PokeldnPath = fakeExe; s.PokeldnSetupDone = false; s.CheckUpdatesOnStart = true;
-        File.WriteAllText(marker, latest); // evening: the newest pokeldn is installed
-
-        main = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
-        main.Show();
-        Pump(() => DependencyService.LastChecked > DateTime.Now.AddMinutes(-1), 240); // the start-up check
-        var banner = (Panel)typeof(MainForm).GetField("_banner", Any)!.GetValue(main)!;
-        string BannerText() => banner.Height == 0 ? "" : string.Join(" ", banner.Controls.OfType<Label>().Select(l => l.Text));
-        Check(DependencyService.UpdateFor(DependencyService.All.First(d => d.Name == "pokeldn")) == null,
-            $"start-up: pokeldn {latest} is current - no update (banner: '{BannerText()}')");
-        var timer = (System.Windows.Forms.Timer)typeof(MainForm).GetField("_recheck", Any)!.GetValue(main)!;
-        Check(timer.Enabled && timer.Interval == 5 * 60 * 1000, "the main window keeps checking while it's open (looks every 5 minutes)");
-
-        // overnight: pokeldn publishes a newer version (= the installed one is now older than GitHub's)
-        File.WriteAllText(marker, "v0.1.0");
-        banner.Height = 0;
-        async Task Tick() => await (Task)typeof(MainForm).GetMethod("RecheckInBackground", Any)!.Invoke(main, null)!;
-        await Tick();
-        Check(banner.Height == 0, "a check less than an hour old isn't repeated (no GitHub call every 5 minutes)");
-        // an hour later: the window's OWN timer fires (made quick here) and checks again
-        Age(TimeSpan.FromMinutes(61));
-        timer.Interval = 300;
-        Pump(() => banner.Height > 0 || !DependencyService.CheckIsOlderThan(TimeSpan.FromMinutes(1)), 240);
-        Pump(() => banner.Height > 0, 5);
-        timer.Interval = 5 * 60 * 1000;
-        Console.WriteLine($"   banner: {BannerText()}");
-        Check(banner.Height > 0 && BannerText().Contains("pokeldn"), "an hour later the open window finds the new pokeldn and says so in the banner");
-        var pk = DependencyService.All.First(d => d.Name == "pokeldn");
-        Check(pk.State == DepState.UpdateAvailable && DependencyService.UpdateFor(pk)?.Message.Contains(latest) == true,
-            $"pokeldn's row: 'Update available' ({DependencyService.UpdateFor(pk)?.Message})");
-        banner.Height = 0;
-        Age(TimeSpan.FromMinutes(61));
-        await Tick();
-        Check(banner.Height == 0, "the same update isn't announced again every hour after the banner was closed");
-
-        // Tools & Updates opened after a while: it asks again by itself (no button press)
-        File.WriteAllText(marker, latest);
-        await DependencyService.CheckUpdates();
-        File.WriteAllText(marker, "v0.1.0");
-        Age(TimeSpan.FromMinutes(11));
-        using (var tools = new ToolsForm(true) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false })
-        {
-            var status = (Label)typeof(ToolsForm).GetField("_status", Any)!.GetValue(tools)!;
-            tools.Show();
-            Pump(() => status.Text.Contains("update(s) available") || status.Text.StartsWith("No updates"), 240);
-            Console.WriteLine($"   Tools & Updates: {status.Text}");
-            Check(DependencyService.UpdateFor(pk) != null && pk.State == DepState.UpdateAvailable,
-                "Tools & Updates opened with an old answer: checks again and shows pokeldn's update");
-            tools.Close();
-        }
-        // ... but not when the answer is fresh
-        var before = DependencyService.LastChecked;
-        using (var tools = new ToolsForm(true) { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false })
-        {
-            tools.Show(); Pump(() => false, 3);
-            Check(DependencyService.LastChecked == before, "a fresh answer is shown as it is (no new check)");
-            tools.Close();
-        }
-
-        // two checks at once (hourly + the button) give one consistent answer
-        var both = await Task.WhenAll(DependencyService.CheckUpdates(), DependencyService.CheckUpdates());
-        Check(both[0].Any(u => u.Item == "pokeldn") && both[1].Any(u => u.Item == "pokeldn") && DependencyService.UpdateFor(pk) != null,
-            "two checks at the same time: both find pokeldn, the row keeps it");
-    }
-    finally
-    {
-        main?.Dispose(); // not Close(): closing asks to stop the user's own running hunt
-        (s.PokeldnPath, s.PokeldnSetupDone, s.CheckUpdatesOnStart, s.SkippedAppVersion) = keep;
-        foreach (var d in DependencyService.All) d.Version = null;
-        await DependencyService.CheckUpdates();
-    }
-    }
 }
 
 if (tests.Contains("closeparts"))
@@ -2668,55 +2429,6 @@ if (tests.Contains("homevision"))
         var occ = ShinyForge.Services.HomeSorter.HomeVision.OccupiedSlots(img);
         Console.WriteLine($"{name} ({sw.ElapsedMilliseconds} ms): go={mon?.FromGo} summary={mon?.ToString() ?? "-"} | ball={mon?.Ball} origin={mon?.OriginMark} lang={mon?.Language} nature={mon?.Nature} ability={mon?.Ability}");
         Console.WriteLine($"   box counter={counter} cursor={cursor} bar='{ShinyForge.Services.HomeSorter.HomeVision.BarSpecies(img)}' barMarks={string.Join(",", ShinyForge.Services.HomeSorter.HomeVision.BarMarks(img))} occupied={occ.Count(o => o)}");
-    }
-}
-
-// Hunt options window scrolled all the way down, drawn to a picture: the last row must be fully visible above Save
-if (tests.Contains("huntform"))
-{
-    InitUi();
-    AppSettings.Current.CheckUpdatesOnStart = false;
-    var game = GameCatalog.All.First(g => g.Id == "sw_frlg_fr");
-    foreach (var height in new[] { 860, 600 })
-    {
-        var form = new HuntOptionsForm(game, rngAvailable: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) };
-        form.Show();
-        form.Height = height;
-        Application.DoEvents();
-        var body = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll);
-        body.AutoScrollPosition = new Point(0, body.DisplayRectangle.Height);
-        Application.DoEvents();
-        // the lowest visible control's bottom edge must be inside the scroll area's visible part
-        var lowest = body.Controls.Cast<Control>().Where(c => c.Visible && c.Height > 0 && c.Width > 1).OrderBy(c => c.Bottom).Last(); // the spacer strip is 1 px wide
-        var lowestControl = lowest is FlowLayoutPanel row && row.Controls.Count > 0 ? row : lowest;
-        using var bmp = new Bitmap(form.Width, form.Height);
-        form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
-        var file = Path.Combine(work, $"huntform-{height}.png");
-        bmp.Save(file);
-        Check(lowestControl.Bottom <= body.ClientSize.Height, $"hunt options ({height} px high) scrolled down: the last row ends at {lowestControl.Bottom}, the visible area at {body.ClientSize.Height} -> {file}");
-        form.Close();
-        form.Dispose();
-    }
-}
-
-// HOME sorter window drawn to a picture (both programs), nothing pressed
-if (tests.Contains("homeform"))
-{
-    InitUi();
-    AppSettings.Current.CheckUpdatesOnStart = false;
-    foreach (var mode in new[] { ShinyForge.Services.HomeSorter.SortMode.LivingDex, ShinyForge.Services.HomeSorter.SortMode.BoxSorter })
-    {
-        AppSettings.Current.HomeSorter.Mode = mode;
-        var form = new HomeSorterForm();
-        form.Show();
-        Application.DoEvents();
-        using var bmp = new Bitmap(form.Width, form.Height);
-        form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
-        var file = Path.Combine(work, $"homeform-{mode}.png");
-        bmp.Save(file);
-        form.Hide();
-        form.Dispose();
-        Check(File.Exists(file), $"HOME sorter window ({mode}) -> {file}");
     }
 }
 
@@ -2913,6 +2625,24 @@ if (tests.Contains("pkxprobe"))
             Console.WriteLine($"{t.FullName}.{f.Name} : {f.FieldType.Name} public={f.IsPublic && t.IsPublic}");
     foreach (var pr in typeof(PersonalTable).GetFields().Where(f => f.IsStatic)) Console.Write(pr.Name + " ");
     Console.WriteLine();
+}
+
+// Every page and window of the app (Avalonia), drawn to pictures by the app itself (--screenshot): all must render
+if (tests.Contains("ui"))
+{
+    var exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ShinyForge", "bin", "Debug", "net10.0-windows10.0.19041.0", "ShinyForge.exe"));
+    var shots = Path.Combine(work, "screens");
+    if (Directory.Exists(shots)) Directory.Delete(shots, true);
+    Check(File.Exists(exe), "the app is built: " + exe);
+    if (File.Exists(exe))
+    {
+        using var app = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { ArgumentList = { "--screenshot", shots }, UseShellExecute = false })!;
+        var done = app.WaitForExit(300_000);
+        var log = Path.Combine(shots, "screens.log");
+        var lines = File.Exists(log) ? File.ReadAllLines(log) : Array.Empty<string>();
+        foreach (var l in lines) Console.WriteLine("   " + l);
+        Check(done && lines.Contains("ALL SCREENS RENDERED"), $"every page and window rendered ({lines.Count(l => l.StartsWith("rendered"))} pictures in {shots})");
+    }
 }
 
 if (tests.Contains("homeplan"))
@@ -3317,40 +3047,6 @@ if (tests.Contains("events"))
     Check(codesOk, "Link Trade code presses type every code correctly");
 }
 
-// Event trade bot window drawn to a picture (Violet, nothing started)
-if (tests.Contains("eventform"))
-{
-    InitUi();
-    AppSettings.Current.CheckUpdatesOnStart = false;
-    // an event ticked last time is ticked again while the window is built (that once crashed: BeginInvoke before the handle)
-    AppSettings.Current.EventTrade.Events = EventCatalog.For(GameVersion.VL, new EventFilter()).Where(e => e.Species == 1007 && e.Shiny).Select(e => e.Key).ToList();
-    var form = new EventTradeForm("sw_violet") { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) };
-    form.Show();
-    Application.DoEvents();
-    var list = form.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<CheckedListBox>()).FirstOrDefault()
-               ?? form.Controls.Cast<Control>().SelectMany(c => c.Controls.Cast<Control>()).OfType<CheckedListBox>().First();
-    Check(list.Items.Count > 0 && list.Items.Cast<EventEntry>().Any(e => e.Species == 1007 && e.Shiny), $"event window lists {list.Items.Count} Violet events incl. shiny Koraidon");
-    var regionBoxes = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll).Controls.OfType<CheckBox>()
-        .Where(c => EventRegions.All.Any(r => EventRegions.Label(r) == c.Text)).Select(c => c.Text).ToList();
-    Check(regionBoxes.Count == 5 && regionBoxes.SequenceEqual(regionBoxes.Order(StringComparer.CurrentCultureIgnoreCase)), $"regions in alphabetical order: {string.Join(" | ", regionBoxes)}");
-    // short window (a scaled 1080p screen): scrolled to the end, the last row must be fully visible
-    form.Height = 700;
-    Application.DoEvents();
-    var left = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll);
-    left.AutoScrollPosition = new Point(0, left.DisplayRectangle.Height);
-    Application.DoEvents();
-    var rows = left.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 1).ToList();
-    Check(rows.Last().Bottom <= left.ClientSize.Height && left.VerticalScroll.Visible,
-        $"event window 700 px high, scrolled down: last row ends at {rows.Last().Bottom}, visible area {left.ClientSize.Height}, scroll bar {left.VerticalScroll.Visible}");
-    Check(form.Height <= Screen.PrimaryScreen!.WorkingArea.Height, "event window fits the screen");
-    using var bmp = new Bitmap(form.Width, form.Height);
-    form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
-    var file = Path.Combine(work, "eventform.png");
-    bmp.Save(file);
-    Console.WriteLine("   window -> " + file);
-    form.Dispose();
-}
-
 // Event trade bot against the real Switch, READ-ONLY: running game + update, the bot's memory addresses, trainer, box 1 slot 1.
 // Presses nothing and never goes online (the session doesn't attach a controller).
 if (tests.Contains("eventlive"))
@@ -3461,20 +3157,6 @@ if (tests.Contains("fulldex"))
         $"FullDex ROMs folder: ROMs found by their game code (Black 2: {string.Join(",", b2)}; White 2: {string.Join(",", w2)}; Emerald: {string.Join(",", em)})");
     Check(FullDexService.AppAsset == "pokemon-ds-wide-pc-windows-x86_64.zip", $"FullDex download for this PC: {FullDexService.AppAsset}");
 
-    InitUi();
-    FoundSave? used = null;
-    using (var f = new FullDexForm(GameCatalog.Get("nds_black2"), s => used = s))
-    {
-        IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
-        var texts = All(f).OfType<FancyButton>().Select(b => b.Text).ToList();
-        Check(texts.Contains("Play Black 2 in FullDex") && texts.Contains("Use this save") && texts.Contains("Read from FullDex on my Switch (WiFi)") && texts.Contains("Install FullDex"),
-            $"FullDex window: {texts.Count} buttons ({string.Join(" | ", texts)})");
-    }
-    IEnumerable<Control> Walk(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(Walk(x)));
-    using (var page = new GamePage(GameCatalog.Get("nds_black2")))
-    using (var red = new GamePage(GameCatalog.Get("gb_red")))
-        Check(Walk(page).OfType<FancyButton>().Any(b => b.Text == "FullDex") && !Walk(red).OfType<FancyButton>().Any(b => b.Text == "FullDex"),
-            "game pages: Black 2 has a FullDex button, Red (Game Boy) none");
 }
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

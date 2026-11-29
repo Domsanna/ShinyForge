@@ -1,66 +1,103 @@
-﻿using ShinyForge.Core;
-using ShinyForge.UI;
+using Avalonia;
+using Avalonia.Threading;
+using ShinyForge.Core;
 
 namespace ShinyForge;
 
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    public static int Main(string[] args)
     {
+        var i = Array.IndexOf(args, "--screenshot");
+        if (i >= 0 && i + 1 < args.Length) UI.App.ScreenshotDir = args[i + 1];
+
         // One ShinyForge per data folder: starting it again brings the open window forward instead of a second copy (two copies
-        // ran two web servers, health monitors and update checks and fought over the Switch). The installed and a portable copy
-        // have different data folders, so they can still run side by side.
+        // ran two web servers, health monitors and update checks and fought over the console). The installed and a portable
+        // copy have different data folders, so they can still run side by side. The screenshot self-test doesn't count.
         var key = "ShinyForge-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(AppPaths.DataDir.ToLowerInvariant())))[..16];
-        using var single = new Mutex(true, @"Local\" + key, out var first);
-        if (!first)
+        using var single = UI.App.ScreenshotDir == null ? SingleInstance.TryClaim(key) : null;
+        if (UI.App.ScreenshotDir == null && single == null)
         {
-            try { using var wake = EventWaitHandle.OpenExisting(@"Local\" + key + "-show"); wake.Set(); } catch { }
-            return;
+            SingleInstance.WakeOther(key);
+            return 0;
         }
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + key + "-show");
+        single?.OnWake(() => Dispatcher.UIThread.Post(() => UI.App.MainWindow?.BringForward()));
 
-        ApplicationConfiguration.Initialize();
-        Application.SetColorMode(SystemColorMode.Dark);
-        Application.ThreadException += (_, e) => Report(e.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Report(e.ExceptionObject as Exception);
-        // Errors in background work that nobody awaited: logged and shown in the health panel instead of vanishing.
-        TaskScheduler.UnobservedTaskException += (_, e) =>
-        {
-            e.SetObserved();
-            AppPaths.Log("Background error: " + e.Exception);
-            Services.HealthMonitor.Report("Program", Services.HealthState.Warning, "A background task failed: " + e.Exception.GetBaseException().Message, e.Exception.ToString());
-        };
-        AppPaths.Log($"ShinyForge started (portable={AppPaths.IsPortable})");
-        AppPaths.EnsureBackupToolsDir();
-        // Safety net: every minute, check that everything that's running works (see Services\HealthMonitor.cs).
-        Services.HealthMonitor.RegisterBuiltIns();
-        Services.HealthMonitor.Start();
-        Services.NotifyService.Attach();          // problems -> phone / Discord (if set up)
-        // Keep the PC awake while something important runs
-        Services.PowerGuard.BusyReason = () =>
-            Services.RecordingService.Instances.Any(r => r.IsRecording) ? "a recording"
-            : UI.GamePage.Any3DSHunt ? "the 3DS hunt"
-            : Services.HuntService.IsPythonHuntRunning() ? "the Python hunter" : null;
-        Services.PowerGuard.Start();
-        Services.HomeSorter.ConsoleKeepAwake.Apply();                 // keep the Switch / Switch 2 awake (if turned on)
-        Services.SwitchGameLauncher.ChooseUser = SwitchUserPrompt.Ask; // "Who is using the software?" -> ask which user
-        Services.WebServer.Apply();              // stream overlay / phone remote (if turned on)
-        var main = new MainForm();
-        ThreadPool.RegisterWaitForSingleObject(show, (_, _) =>
-        {
-            try { main.BeginInvoke(() => main.BringToFront(true)); } catch { } // window not ready / closing
-        }, null, Timeout.Infinite, false);
-        Application.Run(main);
-        Services.WebServer.Stop();
-        Services.HealthMonitor.Stop();
+        Services.SwitchGameLauncher.ChooseUser = UI.SwitchUserPrompt.Ask; // "Who is using the software?" -> ask which user
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
-    private static void Report(Exception? e)
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<UI.App>().UsePlatformDetect().LogToTrace();
+}
+
+/// <summary>
+/// "Only one ShinyForge": a named mutex + wake-up event on Windows, a lock file + a wake-up file watched by the open copy on
+/// macOS / Linux (named kernel objects aren't shared between processes there).
+/// </summary>
+internal sealed class SingleInstance : IDisposable
+{
+    private readonly Mutex? _mutex;
+    private readonly EventWaitHandle? _wake;
+    private readonly FileStream? _lock;
+    private FileSystemWatcher? _watcher;
+
+    private SingleInstance(Mutex? mutex, EventWaitHandle? wake, FileStream? lockFile)
     {
-        AppPaths.Log("Unhandled: " + e);
-        Services.HealthMonitor.Report("Program", Services.HealthState.Error, "Unexpected error: " + (e?.Message ?? "unknown"), e?.ToString());
-        MessageBox.Show(e?.Message ?? "Unknown error", "ShinyForge - unexpected error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        _mutex = mutex; _wake = wake; _lock = lockFile;
+    }
+
+    private static string LockDir => AppPaths.DataDir;
+
+    /// <summary>This copy is the only one (keep the result alive while running), or null when another copy runs.</summary>
+    public static SingleInstance? TryClaim(string key)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var m = new Mutex(true, @"Local\" + key, out var first);
+            if (!first) { m.Dispose(); return null; }
+            return new SingleInstance(m, new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + key + "-show"), null);
+        }
+        try
+        {
+            Directory.CreateDirectory(LockDir);
+            var f = new FileStream(Path.Combine(LockDir, ".running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return new SingleInstance(null, null, f);
+        }
+        catch (IOException) { return null; }
+    }
+
+    /// <summary>Asks the running copy to show its window.</summary>
+    public static void WakeOther(string key)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows()) { using var e = EventWaitHandle.OpenExisting(@"Local\" + key + "-show"); e.Set(); }
+            else File.WriteAllText(Path.Combine(LockDir, ".show"), DateTime.UtcNow.ToString("O"));
+        }
+        catch { }
+    }
+
+    /// <summary>Runs <paramref name="show"/> whenever another start asks this copy to come forward.</summary>
+    public void OnWake(Action show)
+    {
+        if (_wake != null)
+            ThreadPool.RegisterWaitForSingleObject(_wake, (_, _) => show(), null, Timeout.Infinite, false);
+        else
+        {
+            _watcher = new FileSystemWatcher(LockDir, ".show") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName, EnableRaisingEvents = true };
+            _watcher.Changed += (_, _) => show();
+            _watcher.Created += (_, _) => show();
+        }
+    }
+
+    public void Dispose()
+    {
+        _watcher?.Dispose();
+        _wake?.Dispose();
+        try { _mutex?.ReleaseMutex(); } catch { }
+        _mutex?.Dispose();
+        _lock?.Dispose();
     }
 }

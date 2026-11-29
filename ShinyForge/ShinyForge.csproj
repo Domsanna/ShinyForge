@@ -1,38 +1,33 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- ShinyForge: one Avalonia interface on Windows, macOS and Linux over ShinyForge.Core. Windows builds use the
+       net10.0-windows target (it adds Windows' text recognition for the HOME sorter); macOS / Linux builds use net10.0. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationIcon>Assets\ShinyForge.ico</ApplicationIcon>
     <AssemblyName>ShinyForge</AssemblyName>
     <RootNamespace>ShinyForge</RootNamespace>
     <Version>1.0.0</Version>
     <Product>ShinyForge</Product>
     <Description>Pokémon shiny hunting, recording, save export and collection tracking for Nintendo 3DS and Switch.</Description>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <NoWarn>$(NoWarn);CA1416;WFO1000</NoWarn>
+    <ApplicationIcon>Assets\ShinyForge.ico</ApplicationIcon>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PKHeX.Core" Version="26.10.18" />
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
-    <PackageReference Include="System.Management" Version="10.0.0" />
-    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <None Update="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="ShinyForge User Guide.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Assets\**\*">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="ShinyForge User Guide.html">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <ProjectReference Include="..\ShinyForge.Core\ShinyForge.Core.csproj" />
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="SelfTest" />
-  </ItemGroup>
 </Project>

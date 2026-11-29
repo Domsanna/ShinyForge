@@ -14,37 +14,37 @@ better inside ShinyForge. Reorganize the app as needed.
   deleted. Windows-only features stay Windows-only (Excel trackers, Windows OCR, Streamlabs pipe, 3DS Capture audio...),
   but run inside the same Avalonia app.
 - **Safety net:** baseline commit `6d805c1` on `main`; all work on branch `overhaul`, one local commit per stage.
-  Nothing is pushed, merged or released until the user approves. Version number: the user decides.
+  Nothing is pushed, merged or released until the user approves. **Version: 2.0.0** (the user's choice, 2026-11-29).
 - **Testing:** offline SelfTest for every stage; live tests (Switch, capture card, controller board) allowed when nothing
   is running - always ask the user to close ShinyForge first, never kill it.
 
 ## Stages
 
 ### Stage 1 - shared services (both UIs keep working)
-- [ ] One capture-card reader: `HomeCapture` + `SwitchScreen` -> one shared, ref-counted reader per device
-- [ ] OCR and picture decoding move from the WinForms UI into Services (delegates set by the app), so Avalonia can use them
-- [ ] One HTTP helper (`WebClients`), one edit-distance helper, one JSON options object, one "start a process" helper
+- [x] One capture-card reader: `HomeCapture` + `SwitchScreen` -> one shared, ref-counted reader per device
+- [x] OCR and picture decoding move from the WinForms UI into Services (delegates set by the app), so Avalonia can use them
+- [x] One HTTP helper (`WebClients`), one edit-distance helper, one JSON options object, one "start a process" helper
 - [ ] Split the biggest files by responsibility (`HomeVision`, `HomeSorterRunner`, `DependencyService`, `EventTradeBot`,
       `tools/SelfTest/Program.cs`)
 - [ ] Review every service for bugs (threading, disposal, error handling, timeouts, culture)
 
 ### Stage 2 - the Avalonia app runs on Windows
-- [ ] `ShinyForge.Desktop` multi-targets `net10.0` and `net10.0-windows10.0.19041.0`; Windows-only services compile in the
+- [x] `ShinyForge.Desktop` multi-targets `net10.0` and `net10.0-windows10.0.19041.0`; Windows-only services compile in the
       Windows build
-- [ ] Builds and starts on Windows with every feature the Avalonia app already has
+- [x] Builds and starts on Windows with every feature the Avalonia app already has
 
 ### Stage 3 - port every Windows-only screen
-- [ ] Feature-by-feature parity list (WinForms `GamePage` + forms vs Avalonia `GamePage` + windows)
-- [ ] HOME Box Sorter window + live console view + error report dialog
-- [ ] Event distribution trade bot window
-- [ ] FullDex window
-- [ ] Hunter output panel (embedded Python hunter console)
-- [ ] Streamlabs setup, 3DS controller window
-- [ ] Windows-only game-page parts (Excel trackers, Streamlabs, recording, etc.)
-- [ ] Render checks for every window (SelfTest, headless)
+- [x] Feature-by-feature parity list (WinForms `GamePage` + forms vs Avalonia `GamePage` + windows)
+- [x] HOME Box Sorter window + live console view + error report dialog
+- [x] Event distribution trade bot window
+- [x] FullDex window
+- [x] Hunter output panel (embedded Python hunter console)
+- [x] Streamlabs setup, 3DS controller window
+- [x] Windows-only game-page parts (Excel trackers, Streamlabs, recording, etc.)
+- [x] Render checks for every window (SelfTest, headless)
 
 ### Stage 4 - one app
-- [ ] Delete the Windows Forms UI; the Avalonia project becomes the app (`ShinyForge`)
+- [x] Delete the Windows Forms UI; the Avalonia project becomes the app (`ShinyForge`)
 - [ ] `build.ps1`, installer, `build-unix.ps1`, GitHub Actions, SelfTest updated
 - [ ] User guide, README, CHANGELOG
 
@@ -54,4 +54,5 @@ better inside ShinyForge. Reorganize the app as needed.
 - [ ] Installed on the user's PC (explorer.exe-launched installer copy), the user tries it
 
 ## Log
+- 2026-11-29: stages 1-3 done; WinForms deleted; projects are now ShinyForge.Core (library) + ShinyForge (Avalonia app); SelfTest/XTest use the library; build.ps1 builds the new app.
 - 2026-11-29: baseline committed, branch created.

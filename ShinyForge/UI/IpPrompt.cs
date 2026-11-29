@@ -1,157 +1,137 @@
 using System.Net;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
 using ShinyForge.Core;
 using ShinyForge.Services;
 
 namespace ShinyForge.UI;
 
 /// <summary>
-/// Asks for a console's IP address: the 3DS (asked once per run, before 3DS features) and - whenever it doesn't answer at
-/// the saved address - the Switch or the 3DS again ("its IP may have changed").
+/// Asks for a console's IP address: each console section asks once per run, and again whenever the console doesn't
+/// answer at the saved address ("its IP may have changed").
 /// </summary>
-public sealed class IpPrompt : Form
+public sealed class IpPrompt : Window
 {
     private readonly TextBox _ip;
-    public string Ip => _ip.Text.Trim();
+    private string? _result;
 
     private IpPrompt(string device, string current, string? problem, string help)
     {
-        Text = $"ShinyForge - {device} IP address";
-        BackColor = Theme.Panel;
-        ForeColor = Theme.Text;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent;
-        TopMost = true;
-        var y = 18;
-        var controls = new List<Control>();
-        if (problem != null)
+        Title = $"ShinyForge - {device} IP address";
+        Icon = App.Icon;
+        Width = 540;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Skin.B(Skin.Panel);
+        _ip = Skin.Input(current, 260);
+        _ip.FontSize = 17;
+        var ok = new FancyButton("Continue", Skin.GlyphCheck, Skin.Accent);
+        var cancel = new FancyButton("Cancel", "", Skin.PanelHi);
+        var stack = new StackPanel { Margin = new Thickness(22, 18), Spacing = 10 };
+        if (problem != null) stack.Children.Add(Skin.T("⚠  " + problem, 13, Skin.Warn));
+        stack.Children.Add(Skin.H2(problem == null ? $"What is your {device}'s IP address?" : $"Enter the {device}'s new IP address:"));
+        stack.Children.Add(Skin.Small(help));
+        stack.Children.Add(_ip);
+        stack.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } });
+        Content = stack;
+        async void Accept()
         {
-            var warn = Theme.Label("⚠  " + problem, Theme.Body, Theme.Warn, autoSize: false);
-            warn.Location = new Point(20, y);
-            warn.Size = new Size(470, 46);
-            controls.Add(warn);
-            y += 52;
-        }
-        var title = Theme.Label(problem == null ? $"What is your {device}'s IP address?" : $"Enter the {device}'s new IP address:", Theme.H2);
-        title.Location = new Point(20, y);
-        var helpLabel = Theme.Label(help, Theme.Small, Theme.Muted);
-        helpLabel.Location = new Point(22, y + 34);
-        _ip = new TextBox { Location = new Point(24, y + 82), Width = 250, Text = current };
-        Theme.StyleInput(_ip);
-        _ip.Font = new Font("Segoe UI", 13f);
-        var ok = new FancyButton("Continue", Theme.GlyphCheck, Theme.Accent) { Location = new Point(270, y + 140) };
-        var cancel = new FancyButton("Cancel", "", Theme.PanelHi) { Location = new Point(390, y + 140) };
-        ClientSize = new Size(510, y + 196);
-        ok.Click += (_, _) =>
-        {
-            if (!IPAddress.TryParse(Ip, out _))
+            var ip = (_ip.Text ?? "").Trim();
+            if (!IPAddress.TryParse(ip, out _))
             {
-                MessageBox.Show(this, "That doesn't look like an IP address (example: 192.168.0.57).", $"{device} IP");
+                await Dialogs.Info(this, "That doesn't look like an IP address (example: 192.168.0.57).", $"{device} IP");
                 return;
             }
-            DialogResult = DialogResult.OK;
-        };
-        cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
-        _ip.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) ok.PerformClickSafe(); };
-        controls.AddRange(new Control[] { title, helpLabel, _ip, ok, cancel });
-        Controls.AddRange(controls.ToArray());
-        Shown += (_, _) => { _ip.Focus(); _ip.SelectAll(); };
+            _result = ip;
+            Close();
+        }
+        ok.Click += (_, _) => Accept();
+        cancel.Click += (_, _) => Close();
+        _ip.KeyDown += (_, e) => { if (e.Key == Key.Enter) Accept(); };
+        Opened += (_, _) => { _ip.Focus(); _ip.SelectAll(); };
     }
 
-    private const string Help3DS = "Open Rosalina on the 3DS (L + D-Pad Down + Select) - the IP is shown there.\n" +
-                                   "The 3DS must be on the same WiFi network as this PC.";
-    private const string HelpSwitch = "On the Switch: System Settings → Internet → Connection Status shows the IP address.\n" +
-                                      "The Switch must be on the same network as this PC, with sys-botbase running.";
+    private const string Help3DS = "Open Rosalina on the 3DS (L + D-Pad Down + Select) - the IP is shown there.\nThe 3DS must be on the same WiFi network as this computer.";
+    private const string HelpSwitch = "On the Switch: System Settings → Internet → Connection Status shows the IP address.\nThe Switch must be on the same network as this computer, with sys-botbase running.";
 
-    /// <summary>Shows the 3DS prompt; remembers the address for the rest of this run (not saved to disk). Null if cancelled.</summary>
-    public static string? Ask(IWin32Window? owner, string? problem = null)
+    private static async Task<string?> Show(Control? owner, string device, string current, string? problem, string help)
     {
-        using var f = new IpPrompt("3DS", AppSettings.Current.ThreeDSIP, problem, Help3DS);
-        if (f.ShowDialog(owner) != DialogResult.OK)
-            return null;
-        AppSettings.Current.ThreeDSIP = f.Ip;
-        return f.Ip;
+        var w = new IpPrompt(device, current, problem, help);
+        if (Dialogs.Owner(owner) is { } o) await w.ShowDialog(o);
+        return w._result;
+    }
+
+    /// <summary>The 3DS prompt; the address is remembered for the rest of this run (not saved). Null if cancelled.</summary>
+    public static async Task<string?> Ask(Control? owner, string? problem = null)
+    {
+        var ip = await Show(owner, "3DS", AppSettings.Current.ThreeDSIP, problem, Help3DS);
+        if (ip != null) AppSettings.Current.ThreeDSIP = ip;
+        return ip;
     }
 
     /// <summary>The 3DS IP for this run: asks only if it hasn't been entered since ShinyForge started.</summary>
-    public static string? GetOrAsk(IWin32Window? owner) =>
-        string.IsNullOrWhiteSpace(AppSettings.Current.ThreeDSIP) ? Ask(owner) : AppSettings.Current.ThreeDSIP;
+    public static Task<string?> GetOrAsk(Control? owner) =>
+        string.IsNullOrWhiteSpace(AppSettings.Current.ThreeDSIP) ? Ask(owner) : Task.FromResult<string?>(AppSettings.Current.ThreeDSIP);
 
-    /// <summary>
-    /// The 3DS IP, checked: if the 3DS doesn't answer there (its IP changed, or the debugger is off) the user is asked for
-    /// the new address. Null if cancelled.
-    /// </summary>
-    public static string? GetChecked3DS(IWin32Window? owner)
+    /// <summary>The 3DS IP, checked: asks again while the 3DS doesn't answer there. Null if cancelled.</summary>
+    public static async Task<string?> GetChecked3DS(Control? owner)
     {
-        var ip = GetOrAsk(owner);
-        while (ip != null && !HealthMonitor.CanReach(ip, 4000, 2500))
-        {
-            ip = Ask(owner, $"The 3DS doesn't answer at {ip}. Its IP address may have changed - or Rosalina's debugger " +
-                            "(Debugger options → Enable debugger) is off.");
-        }
+        var ip = await GetOrAsk(owner);
+        while (ip != null && !await Task.Run(() => HealthMonitor.CanReach(ip, 4000, 2500)))
+            ip = await Ask(owner, $"The 3DS doesn't answer at {ip}. Its IP address may have changed - or Rosalina's debugger (Debugger options → Enable debugger) is off.");
         return ip;
     }
 
     private static bool _switchAskedThisRun;
 
-    /// <summary>
-    /// The Switch IP for this run: asked once when the Switch section is opened (like the 3DS), pre-filled with the last
-    /// address, and saved. Null if cancelled.
-    /// </summary>
-    public static string? GetOrAskSwitch(IWin32Window? owner)
+    /// <summary>The Switch IP for this run: asked once when the Switch section opens (pre-filled with the last address) and saved.</summary>
+    public static async Task<string?> GetOrAskSwitch(Control? owner)
     {
         if (_switchAskedThisRun && !string.IsNullOrWhiteSpace(AppSettings.Current.SwitchIP)) return AppSettings.Current.SwitchIP;
-        var ip = AskSwitch(owner);
+        var ip = await AskSwitch(owner);
         if (ip != null) _switchAskedThisRun = true;
         return ip;
     }
 
-    /// <summary>Asks for the Switch's new IP and saves it (settings + the Python bot's config). Null if cancelled.</summary>
-    public static string? AskSwitch(IWin32Window? owner, string? problem = null)
+    /// <summary>Asks for the Switch's IP and saves it (settings + the Python bot's config). Null if cancelled.</summary>
+    public static async Task<string?> AskSwitch(Control? owner, string? problem = null)
     {
         var s = AppSettings.Current;
-        using var f = new IpPrompt("Switch", s.SwitchIP, problem, HelpSwitch);
-        if (f.ShowDialog(owner) != DialogResult.OK)
-            return null;
-        s.SwitchIP = f.Ip;
+        var ip = await Show(owner, "Switch", s.SwitchIP, problem, HelpSwitch);
+        if (ip == null) return null;
+        s.SwitchIP = ip;
         s.Save();
         var bot = AppPaths.FindPythonBotFolder(s.PythonBotFolder);
         if (bot != null) try { HuntService.SyncBotConfig(bot, s.SwitchIP, s.SwitchPort); } catch { }
-        AppPaths.Log("Switch IP changed to " + f.Ip);
-        return f.Ip;
+        AppPaths.Log("Switch IP changed to " + ip);
+        return ip;
     }
 
     /// <summary>What to do when sys-botbase is set to USB but no Switch is plugged in.</summary>
-    internal const string UsbMissing =
+    public const string UsbMissing =
         "sys-botbase is set to USB, but no Switch is connected by USB.\n\nPlug the Switch (out of the dock) into this PC with a USB-C " +
         "cable. The first time, install the WinUSB driver for \"Nintendo Switch\" with Zadig (zadig.akeo.ie). To use WiFi again: Shiny " +
         "Hunt card → sys-botbase → WiFi.";
 
-    /// <summary>
-    /// Makes sure the Switch answers (sys-botbase) at the saved IP - or by USB when that's set; if not, asks for the new IP
-    /// until it does or the user cancels. True when the Switch can be reached.
-    /// </summary>
-    public static bool EnsureSwitch(IWin32Window? owner)
+    /// <summary>Makes sure the Switch answers at the saved IP (or by USB when that's set); asks for the new IP until it does or the user cancels.</summary>
+    public static async Task<bool> EnsureSwitch(Control? owner)
     {
         var s = AppSettings.Current;
         if (s.SwitchUsb && !HealthMonitor.SwitchReachable())
         {
-            MessageBox.Show(owner, UsbMissing, "ShinyForge - Switch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            await Dialogs.Info(owner, UsbMissing, "ShinyForge - Switch");
             return false;
         }
-        while (!HealthMonitor.SwitchReachable(2500))
+        while (!await Task.Run(() => HealthMonitor.SwitchReachable(2500)))
         {
-            if (AskSwitch(owner, string.IsNullOrWhiteSpace(s.SwitchIP)
+            if (await AskSwitch(owner, string.IsNullOrWhiteSpace(s.SwitchIP)
                     ? "Enter your Switch's IP address (on the Switch: System Settings → Internet)."
-                    : $"The Switch doesn't answer at {s.SwitchIP}:{s.SwitchPort}. Its IP address may have changed " +
-                      "(or it's asleep / sys-botbase isn't running).") == null)
+                    : $"The Switch doesn't answer at {s.SwitchIP}:{s.SwitchPort}. Its IP address may have changed (or it's asleep / sys-botbase isn't running).") == null)
                 return false;
         }
         return true;
     }
-}
-
-internal static class ControlExtensions
-{
-    public static void PerformClickSafe(this Control c) => c.GetType().GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(c, new object[] { EventArgs.Empty });
 }

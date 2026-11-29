@@ -136,7 +136,7 @@ public sealed class HomeSorterWindow : Window
             Combo(otLangs, _o.OtNameLanguage.Length == 0 ? 0 : 1 + Math.Max(0, Array.FindIndex(Languages, l => l.Tag == _o.OtNameLanguage)),
                 i => { _o.OtNameLanguage = i == 0 ? "" : Languages[i - 1].Tag; UpdateVisibility(); }), "dex");
         var ot = Skin.Input(_o.OtName, 380);
-        ot.Watermark = "Enter OT name here...";
+        ot.PlaceholderText = "Enter OT name here...";
         ot.TextChanged += (_, _) => _o.OtName = ot.Text ?? "";
         Row("OT Name Filter:", "Only keep Pokémon with this OT name in the living dex. Leave blank to accept any OT name.", ot, "ot");
 

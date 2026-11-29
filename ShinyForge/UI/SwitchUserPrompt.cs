@@ -1,3 +1,7 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using ShinyForge.Services;
 
 namespace ShinyForge.UI;
@@ -9,45 +13,44 @@ namespace ShinyForge.UI;
 /// </summary>
 public static class SwitchUserPrompt
 {
-    public static int? Ask(byte[] jpeg, int users)
-    {
-        var owner = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
-        if (owner == null || owner.IsDisposed) return 0;
-        return (int?)owner.Invoke(() => Show(owner, jpeg, users));
-    }
+    public static int? Ask(byte[] jpeg, int users) =>
+        Dispatcher.UIThread.CheckAccess() ? 0 : Dispatcher.UIThread.InvokeAsync(() => Show(jpeg, users)).GetAwaiter().GetResult();
 
-    private static int? Show(IWin32Window owner, byte[] jpeg, int users)
+    private static async Task<int?> Show(byte[] jpeg, int users)
     {
-        using var ms = new MemoryStream(jpeg);
-        using var picture = Image.FromStream(ms);
-        using var f = new Form
-        {
-            Text = "ShinyForge - who is playing?", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-            StartPosition = FormStartPosition.CenterParent, BackColor = Theme.Bg, ForeColor = Theme.Text, Font = Theme.Body,
-            ClientSize = new Size(680, 520), ShowInTaskbar = false,
-        };
-        var text = new Label
-        {
-            Text = "The Switch asks \"Who is using the software?\". Which user should play the game?",
-            Dock = DockStyle.Top, Height = 40, Padding = new Padding(12, 12, 12, 0), ForeColor = Theme.Text,
-        };
-        var pic = new PictureBox { Image = picture, SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Top, Height = 382, BackColor = Color.Black };
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10, 12, 10, 8), BackColor = Theme.Panel };
+        var owner = App.MainWindow;
+        if (owner == null) return 0;
         int? chosen = null;
+        using var ms = new MemoryStream(jpeg);
+        using var picture = new Bitmap(ms);
+        var win = new Window
+        {
+            Title = "ShinyForge - who is playing?", Width = 700, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Skin.B(Skin.Panel), ShowInTaskbar = false, Icon = App.Icon,
+        };
+        var buttons = new WrapPanel();
         for (var i = 0; i < users; i++)
         {
             var n = i;
             var b = new FancyButton(n switch { 0 => "1st user (left)", 1 => "2nd user", 2 => "3rd user", _ => $"{n + 1}th user" },
-                Theme.GlyphPlay, n == 0 ? Theme.Accent : Theme.PanelHi) { Height = 36, Margin = new Padding(4) };
-            b.Click += (_, _) => { chosen = n; f.DialogResult = DialogResult.OK; };
-            buttons.Controls.Add(b);
+                Skin.GlyphPlay, n == 0 ? Skin.Accent : Skin.PanelHi) { Margin = new Thickness(4) };
+            b.Click += (_, _) => { chosen = n; win.Close(); };
+            buttons.Children.Add(b);
         }
-        var cancel = new FancyButton("Cancel", Theme.GlyphStop, Theme.PanelHi) { Height = 36, Margin = new Padding(4) };
-        cancel.Click += (_, _) => f.DialogResult = DialogResult.Cancel;
-        buttons.Controls.Add(cancel);
-        f.Controls.Add(buttons);
-        f.Controls.Add(pic);
-        f.Controls.Add(text);
-        return f.ShowDialog(owner) == DialogResult.OK ? chosen : null;
+        var cancel = new FancyButton("Cancel", Skin.GlyphStop, Skin.PanelHi) { Margin = new Thickness(4) };
+        cancel.Click += (_, _) => win.Close();
+        buttons.Children.Add(cancel);
+        win.Content = new StackPanel
+        {
+            Margin = new Thickness(16), Spacing = 10,
+            Children =
+            {
+                Skin.T("The Switch asks \"Who is using the software?\". Which user should play the game?", 13, Skin.Text),
+                new Image { Source = picture, Height = 380 },
+                buttons,
+            },
+        };
+        await win.ShowDialog(owner);
+        return chosen;
     }
 }

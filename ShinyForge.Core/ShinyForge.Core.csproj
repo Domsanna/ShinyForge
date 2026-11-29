@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything ShinyForge does, without its interface: settings, games, hunts, recording, saves, the HOME sorter, tools and
+       updates. The app (../ShinyForge) and the test harnesses use it. The Windows build adds what only Windows has (text
+       recognition for the HOME sorter); the rest runs on Windows, macOS and Linux. -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ShinyForge</RootNamespace>
+    <AssemblyName>ShinyForge.Core</AssemblyName>
+    <!-- Windows-only parts (Excel, WASAPI, WinUSB, the registry...) are guarded by OsInfo at run time -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.10.18" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShinyForge" />
+    <InternalsVisibleTo Include="SelfTest" />
+    <InternalsVisibleTo Include="XTest" />
+  </ItemGroup>
+</Project>
