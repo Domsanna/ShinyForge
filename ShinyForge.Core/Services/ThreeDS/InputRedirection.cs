@@ -12,47 +12,76 @@ public enum N3DSButton : uint
 }
 
 /// <summary>
-/// Sends controller input to a 3DS running Luma3DS with Rosalina's InputRedirection started.
-/// Protocol (UDP 4950, 20 bytes, little endian): HID buttons (active-low, neutral 0xFFF), touch (0x02000000 = none),
-/// circle pad ((y &lt;&lt; 12) | x, neutral 0x7FF/0x7FF), New 3DS extras (0x80800081 neutral), special buttons (bit 0 HOME).
-/// Based on the protocol as implemented by SirSnorealot/3DSShinyHunter (GPL-2.0) and Luma3DS.
-/// The 3DS keeps the last state it received, so the state is re-sent several times for each change.
+/// Sends controller input to a 3DS running Luma3DS with Rosalina's InputRedirection started (Rosalina menu → InputRedirection).
+/// One UDP packet (port 4950, 20 bytes, little endian) is the whole controller: HID buttons (active-low, neutral 0xFFF), touch
+/// (x | y &lt;&lt; 12 | 1 &lt;&lt; 24 in 0..4095, 0x02000000 = none), circle pad (x | y &lt;&lt; 12 around 0x800, ±0x5D0), New 3DS extras
+/// (C-stick, ZL / ZR; 0x80800081 neutral) and special buttons (HOME / POWER). Layout and scaling as in Luma3DS's
+/// input_redirection.c and TPPFLUSH (hlixed / u93132, MIT), whose Python script ShinyForge used before.
+/// <para>UDP has no acknowledgement and the 3DS keeps the last state it got, so every change is sent several times, and with
+/// <see cref="StartHeartbeat"/> the current state is re-sent every 50 ms: a lost "release" is corrected within 50 ms instead of
+/// leaving a button held.</para>
 /// </summary>
 public sealed class InputRedirection : IDisposable
 {
     public const int Port = 4950;
     private const uint NeutralHid = 0xFFF, NoTouch = 0x02000000, NeutralPad = 0x007FF7FF, NeutralN3DS = 0x80800081;
+    private const int PadBound = 0x5D0, CStickBound = 0x7F;
+    public const int TouchWidth = 320, TouchHeight = 240;
+
     private readonly UdpClient _udp = new();
-    private readonly string _host;
+    private readonly object _gate = new();
+    private Timer? _heartbeat;
     private N3DSButton _held;
-    private uint _pad = NeutralPad;
+    private uint _pad = NeutralPad, _touch = NoTouch;
+    private double _cx, _cy;     // C-stick, -1..1
+    private byte _zlzr;          // ZL = 2, ZR = 4
+    private uint _special;       // HOME = 1, POWER = 2
 
     public InputRedirection(string host)
     {
-        _host = host;
+        Host = host;
         _udp.Connect(host, Port);
     }
 
-    public string Host => _host;
+    public string Host { get; }
 
     private byte[] Packet()
     {
-        var p = new byte[20];
-        BitConverter.GetBytes(NeutralHid & ~(uint)_held).CopyTo(p, 0);
-        BitConverter.GetBytes(NoTouch).CopyTo(p, 4);
-        BitConverter.GetBytes(_pad).CopyTo(p, 8);
-        BitConverter.GetBytes(NeutralN3DS).CopyTo(p, 12);
-        // bytes 16-19: special buttons (HOME etc.) - always released
-        return p;
+        lock (_gate)
+        {
+            var p = new byte[20];
+            BitConverter.GetBytes(NeutralHid & ~(uint)_held).CopyTo(p, 0);
+            BitConverter.GetBytes(_touch).CopyTo(p, 4);
+            BitConverter.GetBytes(_pad).CopyTo(p, 8);
+            var n3ds = NeutralN3DS;
+            if (_cx != 0 || _cy != 0 || _zlzr != 0)
+            {
+                // the C-stick is rotated 45° (TuxSH)
+                var rx = (int)((_cx + _cy) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
+                var ry = (int)((_cy - _cx) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
+                n3ds = (uint)(ry << 24 | rx << 16 | _zlzr << 8 | 0x81);
+            }
+            BitConverter.GetBytes(n3ds).CopyTo(p, 12);
+            BitConverter.GetBytes(_special).CopyTo(p, 16);
+            return p;
+        }
     }
 
-    /// <summary>Send the current state <paramref name="times"/> times, 10 ms apart (UDP has no acknowledgement).</summary>
-    public void Flush(int times = 3)
+    /// <summary>The packet for the current state (tests).</summary>
+    internal byte[] CurrentPacket() => Packet();
+
+    private void SendOnce()
     {
         var p = Packet();
-        for (int i = 0; i < times; i++)
+        _udp.Send(p, p.Length);
+    }
+
+    /// <summary>Send the current state <paramref name="times"/> times, 10 ms apart.</summary>
+    public void Flush(int times = 3)
+    {
+        for (var i = 0; i < times; i++)
         {
-            _udp.Send(p, p.Length);
+            SendOnce();
             Thread.Sleep(10);
         }
     }
@@ -60,45 +89,107 @@ public sealed class InputRedirection : IDisposable
     /// <summary>Keep transmitting the current state for <paramref name="ms"/> milliseconds.</summary>
     public void HoldFor(int ms)
     {
-        var p = Packet();
         var end = Environment.TickCount64 + ms;
         while (Environment.TickCount64 < end)
         {
-            _udp.Send(p, p.Length);
+            SendOnce();
             Thread.Sleep(10);
         }
     }
 
+    /// <summary>Re-sends the current state every 50 ms until <see cref="Dispose"/>.</summary>
+    public void StartHeartbeat()
+    {
+        lock (_gate) _heartbeat ??= new Timer(_ => { try { SendOnce(); } catch { /* the 3DS went away: the next send says so */ } }, null, 50, 50);
+    }
+
     public void Press(N3DSButton buttons, int holdMs = 150, int afterMs = 150)
     {
-        _held |= buttons;
+        lock (_gate) _held |= buttons;
         HoldFor(holdMs);
-        _held &= ~buttons;
+        lock (_gate) _held &= ~buttons;
         Flush(5);
         HoldFor(afterMs);
     }
 
-    /// <summary>Tilts the circle pad (dx/dy in -1..1) for <paramref name="ms"/> milliseconds, then centres it.</summary>
+    /// <summary>Tilts the circle pad (dx / dy in -1..1) for <paramref name="ms"/> milliseconds, then centres it.</summary>
     public void Tilt(int dx, int dy, int ms)
     {
-        int x = dx > 0 ? 0xFFF : dx < 0 ? 0x000 : 0x7FF;
-        int y = dy > 0 ? 0xFFF : dy < 0 ? 0x000 : 0x7FF;
-        _pad = (uint)((y << 12) | x);
+        SetCirclePad(dx, dy);
         HoldFor(ms);
-        _pad = NeutralPad;
+        SetCirclePad(0, 0);
         Flush(5);
         HoldFor(100);
     }
 
+    /// <summary>Holds a button by name (A, ZL, DPADUP, HOME...) until <see cref="Release"/>.</summary>
+    public void Hold(string button) { Set(button, true); Flush(3); }
+
+    public void Release(string button) { Set(button, false); Flush(3); }
+
+    private void Set(string button, bool down)
+    {
+        lock (_gate)
+        {
+            switch (button.ToUpperInvariant())
+            {
+                case "ZL": _zlzr = (byte)(down ? _zlzr | 2 : _zlzr & ~2); return;
+                case "ZR": _zlzr = (byte)(down ? _zlzr | 4 : _zlzr & ~4); return;
+                case "HOME": _special = down ? _special | 1 : _special & ~1u; return;
+                case "POWER": _special = down ? _special | 2 : _special & ~2u; return;
+            }
+            var b = button.ToUpperInvariant() switch
+            {
+                "A" => N3DSButton.A, "B" => N3DSButton.B, "X" => N3DSButton.X, "Y" => N3DSButton.Y, "L" => N3DSButton.L, "R" => N3DSButton.R,
+                "START" => N3DSButton.Start, "SELECT" => N3DSButton.Select, "DPADUP" => N3DSButton.Up, "DPADDOWN" => N3DSButton.Down,
+                "DPADLEFT" => N3DSButton.Left, "DPADRIGHT" => N3DSButton.Right,
+                _ => throw new ArgumentException("Unknown 3DS button: " + button),
+            };
+            _held = down ? _held | b : _held & ~b;
+        }
+    }
+
+    /// <summary>The circle pad at x / y in -1..1 (0, 0 = centre), without sending.</summary>
+    public void SetCirclePad(double x, double y)
+    {
+        x = Math.Clamp(x, -1, 1); y = Math.Clamp(y, -1, 1);
+        lock (_gate)
+            _pad = x == 0 && y == 0 ? NeutralPad : (uint)(((int)(x * PadBound) + 0x800) | ((int)(y * PadBound) + 0x800) << 12);
+    }
+
+    public void CirclePad(double x, double y) { SetCirclePad(x, y); Flush(3); }
+
+    /// <summary>The New 3DS C-stick at x / y in -1..1.</summary>
+    public void CStick(double x, double y)
+    {
+        lock (_gate) { _cx = Math.Clamp(x, -1, 1); _cy = Math.Clamp(y, -1, 1); }
+        Flush(3);
+    }
+
+    /// <summary>Touches the bottom screen at (x, y) in 320 x 240 for <paramref name="seconds"/>, then lets go.</summary>
+    public void Touch(int x, int y, double seconds = 0.15)
+    {
+        x = Math.Clamp(x, 0, TouchWidth - 1); y = Math.Clamp(y, 0, TouchHeight - 1);
+        lock (_gate) _touch = (uint)(x * 4096 / TouchWidth | y * 4096 / TouchHeight << 12 | 1 << 24);
+        HoldFor((int)(seconds * 1000));
+        lock (_gate) _touch = NoTouch;
+        Flush(5);
+    }
+
+    /// <summary>Everything back to neutral: the 3DS's own buttons work normally again.</summary>
     public void ReleaseAll()
     {
-        _held = N3DSButton.None;
-        _pad = NeutralPad;
+        lock (_gate)
+        {
+            _held = N3DSButton.None;
+            _pad = NeutralPad; _touch = NoTouch; _cx = _cy = 0; _zlzr = 0; _special = 0;
+        }
         Flush(5);
     }
 
     public void Dispose()
     {
+        lock (_gate) { _heartbeat?.Dispose(); _heartbeat = null; }
         try { ReleaseAll(); } catch { }
         _udp.Dispose();
     }

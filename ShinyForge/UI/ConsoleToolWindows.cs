@@ -95,12 +95,12 @@ public sealed class StreamlabsSetupWindow : Window
 }
 
 /// <summary>
-/// Play the 3DS from the computer with TPPFLUSH: click the buttons or use the keyboard, click the touch screen area to tap it.
-/// Closing the window gives the buttons back to the 3DS.
+/// Play the 3DS from the computer through Luma3DS's InputRedirection: click the buttons or use the keyboard, click the touch
+/// screen area to tap it. Closing the window gives the buttons back to the 3DS.
 /// </summary>
 public sealed class ThreeDSControllerWindow : Window
 {
-    private readonly TppflushController _ctl;
+    private readonly InputRedirection _ctl;
     private readonly TextBlock _status = Skin.Small("");
     private readonly HashSet<Key> _down = new();
     // keyboard -> 3DS button (letters chosen like most emulators: X = A, Z = B, S = X, A = Y)
@@ -115,7 +115,7 @@ public sealed class ThreeDSControllerWindow : Window
 
     public ThreeDSControllerWindow(string host)
     {
-        _ctl = new TppflushController(host);
+        _ctl = new InputRedirection(host);
         Title = $"ShinyForge - 3DS controller ({host})";
         Icon = App.Icon;
         Width = 780; Height = 480;
@@ -134,7 +134,7 @@ public sealed class ThreeDSControllerWindow : Window
             Width = 320, Height = 240, Background = Skin.B(Skin.PanelHi), Cursor = new Cursor(StandardCursorType.Cross),
             Child = new TextBlock { Text = "Touch screen\n(click to tap)", Foreground = Skin.B(Skin.Muted), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        touch.PointerPressed += (_, e) => { var p = e.GetPosition(touch); Do(() => _ctl.Touch((int)p.X, (int)p.Y, 0.15), $"touch {(int)p.X}, {(int)p.Y}"); };
+        touch.PointerPressed += (_, e) => { var p = e.GetPosition(touch); var (x, y) = ((int)p.X, (int)p.Y); _ = Task.Run(() => Do(() => _ctl.Touch(x, y, 0.15), $"touch {x}, {y}")); };
         Place(touch, 220, 56);
         // D-pad (left) and A B X Y (right), L / R / ZL / ZR along the top, START / SELECT / HOME below the screen
         AddButton("▲", "DPADUP", 70, 110); AddButton("◀", "DPADLEFT", 20, 150); AddButton("▶", "DPADRIGHT", 120, 150); AddButton("▼", "DPADDOWN", 70, 190);
@@ -155,13 +155,16 @@ public sealed class ThreeDSControllerWindow : Window
         pad.PointerReleased += (_, _) => Do(() => _ctl.CirclePad(0, 0), "circle pad centre");
         Place(pad, 40, 250);
         var release = new FancyButton("Let go of everything", Skin.GlyphStop, Skin.PanelHi) { Width = 190 };
-        release.Click += (_, _) => Do(() => _ctl.Send("clear"), "clear");
+        release.Click += (_, _) => Do(_ctl.ReleaseAll, "let go");
         Place(release, 560, 250);
         Place(_status, 14, 400);
         Content = _canvas;
 
-        _ctl.Output += line => Dialogs.Ui(() => _status.Text = line == "ready" ? $"Connected to {host} (TPPFLUSH). The 3DS's own buttons work again when this window closes." : line);
-        Opened += (_, _) => Do(_ctl.Start, "start");
+        Opened += (_, _) =>
+        {
+            Do(() => { _ctl.ReleaseAll(); _ctl.StartHeartbeat(); }, "start");
+            _status.Text = $"Sending to {host} (InputRedirection, UDP 4950) - turn it on in Rosalina first. The 3DS's own buttons work again when this window closes.";
+        };
         Deactivated += (_, _) => ReleaseKeys();
         Closed += (_, _) => _ctl.Dispose();
         // keys: tunnel so arrows / Enter work whatever has the focus
@@ -212,12 +215,12 @@ public sealed class ThreeDSControllerWindow : Window
     {
         if (_down.Count == 0) return;
         _down.Clear();
-        Do(() => _ctl.Send("clear"), "clear");
+        Do(_ctl.ReleaseAll, "let go");
     }
 
     private void Do(Action a, string what)
     {
         try { a(); }
-        catch (Exception ex) { _status.Text = $"{what}: {ex.Message}"; }
+        catch (Exception ex) { Dialogs.Ui(() => _status.Text = $"{what}: {ex.Message}"); }
     }
 }

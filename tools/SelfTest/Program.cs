@@ -1913,30 +1913,24 @@ if (tests.Contains("huntprofiles"))
     }
 }
 
-if (tests.Contains("tppflush"))
+if (tests.Contains("inputredirection"))
 {
-    // The TPPFLUSH bridge: every command type is accepted (sent as UDP to a local port - no 3DS needed).
-    using var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 4950));
-    var got = 0;
-    _ = Task.Run(async () => { while (true) { await udp.ReceiveAsync(); Interlocked.Increment(ref got); } });
-    var lines = new List<string>();
-    using (var ctl = new ShinyForge.Services.ThreeDS.TppflushController("127.0.0.1"))
-    {
-        ctl.Output += l => { lock (lines) lines.Add(l); };
-        ctl.Start();
-        ctl.Press("A", 0.05); ctl.Press("ZL", 0.05); ctl.Press("HOME", 0.05); ctl.Hold("DPADUP"); ctl.Release("DPADUP");
-        ctl.Touch(160, 120, 0.05); ctl.CirclePad(0.5, -1); ctl.CStick(1, 0); ctl.Send("clear"); ctl.Send("press Q");
-        Thread.Sleep(2500);
-    }
-    Thread.Sleep(500);
-    lock (lines)
-    {
-        Console.WriteLine("   " + string.Join(" | ", lines));
-        Check(lines.FirstOrDefault() == "ready" && lines.Count(l => l.StartsWith("ok ")) == 9, "all 9 commands accepted");
-        Check(lines.Any(l => l.StartsWith("error: bad command 'press Q'")), "an unknown button is reported, not sent");
-        Check(lines.LastOrDefault() == "stopped", "closing gives the buttons back to the 3DS");
-    }
-    Check(got >= 14, $"input packets sent to the 3DS port ({got})");
+    // The 3DS controller packets (Luma3DS InputRedirection, the layout TPPFLUSH used): sent to a local port - no 3DS needed.
+    using var listener = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, ShinyForge.Services.ThreeDS.InputRedirection.Port));
+    using var ir = new ShinyForge.Services.ThreeDS.InputRedirection("127.0.0.1");
+    string Hex() => Convert.ToHexString(ir.CurrentPacket()).ToLowerInvariant();
+    Check(Hex() == "ff0f000000000002fff77f008100808000000000", "neutral packet = Luma's \"give control back\" packet");
+    ir.Hold("A"); ir.Hold("ZL"); ir.Hold("HOME");
+    Check(Hex().StartsWith("fe0f0000") && Hex()[24..32] == "81028080" && Hex()[32..] == "01000000", $"A + ZL + HOME held ({Hex()})");
+    ir.Release("A"); ir.Release("ZL"); ir.Release("HOME");
+    ir.SetCirclePad(1, 0);
+    Check(Hex()[16..24] == "d00d8000", $"circle pad right = 0x800 + 0x5D0 ({Hex()[16..24]})");
+    ir.SetCirclePad(0, 0);
+    System.Net.IPEndPoint? from = null;
+    var got = listener.Receive(ref from);
+    Check(got.Length == 20, "packets arrive (20 bytes)");
+    ir.Touch(160, 120, 0.05);
+    Check(Hex() == "ff0f000000000002fff77f008100808000000000", "after a touch everything is neutral again");
 }
 
 if (tests.Contains("features"))

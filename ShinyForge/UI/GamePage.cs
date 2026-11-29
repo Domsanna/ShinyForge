@@ -469,11 +469,10 @@ public sealed class GamePage : UserControl, IDisposable
         var row = Skin.Wrap(profiles);
         if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
         {
-            // play the 3DS from the computer (TPPFLUSH through Luma3DS's InputRedirection)
+            // play the 3DS from the computer (Luma3DS's InputRedirection)
             var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
             pad.Click += async (_, _) =>
             {
-                if (!await EnsureDependency("Python 3")) return;
                 if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
             };
             row.Children.Add(pad);
