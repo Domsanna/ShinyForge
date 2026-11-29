@@ -81,6 +81,25 @@ public static class SpreadsheetService
     /// <summary>Updating a tracker drives Microsoft Excel (COM), which exists only on Windows.</summary>
     public static bool CanUpdate => OperatingSystem.IsWindows();
 
+    /// <summary><see cref="Update"/> on its own STA thread (Excel's COM automation needs one), for any caller.</summary>
+    public static Task<Result> UpdateAsync(string workbookPath, Collection owned, Action<string> progress) => OnSta(() => Update(workbookPath, owned, progress));
+
+    /// <summary><see cref="Reset"/> on its own STA thread (Excel's COM automation needs one).</summary>
+    public static Task<int> ResetAsync(string workbookPath, Action<string> progress) => OnSta(() => Reset(workbookPath, progress));
+
+    private static Task<T> OnSta<T>(Func<T> work)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var t = new Thread(() =>
+        {
+            try { tcs.SetResult(work()); }
+            catch (Exception e) { tcs.SetException(e); }
+        }) { IsBackground = true, Name = "Excel" };
+        if (OperatingSystem.IsWindows()) t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return tcs.Task;
+    }
+
     public static Result Update(string workbookPath, Collection owned, Action<string> progress)
     {
         if (!CanUpdate)

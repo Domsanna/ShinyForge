@@ -1271,7 +1271,7 @@ public sealed class GamePage : UserControl
             {
                 if (await Task.Run(() => BackupService.Backup(wb, spreadsheet: true)) is { } b)
                     Log("Backup made: " + Path.GetFileName(Path.GetDirectoryName(b)) + "\\" + Path.GetFileName(b));
-                var cleared = await RunSta(() => SpreadsheetService.Reset(wb, Log));
+                var cleared = await SpreadsheetService.ResetAsync(wb, Log);
                 Log($"Cleared {cleared} mark(s) in {Path.GetFileName(wb)}.");
             }
             _trackError = null;
@@ -1450,7 +1450,7 @@ public sealed class GamePage : UserControl
             var dt = await Task.Run(() => DexTrackerService.MarkCollection(owned, _game, Log));
             if (wb != null)
             {
-                var result = await RunSta(() => SpreadsheetService.Update(wb, owned, Log));
+                var result = await SpreadsheetService.UpdateAsync(wb, owned, Log);
                 Log($"Spreadsheet: {result.MarkedInBox} new 'In Box', {result.MarkedOT} new 'OT', {result.MarkedShiny} new 'Shiny' across {result.Sheets} sheet(s).");
             }
             _trackError = null;

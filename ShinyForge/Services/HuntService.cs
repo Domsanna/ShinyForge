@@ -334,48 +334,29 @@ public static class HuntService
             _warningsOffset = File.Exists(warnLog) ? new FileInfo(warnLog).Length : 0;
             _lastBotWarning = null;
             HealthMonitor.Register("python-hunt", CheckPythonHunt);
-            var bat = Path.Combine(botDir, "start_hunt.bat");
-            if (!OsInfo.IsWindows)
-            {
-                // macOS / Linux: python3 -m shinybot hunt, its console output kept in hunt_console.log in the bot folder.
-                var py = DependencyService.PathOf("Python 3") ?? throw new FileNotFoundException("Python 3 wasn't found - install it first (Tools & Updates).");
-                var unix = new ProcessStartInfo(py) { WorkingDirectory = botDir, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-                foreach (var a in new[] { "-u", "-m", "shinybot", "hunt" }) unix.ArgumentList.Add(a);
-                var log = new StreamWriter(Path.Combine(botDir, "hunt_console.log"), append: true) { AutoFlush = true };
-                log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} hunt started by ShinyForge ====");
-                PythonHunt = Process.Start(unix)!;
-                PythonHunt.OutputDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
-                PythonHunt.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
-                PythonHunt.EnableRaisingEvents = true;
-                PythonHunt.Exited += (_, _) => { lock (log) log.Dispose(); };
-                PythonHunt.BeginOutputReadLine();
-                PythonHunt.BeginErrorReadLine();
-                return;
-            }
+            // The same way on every OS: no window, the output goes to hunt_console.log, which the Hunter output card shows. A file
+            // (not a pipe) keeps the hunt alive when ShinyForge closes or updates, and the card picks it up again afterwards. With
+            // SHINYFORGE_EMBEDDED the hunter asks "keep hunting?" through files the card answers, not on a console nobody sees.
+            if (!ShowsOutputInApp(botDir))
+                throw new InvalidOperationException($"The hunter in {botDir} is too old to run inside ShinyForge - use the hunter that comes with " +
+                                                    "ShinyForge (clear \"Python bot folder\" in Settings).");
+            var python = DependencyService.PathOf("Python 3") ?? throw new FileNotFoundException("Python 3 wasn't found - install it first (Tools & Updates).");
+            ClearHunterFiles(botDir);
+            StartConsoleLog(botDir, game);
             ProcessStartInfo psi;
-            if (ShowsOutputInApp(botDir))
+            if (OsInfo.IsWindows)
+                psi = new ProcessStartInfo("cmd.exe", $"/d /c \"\"{python}\" -u -m shinybot hunt >> {ConsoleLog} 2>&1\"");
+            else
             {
-                // No window: the output goes to a file the Hunter output card shows. A file (not a pipe) keeps the hunt alive
-                // when ShinyForge closes or updates, and the card picks it up again afterwards.
-                ClearHunterFiles(botDir);
-                StartConsoleLog(botDir, game);
-                psi = new ProcessStartInfo("cmd.exe", $"/d /c python -u -m shinybot hunt >> {ConsoleLog} 2>&1")
-                {
-                    WorkingDirectory = botDir, UseShellExecute = false, CreateNoWindow = true,
-                };
-                psi.Environment["SHINYFORGE_EMBEDDED"] = "1";
-                psi.Environment["PYTHONUTF8"] = "1";          // the log is UTF-8 whatever the PC's language is
-                psi.Environment["PYTHONIOENCODING"] = "utf-8";
+                psi = new ProcessStartInfo("/bin/sh");
+                foreach (var a in new[] { "-c", $"exec \"$0\" -u -m shinybot hunt >> {ConsoleLog} 2>&1", python }) psi.ArgumentList.Add(a);
             }
-            else psi = new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { WorkingDirectory = botDir, UseShellExecute = true };
-            var python = DependencyService.PathOf("Python 3");
-            if (python != null && AppPaths.IsInBackupTools(python))
-            {
-                // Python from the Backup Tools folder isn't on PATH: put it first so the bot's "python" finds it.
-                var dir = Path.GetDirectoryName(python)!;
-                psi.UseShellExecute = false; // needed to pass the environment
-                psi.Environment["PATH"] = $"{dir};{Path.Combine(dir, "Scripts")};{Environment.GetEnvironmentVariable("PATH")}";
-            }
+            psi.WorkingDirectory = botDir;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.Environment["SHINYFORGE_EMBEDDED"] = "1";
+            psi.Environment["PYTHONUTF8"] = "1";          // the log is UTF-8 whatever the computer's language is
+            psi.Environment["PYTHONIOENCODING"] = "utf-8";
             PythonHunt = Process.Start(psi);
             return;
         }
@@ -421,8 +402,7 @@ public static class HuntService
 
     /// <summary>python / python3 / python3.12 ... processes.</summary>
     private static IEnumerable<Process> PythonProcesses() =>
-        OsInfo.IsWindows ? Process.GetProcessesByName("python")
-            : Process.GetProcesses().Where(p => { try { return p.ProcessName.StartsWith("python", StringComparison.OrdinalIgnoreCase); } catch { return false; } });
+        Process.GetProcesses().Where(p => { try { return p.ProcessName.StartsWith("python", StringComparison.OrdinalIgnoreCase); } catch { return false; } });
 
     /// <summary>
     /// Health check for the Python hunter (every minute while it's in use):
@@ -436,7 +416,7 @@ public static class HuntService
         if (_lastPython is not { } h) yield break;
         const string F = "Python hunter";
         // The bot itself (an older bot's console stays open on "Press any key" after it ends, so don't look at cmd.exe).
-        var running = Process.GetProcessesByName("python").Any(p => CommandLineContains(p, "shinybot"));
+        var running = PythonProcesses().Any(p => CommandLineContains(p, "shinybot"));
 
         var warnLog = Path.Combine(h.BotDir, "bot_warnings.log");
         if (File.Exists(warnLog) && new FileInfo(warnLog).Length > _warningsOffset)

@@ -59,12 +59,22 @@ public sealed class GamePage : UserControl, IDisposable
             return;
         }
 
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("500,610"), Margin = new Thickness(10, 6, 10, 20) };
+        // the Python hunter (FireRed / LeafGreen) shows what it's doing right under the hunt controls
+        var hunterOutput = game.Bot == BotKind.FrlgSwitch;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions(hunterOutput ? "500,360,610" : "500,610"), Margin = new Thickness(10, 6, 10, 20) };
         void Put(Control c, int col, int row) { Grid.SetColumn(c, col); Grid.SetRow(c, row); grid.Children.Add(c); }
         Put(BuildHuntCard(), 0, 0);
         Put(BuildRecordCard(), 1, 0);
-        Put(BuildTrackerCard(), 0, 1);
-        Put(BuildSaveCard(), 1, 1);
+        if (hunterOutput)
+        {
+            var output = new Card(Skin.GlyphInfo, "Hunter output");
+            output.Body.Children.Add(new HunterOutputView { Height = 270 });
+            Put(output, 0, 1);
+            Grid.SetColumnSpan(output, 2);
+        }
+        var lastRow = hunterOutput ? 2 : 1;
+        Put(BuildTrackerCard(), 0, lastRow);
+        Put(BuildSaveCard(), 1, lastRow);
         Content = new ScrollViewer { Content = new StackPanel { Children = { header, grid } } };
 
         _recorder.Status += s => Dialogs.Ui(() => _recStatus.Text = s);
@@ -171,7 +181,16 @@ public sealed class GamePage : UserControl, IDisposable
         sbb.Click += async (_, _) => await SysBotBaseMenu();
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
         pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
-        card.Body.Children.Add(Skin.Wrap(sbb, pa));
+        var row = Skin.Wrap(sbb, pa);
+        // event distribution trade bot (local wireless through the ESP32 board, or online) for the games it can trade in
+        if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
+        {
+            var events = new FancyButton("Event trade bot", Skin.GlyphSparkle, Skin.PanelHi);
+            events.Margin = new Thickness(0, 0, 8, 6);
+            events.Click += (_, _) => EventTradeWindow.ShowFor(this, _game.Id);
+            row.Children.Add(events);
+        }
+        card.Body.Children.Add(row);
     }
 
     /// <summary>
@@ -368,6 +387,13 @@ public sealed class GamePage : UserControl, IDisposable
             stats.Click += (_, _) => new HuntStatsWindow("Python").Show(Dialogs.Owner(this)!);
             card.Body.Children.Add(Skin.Wrap(pause, opts, stats));
         }
+        else if (_game.Bot is BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP)
+        {
+            // SysBot.exe games: which Pokémon to stop on (written into SysBot's stop conditions when the hunt starts)
+            var targets = new FancyButton("Stop targets", Skin.GlyphSettings, Skin.PanelHi);
+            targets.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false, targetsOnly: true).ShowDialog(Dialogs.Owner(this)!);
+            card.Body.Children.Add(Skin.Wrap(targets));
+        }
         AddHuntProfileRow(card);
         _huntStatus = Info("", Skin.Good);
         card.Body.Children.Add(_huntStatus);
@@ -383,7 +409,19 @@ public sealed class GamePage : UserControl, IDisposable
         _profileLabel = Info("", Skin.Gold);
         var profiles = new FancyButton("Hunt profiles", Skin.GlyphSparkle, Skin.PanelHi);
         profiles.Click += (_, _) => new HuntProfilesWindow(_game.Id).Show(Dialogs.Owner(this)!);
-        card.Body.Children.Add(Skin.Wrap(profiles));
+        var row = Skin.Wrap(profiles);
+        if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
+        {
+            // play the 3DS from the computer (TPPFLUSH through Luma3DS's InputRedirection)
+            var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
+            pad.Click += async (_, _) =>
+            {
+                if (!await EnsureDependency("Python 3")) return;
+                if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
+            };
+            row.Children.Add(pad);
+        }
+        card.Body.Children.Add(row);
         card.Body.Children.Add(_profileLabel);
         RefreshProfileLabel();
         _poll.Tick += (_, _) => RefreshProfileLabel();
@@ -691,6 +729,13 @@ public sealed class GamePage : UserControl, IDisposable
         var open = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
         open.Click += (_, _) => { if (Directory.Exists(_recFolder.Text)) OsInfo.OpenFolder(_recFolder.Text!); };
         var buttons = Skin.Wrap(_recButton, open);
+        if (OsInfo.IsWindows)
+        {
+            // one Streamlabs scene per console, each with the game fitted into the console's frame (Streamlabs is Windows-only)
+            var streamlabs = new FancyButton("Streamlabs scenes", Skin.GlyphSettings, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
+            streamlabs.Click += async (_, _) => await new StreamlabsSetupWindow(CaptureCard.Devices()).ShowDialog(Dialogs.Owner(this)!);
+            buttons.Children.Add(streamlabs);
+        }
         if (!_game.IsSwitch && OsInfo.IsWindows)
         {
             var launch = new FancyButton("Open 3DS Capture", Skin.GlyphUsb, Skin.PanelHi);
@@ -890,10 +935,61 @@ public sealed class GamePage : UserControl, IDisposable
         if (!SpreadsheetService.CanUpdate)
             card.Body.Children.Add(Info($"A tracker spreadsheet is updated with Microsoft Excel on Windows (it keeps the trackers' macros and pictures intact), " +
                                         $"so on {OsInfo.Name} Sync updates DexTracker only."));
+        _resetTracker = new FancyButton("Start over (reset tracker)", Skin.GlyphWarn, Color.FromRgb(150, 45, 55));
+        _resetTracker.Click += async (_, _) => await ResetTracker();
+        card.Body.Children.Add(Skin.Wrap(_resetTracker));
         _trackLog = Skin.LogBox(110);
         card.Body.Children.Add(_trackLog);
         Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
         return card;
+    }
+
+    private FancyButton _resetTracker = null!;
+
+    /// <summary>Starts this game's Pokédex tracking over: monitoring off, the chosen save forgotten, and (Windows) every Y mark in its tracker spreadsheets back to N.</summary>
+    private async Task ResetTracker()
+    {
+        if (_syncing) { Log("A sync is running - try again when it's done."); return; }
+        var books = SpreadsheetService.CanUpdate ? SpreadsheetService.AllWorkbooks(_game) : new List<string>();
+        var what = books.Count == 0 ? "(no tracker spreadsheet to reset for this game - only the tracking settings are reset)"
+            : "set every 'In Box', 'OT' and 'Shiny' mark back to N in:\n" + string.Join("\n", books.Select(b => "      " + b));
+        if (await Dialogs.Show(this,
+                $"Start over on Pokémon {_game.Title}?\n\nThis will:\n" +
+                "  • turn off automatic monitoring for this game\n" +
+                "  • forget the save file chosen for the tracker (the newest save is picked automatically again)\n" +
+                $"  • {what}\n\n" +
+                "A backup copy of each spreadsheet is made first (Backups can restore it). 'N/A' cells and other columns aren't touched.",
+                "Start over - reset Pokédex tracking", "Start over", Dialogs.Cancel) != "Start over") return;
+        if (books.Count > 0 && !await EnsureDependency("Microsoft Excel")) return;
+        _syncing = true;
+        _resetTracker.IsEnabled = false;
+        try
+        {
+            _autoMonitor.IsChecked = false; // stops the watcher / live timer
+            _gs.SaveFilePath = "";
+            AppSettings.Current.Save();
+            foreach (var wb in books)
+            {
+                if (await Task.Run(() => BackupService.Backup(wb, spreadsheet: true)) is { } b)
+                    Log("Backup made: " + Path.GetFileName(Path.GetDirectoryName(b)) + "/" + Path.GetFileName(b));
+                Log($"Cleared {await SpreadsheetService.ResetAsync(wb, Log)} mark(s) in {Path.GetFileName(wb)}.");
+            }
+            _trackError = null;
+            Log("Tracker reset - ready to start over.");
+            Status($"Pokédex tracking reset for {_game.Title}");
+        }
+        catch (Exception ex)
+        {
+            Log("Reset failed: " + ex.Message);
+            await Dialogs.Info(this, "Couldn't reset the tracker: " + ex.Message + "\n\nThe backup copy made before is in the Backups window.", "Start over");
+        }
+        finally
+        {
+            _syncing = false;
+            _resetTracker.IsEnabled = true;
+            UpdateTrackerSaveLabel();
+            RefreshSheetLabel();
+        }
     }
 
     private void Log(string s) => Dialogs.Ui(() => Skin.Append(_trackLog, $"[{DateTime.Now:HH:mm:ss}] {s}"));
@@ -1020,7 +1116,7 @@ public sealed class GamePage : UserControl, IDisposable
             var dt = await Task.Run(() => DexTrackerService.MarkCollection(owned, _game, Log));
             if (wb != null)
             {
-                var result = await Task.Run(() => SpreadsheetService.Update(wb, owned, Log));
+                var result = await SpreadsheetService.UpdateAsync(wb, owned, Log);
                 Log($"Spreadsheet: {result.MarkedInBox} new 'In Box', {result.MarkedOT} new 'OT', {result.MarkedShiny} new 'Shiny' across {result.Sheets} sheet(s).");
             }
             _trackError = null;
@@ -1082,11 +1178,29 @@ public sealed class GamePage : UserControl, IDisposable
             trades.Click += async (_, _) => { if (await SysBotCurrent()) await new PokeldnWindow().ShowDialog(Dialogs.Owner(this)!); };
             buttons.Children.Add(trades);
         }
+        if (FullDexService.Supports(_game))
+        {
+            // FullDex plays this DS / GBA game in widescreen; its save (black2.sav, heartgold-fr.sav...) becomes this game's save
+            var fullDex = new FancyButton("FullDex", Skin.GlyphGame, Skin.PanelHi);
+            fullDex.Click += async (_, _) => await new FullDexWindow(_game, UseFullDexSave).ShowDialog(Dialogs.Owner(this)!);
+            buttons.Children.Add(fullDex);
+        }
         card.Body.Children.Add(buttons);
         _saveStatus = Info("", Skin.Text);
         card.Body.Children.Add(_saveStatus);
         if (Directory.Exists(_gs.GameFolder)) Dispatcher.UIThread.Post(ScanSaves);
+        else Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
         return card;
+    }
+
+    /// <summary>A FullDex save becomes this game's save: the tracker reads it and the game folder is FullDex's saves folder.</summary>
+    private void UseFullDexSave(FoundSave save)
+    {
+        _gs.SaveFilePath = save.Path;
+        _folderBox.Text = _gs.GameFolder = Path.GetDirectoryName(save.Path)!;
+        AppSettings.Current.Save();
+        ScanSaves();
+        if (_gs.AutoMonitor) SetMonitoring(true);   // watch FullDex's saves folder from now on
     }
 
     // ---------------------------------------------------------------- Checkpoint (SD card) saves
