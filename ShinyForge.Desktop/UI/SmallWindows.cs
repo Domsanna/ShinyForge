@@ -304,6 +304,9 @@ public sealed class UpdateWindow : Window
         skip.Click += (_, _) => { AppSettings.Current.SkippedAppVersion = r.Tag; AppSettings.Current.Save(); Close(); };
         install.Click += async (_, _) =>
         {
+            if (HuntService.IsPythonHuntRunning() &&
+                !await Dialogs.YesNo(this, "A hunt is running. Updating closes ShinyForge (the Python hunter keeps running, and its output is back on the game page afterwards). Continue?",
+                    "ShinyForge update")) return;
             install.IsEnabled = skip.IsEnabled = later.IsEnabled = false;
             try
             {

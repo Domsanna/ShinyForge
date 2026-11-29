@@ -110,14 +110,19 @@ public sealed class IpPrompt : Window
         return ip;
     }
 
+    /// <summary>What to do when sys-botbase is set to USB but no Switch is plugged in.</summary>
+    public const string UsbMissing =
+        "sys-botbase is set to USB, but no Switch is connected by USB.\n\nPlug the Switch (out of the dock) into this PC with a USB-C " +
+        "cable. The first time, install the WinUSB driver for \"Nintendo Switch\" with Zadig (zadig.akeo.ie). To use WiFi again: Shiny " +
+        "Hunt card → sys-botbase → WiFi.";
+
     /// <summary>Makes sure the Switch answers at the saved IP (or by USB when that's set); asks for the new IP until it does or the user cancels.</summary>
     public static async Task<bool> EnsureSwitch(Control? owner)
     {
         var s = AppSettings.Current;
         if (s.SwitchUsb && !HealthMonitor.SwitchReachable())
         {
-            await Dialogs.Info(owner, "sys-botbase is set to USB, but no Switch is connected by USB. USB works on Windows only - " +
-                                      "switch back to WiFi: Shiny Hunt card → sys-botbase → WiFi.", "ShinyForge - Switch");
+            await Dialogs.Info(owner, UsbMissing, "ShinyForge - Switch");
             return false;
         }
         while (!await Task.Run(() => HealthMonitor.SwitchReachable(2500)))

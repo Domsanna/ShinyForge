@@ -132,6 +132,13 @@ public sealed class MainWindow : Window
             if (_closeConfirmed) return;
             var parts = RunningParts.Find();
             if (parts.Count == 0) return;
+            // Only the computer shutting down skips the question (a close sent by another program - a script, an installer -
+            // must ask too: skipping it once stopped a hunt without a word). Shutting down: stop everything cleanly right away.
+            if (e.CloseReason == WindowCloseReason.OSShutdown)
+            {
+                RunningParts.StopAll(parts);
+                return;
+            }
             e.Cancel = true;
             if (!await Dialogs.YesNo(this, RunningParts.Question(parts), "ShinyForge is still running")) return;
             SetStatus("Stopping " + string.Join(", ", parts.Select(p => p.Name.ToLowerInvariant())) + "...");
@@ -430,7 +437,14 @@ public sealed class MainWindow : Window
             await new ToolsWindow(_isSwitch).ShowDialog(this);
             RefreshUpdateBanner();
         };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { review, close } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { review } };
+        if (!health && DependencyService.All.Any(d => d.State == DepState.Missing && d.Wanted))
+        {
+            var installAll = new FancyButton("Install all", Skin.GlyphDownload, Skin.PanelHi) { Height = 32 };
+            installAll.Click += async (_, _) => { await ToolsWindow.InstallAll(this, _isSwitch, everything: false); RefreshUpdateBanner(); };
+            buttons.Children.Add(installAll);
+        }
+        buttons.Children.Add(close);
         close.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(buttons, Dock.Right);
         var msg = Skin.T("⚠  " + text, 13, Skin.Text, wrap: false);

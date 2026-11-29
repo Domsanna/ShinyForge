@@ -125,6 +125,12 @@ public sealed class GamePage : UserControl, IDisposable
             items.Add(HealthMonitor.Warn($"3DS hunt ({_game.Title})", $"No activity from the 3DS bot for {(int)(DateTime.Now - _last3dsActivity).TotalMinutes} minutes - is the game still running?"));
         if (_trackError != null)
             items.Add(HealthMonitor.Warn($"Collection tracker ({_game.Title})", "Last sync failed: " + _trackError));
+        // the buffer waits for its capture window (3DS Capture) - start it once the window is open
+        if (_clips.WaitingForWindow is { } waiting)
+        {
+            if (ShinyClipService.MissingWindow(RecordingService.WindowPrefix + waiting) == null) Dialogs.Ui(StartClipBuffer);
+            else items.Add(HealthMonitor.Warn($"Shiny clips ({_game.Title})", $"Waiting for the \"{waiting}\" window - open 3DS Capture (or pick another capture source) to save shiny clips."));
+        }
         if (_clips.Problem() is { } cp)
         {
             items.Add(HealthMonitor.Warn($"Shiny clips ({_game.Title})", cp + " - restarting it."));
@@ -176,7 +182,8 @@ public sealed class GamePage : UserControl, IDisposable
     private void AddSwitchTools(Card card)
     {
         var s = AppSettings.Current;
-        card.Body.Children.Add(Info($"Switch: {s.SwitchIP}:{s.SwitchPort} over WiFi (sys-botbase) - IP in Settings."));
+        card.Body.Children.Add(Info(s.SwitchUsb ? "Switch: USB cable (sys-botbase) - change with the sys-botbase button."
+                                                   : $"Switch: {s.SwitchIP}:{s.SwitchPort} over WiFi (sys-botbase) - IP in Settings."));
         var sbb = new FancyButton("sys-botbase", Skin.GlyphSettings, Skin.PanelHi);
         sbb.Click += async (_, _) => await SysBotBaseMenu();
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
@@ -244,69 +251,96 @@ public sealed class GamePage : UserControl, IDisposable
     }
 
     /// <summary>Shows which sys-botbase the Switch runs and offers to install / update Pokémon Automation's sys-botbase-cpp.</summary>
+    /// <summary>
+    /// Shows which sys-botbase the Switch runs, whether screenshots work, and offers: install / update Pokémon Automation's
+    /// sys-botbase-cpp, switch it between WiFi and USB (Windows), or put the previous sys-botbase back.
+    /// </summary>
     private async Task SysBotBaseMenu()
     {
         if (!await SysBotCurrent()) return;
         var s = AppSettings.Current;
         Status("Asking the Switch which sys-botbase it runs...");
         var version = await Task.Run(() => SysBotBaseInstaller.InstalledVersion(s.SwitchIP, s.SwitchPort));
+        var cpp = SysBotBaseInstaller.IsCpp(version);
+        var frozen = version == SysBotBaseInstaller.Frozen;
+        // ShinyForge needs screenshots (asked for the memory-light way, so sys-botbase-cpp is tested too)
         var shots = await Task.Run(() => SysBotBaseInstaller.ScreenshotWorks(s.SwitchIP, s.SwitchPort, version));
         Status("");
         var backup = SysBotBaseInstaller.LatestBackup();
-        var cpp = SysBotBaseInstaller.IsCpp(version);
-        var frozen = version == SysBotBaseInstaller.Frozen;
-        const string restore = "Restore previous";
-        if (frozen)
+        var restoreHow = backup != null
+            ? "Restore the previous sys-botbase: start the FTP app on the Switch yourself first (on the HOME menu hold R and press A on any game " +
+              "until the Homebrew Menu appears, then choose ftpd), click Restore, then restart the Switch."
+            : "There's no backup of the previous sys-botbase on this computer - put it back on the SD card yourself.";
+        var heading = version == null ? "The Switch doesn't answer" : frozen ? "sys-botbase is frozen"
+                    : cpp ? $"sys-botbase-cpp {version} (Pokémon Automation)" : $"sys-botbase {version} (original)";
+        var text = heading + "\n\n" +
+                   (version == null ? (s.SwitchUsb ? IpPrompt.UsbMissing : $"Nothing answers at {s.SwitchIP}:{s.SwitchPort}. Is the Switch on, on WiFi, and running Atmosphère?") + "\n\n" : "") +
+                   (frozen ? "⚠ " + SysBotBaseInstaller.FrozenHelp + "\n\n"
+                    : cpp && !s.SwitchUsb && !shots ? "⚠ " + SysBotBaseInstaller.CppNeedsCaptureCard + " " + restoreHow + "\n\n"
+                    : cpp && !s.SwitchUsb ? $"✓ Screenshots come from the capture card ({CaptureCard.Switch1Device()}): sys-botbase-cpp has too little memory for them while a game runs.\n\n"
+                    : version != null && !shots ? "⚠ It can't take screenshots on this Switch, and ShinyForge needs them to open games, find the FTP app and save. " + restoreHow + "\n\n" : "") +
+                   $"Connection: {(s.SwitchUsb ? "USB cable" : "WiFi")}.\n\n" +
+                   "sys-botbase-cpp (github.com/PokemonAutomation/sys-botbase-cpp, GPL-3.0) is a rewrite of sys-botbase with the same commands: " +
+                   "lighter on memory, a fix for random crashes, exact button timing, a log file on the SD card and a USB mode. " +
+                   "Installing copies it onto the SD card over WiFi with the FTP app (the old files are backed up first); then restart the Switch." +
+                   (OsInfo.IsWindows ? "\n\nUSB: the Switch must be out of the dock (so no capture card picture: no recording, no shiny clips), and the Python hunter / " +
+                                       "SysBot.exe only work over WiFi. Windows needs the WinUSB driver for the Switch once (Zadig)." : "");
+        var install = cpp ? "Reinstall / update sys-botbase-cpp" : "Install sys-botbase-cpp";
+        const string toUsb = "Use USB", toWifi = "Use WiFi", restore = "Restore previous sys-botbase", close = "Close";
+        var buttons = new List<string>();
+        if (version != null && !frozen) buttons.Add(install);
+        if (OsInfo.IsWindows && s.SwitchUsb) buttons.Add(toWifi);
+        else if (OsInfo.IsWindows && cpp) buttons.Add(toUsb);
+        if (backup != null && (cpp || frozen || version == null)) buttons.Add(restore);
+        // Restore first when screenshots don't work (Enter must never install); otherwise Close comes first
+        if (buttons.Contains(restore) && version != null && !frozen && !shots) { buttons.Remove(restore); buttons.Insert(0, restore); buttons.Add(close); }
+        else buttons.Insert(0, close);
+        var choice = await Dialogs.Show(this, text, "ShinyForge - sys-botbase", buttons.ToArray());
+        if (choice == restore)
         {
-            await Dialogs.Info(this, SysBotBaseInstaller.FrozenHelp, "sys-botbase"); // a restart is all it needs
-            return;
-        }
-        if (backup != null && (cpp || version == null) && (version == null || !shots))
-        {
-            // nothing answers, or sys-botbase-cpp can't take screenshots (ShinyForge needs them): offer the backed-up one
-            if (await Dialogs.Show(this, (version == null ? $"Nothing answers at {s.SwitchIP}:{s.SwitchPort}."
-                        : SysBotBaseInstaller.CppNeedsCaptureCard) +
-                    "\n\nRestore the previous sys-botbase? Start the FTP app yourself first (on the HOME menu hold R and press A on any game until " +
-                    "the Homebrew Menu appears, then choose ftpd), then restart the Switch afterwards.", "sys-botbase", restore, Dialogs.Cancel) != restore) return;
             try
             {
-                await Task.Run(() => SysBotBaseInstaller.Restore(s.SwitchIP, backup, m => Dialogs.Ui(() => Status(m))));
+                await Task.Run(() => SysBotBaseInstaller.Restore(s.SwitchIP, backup!, m => Dialogs.Ui(() => Status(m))));
+                Status("The previous sys-botbase is back on the SD card - restart the Switch.");
                 await Dialogs.Info(this, "The previous sys-botbase is back on the SD card. Restart the Switch to start it.", "sys-botbase");
             }
             catch (Exception ex) { Status(ex.Message); await Dialogs.Info(this, ex.Message, "sys-botbase"); }
             return;
         }
-        if (version == null)
-        {
-            await Dialogs.Info(this, $"Nothing answers at {s.SwitchIP}:{s.SwitchPort}. Is the Switch on, on WiFi, and running Atmosphère?", "sys-botbase");
-            return;
-        }
-        var install = cpp ? "Reinstall / update" : "Install sys-botbase-cpp";
-        var r = await Dialogs.Show(this,
-            (cpp ? $"The Switch runs sys-botbase-cpp {version} (Pokémon Automation)." : $"The Switch runs sys-botbase {version} (the original).") + "\n\n" +
-            "sys-botbase-cpp (github.com/PokemonAutomation/sys-botbase-cpp, GPL-3.0) is a rewrite with the same commands: lighter on memory, " +
-            "a fix for random crashes, exact button timing and a log file on the SD card. Installing copies it onto the SD card over WiFi with " +
-            "the FTP app (the old files are backed up first); then restart the Switch. No game may be open - save and close it first.",
-            "sys-botbase", install, Dialogs.Cancel);
-        if (r != install) return;
+        if (choice != install && choice != toUsb && choice != toWifi) return;
         if (HuntService.IsPythonHuntRunning()) { await Dialogs.Info(this, "The hunter is running - stop it first.", "sys-botbase"); return; }
+        if (choice == install && await Dialogs.Show(this, "No game may be open on the Switch (ShinyForge starts the FTP app from the HOME menu). " +
+                "Save and close your game, then press OK.", "sys-botbase", Dialogs.Cancel, Dialogs.Ok) != Dialogs.Ok) return;
         try
         {
-            var saved = await SysBotBaseInstaller.Install(s.SwitchIP, s.SwitchPort, "wifi", m => Dialogs.Ui(() => Status(m)));
-            Status("sys-botbase-cpp is on the SD card - restart the Switch.");
-            await Dialogs.Info(this, "sys-botbase-cpp is on the SD card. Restart the Switch (hold POWER → Power Options → Restart) to start it.\n\n" +
-                                     $"The old sys-botbase files are backed up in:\n{saved}\n\nAfter the restart, open sys-botbase again: ShinyForge " +
-                                     "checks that screenshots work (it needs them) and offers to put the old one back if they don't.", "sys-botbase");
+            if (choice == install)
+            {
+                var saved = await SysBotBaseInstaller.Install(s.SwitchIP, s.SwitchPort, s.SwitchUsb ? "usb" : "wifi", m => Dialogs.Ui(() => Status(m)));
+                Status("sys-botbase-cpp is on the SD card - restart the Switch.");
+                await Dialogs.Info(this, "sys-botbase-cpp is on the SD card. Restart the Switch (hold POWER → Power Options → Restart) to start it.\n\n" +
+                                         $"The old sys-botbase files are backed up in:\n{saved}\n\nAfter the restart, open sys-botbase again: ShinyForge checks that " +
+                                         "screenshots work (it needs them) and offers to put the old one back if they don't.", "sys-botbase");
+            }
+            else
+            {
+                var usb = choice == toUsb;
+                await Task.Run(() => SysBotBaseInstaller.SetMode(s.SwitchIP, s.SwitchPort, usb ? "usb" : "wifi", m => Dialogs.Ui(() => Status(m))));
+                Status($"sys-botbase set to {(usb ? "USB" : "WiFi")} - restart the Switch.");
+                await Dialogs.Info(this, usb
+                    ? "sys-botbase will use USB after a restart.\n\n1. Restart the Switch.\n2. Take it out of the dock and plug it into this computer with a USB-C cable.\n" +
+                      "3. First time only: run Zadig (zadig.akeo.ie), pick \"Nintendo Switch\" (057E 3000) and install WinUSB.\n\nTo go back: sys-botbase → Use WiFi."
+                    : "sys-botbase will use WiFi after a restart. Restart the Switch and put it back in the dock.", "sys-botbase");
+            }
         }
         catch (Exception ex)
         {
-            AppPaths.Log("sys-botbase install failed: " + ex);
+            AppPaths.Log("sys-botbase install / switch failed: " + ex);
             Status(ex.Message);
             await Dialogs.Info(this, ex.Message, "sys-botbase");
         }
     }
 
-    /// <summary>Starts Pokémon Automation's Computer Control (Windows) or links its download, and opens this game's program list.</summary>
+    /// <summary>Starts Pokémon Automation's Computer Control (or says where to get it) and opens this game's program list.</summary>
     private async Task PokemonAutomationMenu()
     {
         var found = PokemonAutomation.Find() != null;
@@ -315,16 +349,39 @@ public sealed class GamePage : UserControl, IDisposable
             $"Pokémon Automation's Computer Control has tested programs for this game ({PokemonAutomation.ProgramsSummary(_game)}). It runs on an " +
             "UNMODDED Switch through a microcontroller (e.g. an ESP32-S3 with their firmware - not at the same time as pokeldn) plus a capture " +
             "card, or on a modded Switch through sys-botbase. It's their program, for personal, non-profit use." +
-            (found ? "" : "\n\nIt isn't on this computer yet: download it from their GitHub and unzip it (not into OneDrive)."),
+            (found ? "" : "\n\nIt isn't on this computer yet: unzip PA-SerialPrograms-*.zip (from their GitHub) into Downloads, Desktop or Documents - not OneDrive."),
             "Pokémon Automation", start, "Only the programs", Dialogs.Cancel);
         if (r == null || r == Dialogs.Cancel) return;
         try
         {
-            if (r == start && found && await PaEquipmentReady()) PokemonAutomation.Launch();
+            if (r == start && found && await PaEquipmentReady() && await PaUnblocked()) PokemonAutomation.Launch();
             if (r == start && !found) { PokemonAutomation.Open(PokemonAutomation.Releases); PokemonAutomation.Open(PokemonAutomation.SetupGuide); }
             PokemonAutomation.Open(PokemonAutomation.ProgramsUrl(_game));
         }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) // "The operation was canceled by the user"
+        {
+            Status("Pokémon Automation wasn't started - Windows' security question was cancelled.");
+        }
         catch (Exception ex) { await Dialogs.Info(this, ex.Message, "Pokémon Automation"); }
+    }
+
+    /// <summary>
+    /// Windows asks "The publisher could not be verified" before every start while Pokémon Automation's files carry the
+    /// downloaded-from-the-internet mark. Offers to remove it (the user decides). False = don't start it.
+    /// </summary>
+    private async Task<bool> PaUnblocked()
+    {
+        if (!OsInfo.IsWindows || !PokemonAutomation.IsBlocked()) return true;
+        const string unblock = "Remove the mark", anyway = "Start it anyway";
+        var r = await Dialogs.Show(this,
+            "Windows marks Pokémon Automation as downloaded from the internet, so it asks \"The publisher could not be verified. " +
+            "Are you sure you want to run this software?\" every time it starts.\n\n" +
+            "Remove the mark from its folder (what Properties → Unblock does) only if you downloaded it from Pokémon Automation's GitHub. " +
+            "Otherwise start it anyway and choose Run when Windows asks.",
+            "Pokémon Automation", anyway, unblock, Dialogs.Cancel);
+        if (r is null or Dialogs.Cancel) return false;
+        if (r == unblock) Status($"Unblocked {PokemonAutomation.Unblock()} file(s) of Pokémon Automation.");
+        return true;
     }
 
     // ================================================================ shiny hunt
@@ -830,12 +887,20 @@ public sealed class GamePage : UserControl, IDisposable
         return true;
     }
 
-    private async Task Launch3DSCapture()
+    /// <summary>
+    /// Opens 3DS Capture once it's installed AND a capture board is plugged in (or the user chooses to open it anyway - not every
+    /// board can be recognised). False = not opened.
+    /// </summary>
+    private async Task<bool> Launch3DSCapture()
     {
-        if (!await EnsureDependency("3DS Capture")) return;
+        if (!await EnsureDependency("3DS Capture")) return false;
         var cap = DependencyService.PathOf("3DS Capture");
-        if (cap != null && System.Diagnostics.Process.GetProcessesByName("3ds_capture").Length == 0)
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(cap) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(cap)! });
+        if (cap == null) return false;
+        if (System.Diagnostics.Process.GetProcessesByName("3ds_capture").Length > 0) return true; // already open
+        if (!await EquipmentReady("3DS Capture", () => Equipment.ThreeDSCaptureBoard() != false,
+                "No 3DS capture board is plugged in. Connect the 3DS (with its capture board) to this computer by USB and turn it on.")) return false;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(cap) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(cap)! });
+        return true;
     }
 
     private async Task ToggleRecording()
@@ -847,6 +912,7 @@ public sealed class GamePage : UserControl, IDisposable
             return;
         }
         if (!await EnsureDependency("FFmpeg")) return;
+        if (_game.IsSwitch && OsInfo.IsWindows && !await EnsureDependency("Streamlabs Desktop")) return;
         if (_source == null || (Sel(_source) ?? "").StartsWith("(")) { await Dialogs.Info(this, "No capture device was found. Install FFmpeg, plug in the capture card, then open this game again.", "Recording"); return; }
         if (string.IsNullOrWhiteSpace(_recFolder.Text) || !Directory.Exists(_recFolder.Text))
         {
@@ -855,7 +921,7 @@ public sealed class GamePage : UserControl, IDisposable
         }
         // Recording is the user's own: it never checks, opens or presses anything on the console (hunts do that).
         var source = Sel(_source) ?? "";
-        if (source.Contains("3DS Capture")) { await Launch3DSCapture(); await Task.Delay(1500); }
+        if (source.Contains("3DS Capture")) { if (!await Launch3DSCapture()) return; await Task.Delay(1500); }
         else if (source.StartsWith(RecordingService.DevicePrefix))
         {
             var device = source[RecordingService.DevicePrefix.Length..];
@@ -870,13 +936,90 @@ public sealed class GamePage : UserControl, IDisposable
         _gs.Overlay = spec.Overlay;
         _gs.CropToGame = spec.CropToGame;
         AppSettings.Current.Save();
+        _recButton.IsEnabled = false;
         try
         {
-            _clips.Stop(); // one capture device can't be opened twice
+            // a missing console picture is downloaded first, so the recording (and Streamlabs) get their frame
+            if (ConsoleFrames.Pick(spec.Overlay, spec.Platform, spec.Source) is { } want && !ConsoleFrames.Exists(want))
+                try { await FramesDownloadService.EnsureAsync(s => Dialogs.Ui(() => _recStatus.Text = s)); }
+                catch (Exception e) { AppPaths.Log("Console frames download: " + e.Message); _recStatus.Text = "Couldn't download the console frame pictures: " + e.Message; }
+            if (OsInfo.IsWindows && !await PrepareStreamlabs(spec)) return;
+        }
+        finally { _recButton.IsEnabled = true; }
+        try
+        {
+            _clips.Stop(); // the recording has everything; a cheap card can't be opened twice anyway
             _recorder.Start(spec, _gs.RecordingFolder, _gs.SegmentMinutes);
             _recButton.Text = "Stop recording";
+            _ = ConfirmRecording();
         }
         catch (Exception ex) { await Dialogs.Info(this, ex.Message, "Recording"); }
+    }
+
+    /// <summary>
+    /// Start recording (Windows): opens Streamlabs Desktop (if it isn't open) and shows the scene of the game's console. ShinyForge's
+    /// own recording carries the console frame itself, so a missing scene only matters when the Streamlabs window is what's
+    /// recorded. Never touches the console or the game. False = the user cancelled.
+    /// </summary>
+    private async Task<bool> PrepareStreamlabs(RecordingService.CaptureSpec spec)
+    {
+        var recordsStreamlabs = RecordingService.IsStreamlabs(spec.Source);
+        var exe = DependencyService.PathOf("Streamlabs Desktop");
+        if (!StreamlabsService.IsOpen && exe != null)
+        {
+            _recStatus.Text = "Opening Streamlabs Desktop...";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
+            for (var i = 0; i < 90 && !StreamlabsService.IsOpen; i++) await Task.Delay(1000);
+            if (StreamlabsService.IsOpen) await Task.Delay(3000); // its scenes finish loading after the API pipe appears
+        }
+        var frame = ConsoleFrames.Pick(spec.Overlay, spec.Platform, spec.Source);
+        string? scene = null;
+        if (StreamlabsService.IsOpen && frame != null)
+            try
+            {
+                scene = await Task.Run(() =>
+                {
+                    using var sl = StreamlabsService.Connect();
+                    if (sl.ShowConsoleScene(frame.Key) is { } shown) return shown;
+                    // no scene for this console yet: make the console scenes (frames fitted and checked), then show it
+                    if (!ConsoleFrames.Exists(frame)) return null;
+                    Dialogs.Ui(() => _recStatus.Text = $"Making the Streamlabs {frame.Label} scene and checking it fits...");
+                    var (d1, d2) = StreamlabsService.GuessDevices(CaptureCard.Devices());
+                    AppPaths.Log("Streamlabs scenes (automatic): " + string.Join(" | ", sl.SetUpAndVerify(d1, d2)));
+                    return sl.ShowConsoleScene(frame.Key);
+                });
+            }
+            catch (Exception e) { AppPaths.Log("Streamlabs scene: " + e.Message); }
+        _streamlabsNote = scene != null ? $"Streamlabs shows the {scene} scene."
+            : !StreamlabsService.IsOpen ? "Streamlabs Desktop didn't open."
+            : frame == null ? "" : $"Streamlabs has no {frame.Label} scene (\"Streamlabs scenes\" button makes it).";
+        if (scene != null || !recordsStreamlabs) return true;
+        return await Dialogs.YesNo(this, _streamlabsNote + " The Streamlabs window is the video source, so the recording won't have the console frame.\n\nRecord anyway?", "Record Gameplay");
+    }
+
+    private string _streamlabsNote = "";
+
+    /// <summary>After Start: checks the file is really being written and says so (or why not) on the Record card.</summary>
+    private async Task ConfirmRecording()
+    {
+        FileInfo? file = null;
+        for (var i = 0; i < 20 && file == null && _recorder.IsRecording; i++)
+        {
+            await Task.Delay(1000);
+            file = _recorder.WrittenFile();
+        }
+        if (file != null)
+        {
+            _recStatus.Text = $"● Recording into {file.Name} ({file.Length / 1024:N0} KB so far). {_streamlabsNote}".Trim();
+            return;
+        }
+        if (!_recorder.Wanted) return; // the user pressed Stop meanwhile
+        _recorder.Stop();
+        _recButton.Text = "Start recording";
+        var why = _recorder.LastError ?? "FFmpeg didn't write any video.";
+        _recStatus.Text = "Not recording: " + why;
+        await Dialogs.Info(this, "The recording didn't start:\n\n" + why + "\n\nCheck that the capture card is plugged in and the console is on, " +
+                                 "then press Start recording again. (ShinyForge's log has FFmpeg's full output.)", "Record Gameplay");
     }
 
     // ================================================================ collection tracker

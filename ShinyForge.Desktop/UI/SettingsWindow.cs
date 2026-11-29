@@ -56,6 +56,17 @@ public sealed class SettingsWindow : Window
         Group("Switch");
         Text("Switch IP address", () => s.SwitchIP, v => s.SwitchIP = v, "IP of the modded Switch running sys-botbase.");
         Number("sys-botbase port", () => s.SwitchPort, v => s.SwitchPort = v, 1, 65535);
+        {
+            // the capture card that shows the Switch 1 (screenshots when sys-botbase-cpp can't take them, the phone remote)
+            const string auto = "Automatic (the card the Switch games record from)";
+            var cards = new List<string> { auto };
+            cards.AddRange(CaptureCard.Devices());
+            if (s.SwitchScreenDevice.Length > 0 && !cards.Contains(s.SwitchScreenDevice)) cards.Add(s.SwitchScreenDevice);
+            var pick = Skin.Combo(cards, s.SwitchScreenDevice.Length > 0 ? s.SwitchScreenDevice : auto, 400);
+            body.Children.Add(Skin.Row(Label("Switch screen capture card"), pick));
+            Help("Where Switch screenshots come from when sys-botbase-cpp can't take them (it has too little memory while a game runs), and the phone remote's picture.");
+            _apply.Add(() => s.SwitchScreenDevice = pick.SelectedItem as string is { } v && v != auto ? v : "");
+        }
         Group("3DS");
         Text("3DS IP address", () => s.ThreeDSIP, v => s.ThreeDSIP = v, "Shown in Rosalina's menu. Asked once each time ShinyForge starts and remembered until it closes (not saved).");
         Group("Paths");
