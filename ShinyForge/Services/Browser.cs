@@ -10,8 +10,9 @@ namespace ShinyForge.Services;
 /// </summary>
 public static class Browser
 {
-    public static void Open(string pathOrUrl)
+    public static void Open(string? pathOrUrl)
     {
+        if (string.IsNullOrWhiteSpace(pathOrUrl)) return;
         var url = File.Exists(pathOrUrl) ? new Uri(Path.GetFullPath(pathOrUrl)).AbsoluteUri : pathOrUrl;
         if (!OsInfo.IsWindows)
         {

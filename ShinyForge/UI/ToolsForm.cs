@@ -262,7 +262,7 @@ public sealed class ToolsForm : Form
                     AppSettings.Current.Save();
                 }
             }
-            else if (r == DialogResult.No) DependencyService.OpenUrl(d.ManualUrl);
+            else if (r == DialogResult.No) Browser.Open(d.ManualUrl);
             return;
         }
 
@@ -276,7 +276,7 @@ public sealed class ToolsForm : Form
         if (auto && choice == DialogResult.Yes)
             RunInstall(owner, $"Installing {d.Name}...", p => DependencyService.Install(d, p));
         else if ((auto && choice == DialogResult.No) || (!auto && choice == DialogResult.Yes))
-            DependencyService.OpenUrl(d.ManualUrl);
+            Browser.Open(d.ManualUrl);
     }
 }
 

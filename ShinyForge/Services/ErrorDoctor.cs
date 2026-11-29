@@ -81,7 +81,7 @@ public static class ErrorDoctor
                     "Download the latest version from the Releases page and install it (or extract the whole portable zip again).",
                     "If your antivirus removed files, add the ShinyForge folder to its exceptions first.",
                 },
-                "Open the download page", () => { DependencyService.OpenUrl(AppInfo.ReleasesUrl); return Task.FromResult("Opened the Releases page in your browser."); });
+                "Open the download page", () => { Browser.Open(AppInfo.ReleasesUrl); return Task.FromResult("Opened the Releases page in your browser."); });
 
         if (f == "Settings / data folder")
             return new("ShinyForge can't write its settings and data folder, so settings, saves and hunt logs can't be stored.",

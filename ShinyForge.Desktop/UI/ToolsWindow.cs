@@ -212,6 +212,6 @@ public sealed class ToolsWindow : Window
                   : "It can't be installed automatically. Open its download page?"),
             "ShinyForge - install " + d.Name, auto ? new[] { "Install", "Download page", Dialogs.Cancel } : new[] { "Download page", Dialogs.Cancel });
         if (choice == "Install") await RunInstall(owner, $"Installing {d.Name}...", p => DependencyService.Install(d, p));
-        else if (choice == "Download page") DependencyService.OpenUrl(d.ManualUrl);
+        else if (choice == "Download page") Browser.Open(d.ManualUrl);
     }
 }

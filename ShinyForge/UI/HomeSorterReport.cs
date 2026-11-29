@@ -46,7 +46,7 @@ public static class HomeSorterReport
             MessageBox.Show(owner, $"Thank you - the report was filed on GitHub:\n{url}", "HOME Box Sorter", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        DependencyService.OpenUrl(ErrorDoctor.ReportUrl(item, d, null));
+        Browser.Open(ErrorDoctor.ReportUrl(item, d, null));
         MessageBox.Show(owner, "GitHub's \"New issue\" page opened in your browser with the report filled in - press \"Create\" there to send it. Thank you!",
             "HOME Box Sorter", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }

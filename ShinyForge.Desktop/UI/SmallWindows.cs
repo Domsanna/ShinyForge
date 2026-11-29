@@ -189,7 +189,7 @@ public sealed class HealthWindow : Window
             return;
         }
         if (await Dialogs.Show(this, ErrorDoctor.ReportPrompt(item, d, fixResult), "Report to GitHub", "Open GitHub", Dialogs.Cancel) != "Open GitHub") return;
-        DependencyService.OpenUrl(ErrorDoctor.ReportUrl(item, d, fixResult));
+        Browser.Open(ErrorDoctor.ReportUrl(item, d, fixResult));
         AppPaths.Log($"[health] opened a GitHub report for {item.Feature}");
         _result.Foreground = Skin.B(Skin.Good);
         _result.Text = "Opened the report in your browser - press \"Create\" there to send it. Thank you!";

@@ -188,7 +188,7 @@ public sealed class SettingsForm : Form
             Directory.CreateDirectory(Path.Combine(dest, "Data"));
             File.Copy(AppPaths.SettingsFile, Path.Combine(dest, "Data", "settings.json"), true);
             MessageBox.Show(this, $"Portable copy created:\n{dest}\n\nRun ShinyForge.exe from there.", "ShinyForge");
-            Process.Start("explorer.exe", dest);
+            OsInfo.OpenFolder(dest);
         }
         catch (Exception e) { MessageBox.Show(this, e.Message, "Portable copy", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }

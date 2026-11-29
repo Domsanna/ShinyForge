@@ -725,7 +725,7 @@ public static class HomeVision
             if (d.Count == 0) return text;
             if (d.TryGetValue(key, out var exact)) return exact;
             var limit = Math.Max(1, key.Length / 4);
-            var near = d.Select(kv => (kv.Value, Dist: Math.Abs(kv.Key.Length - key.Length) > limit ? 99 : SpeciesNames.Distance(kv.Key, key)))
+            var near = d.Select(kv => (kv.Value, Dist: Math.Abs(kv.Key.Length - key.Length) > limit ? 99 : TextDistance.Between(kv.Key, key)))
                 .Where(x => x.Dist <= limit).OrderBy(x => x.Dist).ToList();
             if (near.Count > 0 && (near.Count == 1 || near[1].Dist > near[0].Dist)) return near[0].Value;
             if (key.Length >= 4)
@@ -769,20 +769,10 @@ public static class HomeVision
             if (key.Length < 3) return (-1, false);
             var d = For(lang);
             if (d.TryGetValue(key, out var exact)) return (exact, true);
-            var close = d.Where(kv => Math.Abs(kv.Key.Length - key.Length) <= 2 && Distance(kv.Key, key) <= 2).Select(kv => kv.Value).Distinct().ToList();
+            var close = d.Where(kv => Math.Abs(kv.Key.Length - key.Length) <= 2 && TextDistance.Between(kv.Key, key) <= 2).Select(kv => kv.Value).Distinct().ToList();
             return close.Count == 1 ? (close[0], false) : (-1, false);
         }
 
-        internal static int Distance(string a, string b)
-        {
-            var d = new int[a.Length + 1, b.Length + 1];
-            for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
-            for (var j = 0; j <= b.Length; j++) d[0, j] = j;
-            for (var i = 1; i <= a.Length; i++)
-                for (var j = 1; j <= b.Length; j++)
-                    d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
-            return d[a.Length, b.Length];
-        }
     }
 
     /// <summary>Everything on the summary screen. Only the dex number is required; anything unreadable stays empty.</summary>

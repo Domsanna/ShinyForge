@@ -174,7 +174,7 @@ public sealed class HealthForm : Form
         }
         if (MessageBox.Show(this, ErrorDoctor.ReportPrompt(item, d, fixResult), "Report to GitHub", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
             return;
-        DependencyService.OpenUrl(ErrorDoctor.ReportUrl(item, d, fixResult));
+        Browser.Open(ErrorDoctor.ReportUrl(item, d, fixResult));
         AppPaths.Log($"[health] opened a GitHub report for {item.Feature}");
         _result.ForeColor = Theme.Good;
         _result.Text = "Opened the report in your browser - press \"Create\" there to send it. Thank you!";

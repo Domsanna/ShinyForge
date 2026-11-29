@@ -232,7 +232,7 @@ public sealed class GamePage : UserControl
             "SysBot update", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
         if (r == DialogResult.No) return true;
         if (r != DialogResult.Yes) return false;
-        if (o.SelfBuilt) { DependencyService.OpenUrl(DependencyService.SysBotReleases); return false; }
+        if (o.SelfBuilt) { Browser.Open(DependencyService.SysBotReleases); return false; }
         var dep = DependencyService.All.First(d => d.Name == "SysBot.exe");
         try
         {
@@ -841,7 +841,7 @@ public sealed class GamePage : UserControl
             try
             {
                 Directory.CreateDirectory(folder);
-                Process.Start("explorer.exe", $"\"{folder}\"");
+                OsInfo.OpenFolder(folder);
                 Status("Shiny clips folder: " + folder);
             }
             catch (Exception ex) { MessageBox.Show(FindForm(), $"Couldn't open {folder}:\n\n{ex.Message}", "Shiny clips", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
@@ -940,7 +940,7 @@ public sealed class GamePage : UserControl
                                         "Shiny Hunt card → sys-botbase → Use WiFi.", Theme.Warn));
         }
         var open = new FancyButton("Open folder", Theme.GlyphFolder, Theme.PanelHi);
-        open.Click += (_, _) => { if (Directory.Exists(_recFolder.Text)) Process.Start("explorer.exe", _recFolder.Text); };
+        open.Click += (_, _) => { if (Directory.Exists(_recFolder.Text)) OsInfo.OpenFolder(_recFolder.Text); };
         var buttons = Row(_recButton, open);
         var streamlabs = new FancyButton("Streamlabs scenes", Theme.GlyphSettings, Theme.PanelHi);
         streamlabs.Click += (_, _) => { using var f = new StreamlabsSetupForm(video); f.ShowDialog(FindForm()); };
@@ -1973,7 +1973,7 @@ public sealed class GamePage : UserControl
             _saveStatus.ForeColor = Theme.Good;
             _saveStatus.Text = $"✔ Exported {count} Pokémon to '{Path.GetFileName(folder)}' and wrote 'game info.txt'.";
             Status($"Exported {count} Pokémon from {_game.Title}.");
-            Process.Start("explorer.exe", folder);
+            OsInfo.OpenFolder(folder);
         }
         catch (Exception ex) { MessageBox.Show(FindForm(), ex.Message, "Export", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }

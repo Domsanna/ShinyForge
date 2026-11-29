@@ -1127,13 +1127,7 @@ public sealed class HomeSorterRunner
         b = new string(b.Where(char.IsLetter).ToArray()).ToLowerInvariant();
         if (a.Length == 0 || b.Length == 0) return false;
         if (a.Contains(b) || b.Contains(a)) return true;
-        var d = new int[a.Length + 1, b.Length + 1];
-        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
-        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
-        for (var i = 1; i <= a.Length; i++)
-            for (var j = 1; j <= b.Length; j++)
-                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
-        return d[a.Length, b.Length] <= 2;
+        return TextDistance.Between(a, b) <= 2;
     }
 
     // ================================================================ files

@@ -186,7 +186,7 @@ public static class DependencyService
             return await PokeldnService.InstallAppAndFirmware(progress);
         if (d.Name == "esptool")
             return await PokeldnService.InstallEsptool(progress);
-        OpenUrl(d.ManualUrl);
+        Browser.Open(d.ManualUrl);
         return $"{d.Name} can't be installed automatically - its download page was opened.";
     }
 
@@ -198,7 +198,7 @@ public static class DependencyService
     {
         var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         var before = DateTime.Now;
-        OpenUrl("https://projectpokemon.org/home/files/file/1-pkhex/");
+        Browser.Open("https://projectpokemon.org/home/files/file/1-pkhex/");
         progress("Click 'Download' on the PKHeX page - ShinyForge will pick up the zip automatically (waiting up to 5 minutes)...");
         for (int i = 0; i < 300; i++)
         {
@@ -237,7 +237,7 @@ public static class DependencyService
         var url = asset?["browser_download_url"]?.ToString();
         if (url == null)
         {
-            OpenUrl(SysBotReleases);
+            Browser.Open(SysBotReleases);
             return "The Sys-EncounterBot.NET release has no zip to download - its download page was opened.";
         }
 
@@ -301,17 +301,12 @@ public static class DependencyService
         }
         foreach (var d in missing.Where(d => d.ManualOnly))
         {
-            OpenUrl(d.ManualUrl);
+            Browser.Open(d.ManualUrl);
             lines.Add($"→ {d.Name} has to be installed by hand - its download page was opened.");
         }
         return string.Join(Environment.NewLine, lines);
     }
 
-    public static void OpenUrl(string? url)
-    {
-        if (!string.IsNullOrEmpty(url))
-            OsInfo.Open(url);
-    }
 
     /// <summary>
     /// macOS: installs FFmpeg / Python with Homebrew if it's there. Linux: system packages need the user's password, so
@@ -325,7 +320,7 @@ public static class DependencyService
             var brew = OsInfo.Which("brew");
             if (brew == null)
             {
-                OpenUrl("https://brew.sh");
+                Browser.Open("https://brew.sh");
                 return $"{d.Name}: install Homebrew first (its page was opened), then run:  brew install {(pkg == "python3" ? "python" : pkg)}";
             }
             progress($"brew install {pkg}...");
@@ -846,7 +841,7 @@ public static class DependencyService
             if (Compare("Pokémon Automation", installed, latest))
                 list.Add(new("Pokémon Automation", $"Installed {installed}, latest is {latest}.", _ =>
                 {
-                    OpenUrl(PokemonAutomation.Releases);
+                    Browser.Open(PokemonAutomation.Releases);
                     return Task.FromResult("Pokémon Automation's download page was opened - unzip the new version next to the old one (not into OneDrive); ShinyForge uses the newest.");
                 }));
         }
@@ -874,7 +869,7 @@ public static class DependencyService
                 ? new("sys-botbase (Switch)", $"The Switch runs sys-botbase-cpp {installed}, latest is {latest}. Update it from a Switch game page: Shiny Hunt card → sys-botbase.", null)
                 : new("sys-botbase (Switch)", $"The Switch runs sys-botbase {installed}, latest is {latest}.", _ =>
                 {
-                    OpenUrl("https://github.com/olliz0r/sys-botbase/releases/latest");
+                    Browser.Open("https://github.com/olliz0r/sys-botbase/releases/latest");
                     return Task.FromResult("sys-botbase's download page was opened: copy its atmosphere folder onto the SD card, then restart the Switch.");
                 }));
         }
