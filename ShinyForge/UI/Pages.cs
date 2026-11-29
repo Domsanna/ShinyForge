@@ -44,7 +44,7 @@ public sealed class GamesPage : UserControl
         var root = new StackPanel { Margin = new Thickness(28, 18, 20, 30), Spacing = 4 };
         root.Children.Add(Skin.Title(isSwitch ? "Choose your Switch game" : "Choose your game"));
         root.Children.Add(Skin.MutedText("Tiles marked BOT have an automatic shiny-hunting bot. Every game supports recording, collection tracking and save export" +
-                                         (isSwitch ? " (Pokémon HOME: Pokémon Automation only)." : ".")));
+                                         (isSwitch ? " (Pokémon HOME: box sorting instead)." : ".")));
         foreach (var grp in (isSwitch ? GameCatalog.SwitchTiles : GameCatalog.ForHandheld).GroupBy(g => g.PlatformLabel))
         {
             var header = Skin.T(grp.Key.ToUpperInvariant(), 14, Skin.Gold, FontWeight.SemiBold);
