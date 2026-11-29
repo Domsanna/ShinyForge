@@ -141,4 +141,15 @@ public static class AppUpdateService
         }
         if (total > 0 && new FileInfo(file).Length != total) throw new IOException("The download was incomplete - please try again.");
     }
+    /// <summary>Release notes (Markdown) as plain text for a window: headings in capitals, list items with a bullet.</summary>
+    public static string PlainNotes(string md) =>
+        string.Join("\n", md.Replace("\r", "").Split('\n').Select(line =>
+        {
+            var l = line.Replace("**", "").Replace("`", "");
+            var t = l.TrimStart();
+            var indent = l.Length - t.Length;
+            if (t.StartsWith('#')) return t.TrimStart('#', ' ').ToUpperInvariant();
+            if (t.StartsWith("- ") || t.StartsWith("* ")) return new string(' ', indent) + "•  " + t[2..];
+            return l;
+        }));
 }

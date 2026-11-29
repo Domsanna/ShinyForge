@@ -295,7 +295,7 @@ public sealed class UpdateWindow : Window
                             (OsInfo.IsWindows ? "" : $"  •  the {OsInfo.Name} download is on the release page")),
             },
         };
-        var notes = new SelectableTextBlock { Text = "What's new\n\n" + Plain(r.Notes), TextWrapping = TextWrapping.Wrap, Foreground = Skin.B(Skin.Text), FontSize = 13, Margin = new Thickness(20, 0) };
+        var notes = new SelectableTextBlock { Text = "What's new\n\n" + AppUpdateService.PlainNotes(r.Notes), TextWrapping = TextWrapping.Wrap, Foreground = Skin.B(Skin.Text), FontSize = 13, Margin = new Thickness(20, 0) };
         var progress = Skin.T("", 13, Skin.Muted, wrap: false);
         var install = new FancyButton(OsInfo.IsWindows ? "Download and install" : "Open the release page", Skin.GlyphDownload, Skin.Accent);
         var skip = new FancyButton("Skip this version", Skin.GlyphStop, Skin.PanelHi);
@@ -327,14 +327,4 @@ public sealed class UpdateWindow : Window
     }
 
     /// <summary>Release notes are Markdown: show them as plain text.</summary>
-    public static string Plain(string md) =>
-        string.Join("\n", md.Replace("\r", "").Split('\n').Select(line =>
-        {
-            var l = line.Replace("**", "").Replace("`", "");
-            var t = l.TrimStart();
-            var indent = l.Length - t.Length;
-            if (t.StartsWith('#')) return t.TrimStart('#', ' ').ToUpperInvariant();
-            if (t.StartsWith("- ") || t.StartsWith("* ")) return new string(' ', indent) + "•  " + t[2..];
-            return l;
-        }));
 }

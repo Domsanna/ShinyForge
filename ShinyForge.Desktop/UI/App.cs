@@ -31,6 +31,15 @@ public sealed class App : Application
             AppPaths.Log("Background error: " + e.Exception);
             HealthMonitor.Report("Program", HealthState.Warning, "A background task failed: " + e.Exception.GetBaseException().Message, e.Exception.ToString());
         };
+        // An error in a window's code must not close ShinyForge (a hunt or recording may be running): it's logged, shown in the
+        // health panel and in a message, and the window carries on.
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            AppPaths.Log("Unhandled (window): " + e.Exception);
+            HealthMonitor.Report("Program", HealthState.Error, "Unexpected error: " + e.Exception.Message, e.Exception.ToString());
+            if (ScreenshotDir == null) _ = UI.Dialogs.Info(null, e.Exception.Message, "ShinyForge - unexpected error");
+        };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             AppPaths.Log("Unhandled: " + e.ExceptionObject);

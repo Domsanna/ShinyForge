@@ -321,9 +321,7 @@ public sealed class MainWindow : Window
         SetStatus("Checking for updates...");
         try
         {
-            var updates = await DependencyService.CheckUpdates();
-            _bannerUpdates = updates.Select(u => u.Item).ToHashSet();
-            if (UpdateBannerText() is not { } text) { SetStatus("Everything is up to date."); return; }
+            if (await UpdateWatcher.CheckAtStart() is not { } text) { SetStatus("Everything is up to date."); return; }
             ShowBanner(text);
             SetStatus("Update check finished.");
         }
@@ -334,47 +332,16 @@ public sealed class MainWindow : Window
         }
     }
 
-    /// <summary>The updates the banner already told about: the hourly check only speaks up when something new appears.</summary>
-    private HashSet<string> _bannerUpdates = new();
-    private readonly Avalonia.Threading.DispatcherTimer _recheck = new() { Interval = TimeSpan.FromMinutes(5) };
-    private bool _rechecking;
-
     /// <summary>
-    /// While ShinyForge stays open, the tools (and ShinyForge itself) are checked again every hour - a release made after
-    /// start (pokeldn, PKHeX, SysBot...) shows up without restarting. Ticks every 5 minutes so a computer that slept catches up.
+    /// While ShinyForge stays open, the tools (and ShinyForge itself) are checked again every hour (<see cref="UpdateWatcher"/>);
+    /// something new opens the update banner.
     /// </summary>
     private void StartRecheckTimer()
     {
-        _recheck.Tick += async (_, _) => await RecheckInBackground();
-        _recheck.Start();
-        Closed += (_, _) => _recheck.Stop();
-    }
-
-    private async Task RecheckInBackground()
-    {
-        if (_rechecking || !AppSettings.Current.CheckUpdatesOnStart || !DependencyService.CheckIsOlderThan(DependencyService.RecheckEvery)) return;
-        _rechecking = true;
-        try
-        {
-            var news = false;
-            // ShinyForge itself: only named in the banner (no window pops up in the middle of a hunt); Tools & Updates installs it
-            try
-            {
-                if (await AppUpdateService.CheckAsync() is { IsNewer: true } r && r.Tag != AppSettings.Current.SkippedAppVersion)
-                {
-                    _appUpdateText = $"ShinyForge {r.VersionText} is available";
-                    news |= _bannerUpdates.Add("ShinyForge " + r.Tag);
-                }
-            }
-            catch (Exception e) { AppPaths.Log("ShinyForge update check: " + e.Message); }
-            var updates = await DependencyService.CheckUpdates();
-            foreach (var u in updates) news |= _bannerUpdates.Add(u.Item);
-            AppPaths.Log($"Hourly update check: {(updates.Count == 0 ? "nothing new" : string.Join(", ", updates.Select(u => u.Item)))}");
-            // only something new opens the banner; what's in it is always everything still pending
-            if (news && UpdateBannerText() is { } text) { ShowBanner(text); SetStatus("Update check finished."); }
-        }
-        catch (Exception e) { AppPaths.Log("Hourly update check: " + e.Message); }
-        finally { _rechecking = false; }
+        Action<string> show = text => Dialogs.Ui(() => { ShowBanner(text); SetStatus("Update check finished."); });
+        UpdateWatcher.Announced += show;
+        UpdateWatcher.Start();
+        Closed += (_, _) => { UpdateWatcher.Announced -= show; UpdateWatcher.Stop(); };
     }
 
     /// <summary>Asks GitHub whether a newer ShinyForge was released and offers it.</summary>
@@ -396,22 +363,8 @@ public sealed class MainWindow : Window
         await new UpdateWindow(r).ShowDialog(this);
     }
 
-    /// <summary>"ShinyForge 1.x is available" once the hourly check found it (ShinyForge isn't in DependencyService.Updates).</summary>
-    private string? _appUpdateText;
     /// <summary>The banner shows updates (not a health problem): it follows <see cref="DependencyService.UpdatesChanged"/>.</summary>
     private bool _bannerIsUpdates;
-
-    /// <summary>What the update banner says now - pending updates and missing tools - or null when nothing is left.</summary>
-    private string? UpdateBannerText()
-    {
-        var parts = new List<string>();
-        if (_appUpdateText != null) parts.Add(_appUpdateText);
-        var updates = DependencyService.Updates;
-        if (updates.Count > 0) parts.Add($"{updates.Count} update(s) available ({string.Join(", ", updates.Select(u => u.Item))})");
-        var missing = DependencyService.All.Where(d => d.State == DepState.Missing && d.Wanted).ToList();
-        if (missing.Count > 0) parts.Add($"{missing.Count} optional tool(s) not installed ({string.Join(", ", missing.Select(m => m.Name))})");
-        return parts.Count == 0 ? null : string.Join("   •   ", parts);
-    }
 
     /// <summary>
     /// After an update, an install or a new check: the update banner is made again from what's still pending, and closes when
@@ -420,7 +373,7 @@ public sealed class MainWindow : Window
     private void RefreshUpdateBanner()
     {
         if (!_bannerIsUpdates || !_banner.IsVisible) return;
-        if (UpdateBannerText() is { } text) ShowBanner(text);
+        if (UpdateWatcher.BannerText() is { } text) ShowBanner(text);
         else { _banner.IsVisible = false; _bannerIsUpdates = false; }
     }
 
