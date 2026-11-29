@@ -164,7 +164,7 @@ ShinyForge is built on the work of many people. Thank you!
 - **[NXBT](https://github.com/Brikwerk/nxbt)**: Brikwerk. Optional Raspberry Pi controller bridge.
 - **[pokeldn](https://github.com/Decryptu/pokeldn)**: Decryptu and contributors, built on MercuryEnigma's and tornadus' frlg-ldn-trade and kinnay's LDN library. Wireless trades and Mystery Gift.
 - **[esptool](https://github.com/espressif/esptool)** and **ESP-IDF**: Espressif Systems. Firmware installation.
-- **[Avalonia](https://github.com/AvaloniaUI/Avalonia)**: AvaloniaUI OÜ and contributors. The macOS / Linux interface. **SkiaSharp** and **HarfBuzzSharp** (Microsoft / Mono) for its drawing.
+- **[Avalonia](https://github.com/AvaloniaUI/Avalonia)**: AvaloniaUI OÜ and contributors. ShinyForge's interface on every system. **SkiaSharp** and **HarfBuzzSharp** (Microsoft / Mono) for drawing, text and pictures.
 - **[rcodesign](https://github.com/indygreg/apple-platform-rs)**: Gregory Szorc. Signs the macOS app.
 - **[Checkpoint](https://github.com/BernardoGiordano/Checkpoint)**: Bernardo Giordano (FlagBrew). The save backups ShinyForge reads, on the SD card or over WiFi.
 - **[ftpd](https://github.com/mtheall/ftpd)**: Michael Theall. The FTP server (inside Checkpoint and as its own app) ShinyForge reads the console's SD card through.
