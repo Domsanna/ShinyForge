@@ -26,12 +26,17 @@ public static class SaveService
                 var info = new FileInfo(file);
                 if (SkipExt.Contains(info.Extension.ToLowerInvariant()) || info.Length > 16 * 1024 * 1024 || info.Length < 0x2000)
                     continue;
+                // FullDex names its saves after the game (black2.sav, heartgold-fr.sav, rubyde.sav): one folder holds every
+                // game's, and a Diamond save can't tell itself from a Pearl one - the name can
+                var fullDex = FullDexService.GameIdOfSave(info.Name);
+                if (game is not null && fullDex is not null && fullDex != game.Id)
+                    continue;
                 if (info.FullName.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase))
                     continue;
                 // No size pre-filter: Switch saves (SwSh, SV, Z-A...) have variable sizes and are recognised by content.
                 if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav is null)
                     continue;
-                if (game is null || game.Versions.Contains(sav.Version) || game.Versions.Any(v => v.Contains(sav.Version)) || IsSameFamily(game, sav))
+                if (game is null || fullDex == game.Id || game.Versions.Contains(sav.Version) || game.Versions.Any(v => v.Contains(sav.Version)) || IsSameFamily(game, sav))
                     result.Add(new FoundSave(file, sav));
             }
             catch (Exception e) { AppPaths.Log($"Save probe failed for {file}: {e.Message}"); }

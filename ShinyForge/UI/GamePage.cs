@@ -1511,6 +1511,17 @@ public sealed class GamePage : UserControl
             trades.Click += async (_, _) => { if (!await SysBotCurrent()) return; using var f = new PokeldnForm(); f.ShowDialog(FindForm()); };
             buttons.Controls.Add(trades);
         }
+        if (FullDexService.Supports(_game))
+        {
+            // FullDex plays this DS / GBA game in widescreen; its save (black2.sav, heartgold-fr.sav...) becomes this game's save
+            var fullDex = new FancyButton("FullDex", Theme.GlyphGame, Theme.PanelHi);
+            fullDex.Click += (_, _) =>
+            {
+                using var f = new FullDexForm(_game, UseFullDexSave);
+                f.ShowDialog(FindForm());
+            };
+            buttons.Controls.Add(fullDex);
+        }
         card.Body.Controls.Add(buttons);
         _saveStatus = Info("", Theme.Text);
         card.Body.Controls.Add(_saveStatus);
@@ -1519,6 +1530,16 @@ public sealed class GamePage : UserControl
         else
             Ui(UpdateTrackerSaveLabel);
         return card;
+    }
+
+    /// <summary>A FullDex save becomes this game's save: the tracker reads it and the game folder is FullDex's saves folder.</summary>
+    private void UseFullDexSave(FoundSave save)
+    {
+        _gs.SaveFilePath = save.Path;
+        _folderBox.Text = _gs.GameFolder = Path.GetDirectoryName(save.Path)!;
+        AppSettings.Current.Save();
+        ScanSaves();
+        if (_gs.AutoMonitor) SetMonitoring(true);   // watch FullDex's saves folder from now on
     }
 
     // ---------------------------------------------------------------- Checkpoint (SD card) saves

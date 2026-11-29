@@ -242,6 +242,9 @@ public sealed class HuntOptionsForm : Form
         if (!showRng) Hide(rngStart, end);
         if (!targetsOnly && game.Gen <= 2)
             body.Controls.Add(P("Gen 1 / 2 games have no natures, and their IVs are DVs (0-15) - so their bot stops on shinies and on the stop targets above.", Theme.Muted));
+        // a scrolling FlowLayoutPanel leaves out its bottom padding and the last row's margin, so the last row (minimum IVs)
+        // stayed half hidden behind the Save bar: an empty strip at the end makes room to scroll it fully into view
+        body.Controls.Add(new Panel { Height = body.Padding.Bottom + 24, Width = 1, Margin = Padding.Empty });
 
         save.Click += (_, _) =>
         {

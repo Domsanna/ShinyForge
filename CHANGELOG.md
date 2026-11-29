@@ -10,6 +10,10 @@ All notable changes to ShinyForge. Versions are `1.X.Z`: `X` goes up for big upd
   - Game-aware: each game only offers its own cards, version-only cards only in their version (a Violet bot gives out the Violet Shiny Koraidon card, never Scarlet's Shiny Miraidon).
   - Region filter: American / International (English), Chinese, European, Japanese, Korean - a ticked region shows its own events plus every worldwide event, never events only other regions had; copies are made in a chosen region's language.
   - Pick events by search, shiny only, or all; fixed or random Link Trade code; every trade logged to `Documents\ShinyForge\Event Trades\trades.csv`; online, box 1 slot 1 is backed up and put back when the bot stops.
+- **FullDex** (mamesj/fulldex: the DS games Diamond to White 2 and the GBA games Ruby to LeafGreen in widescreen at 60 fps). A **FullDex** button on those games' pages (Pokémon HOME card): installs FullDex from its official GitHub release (checked against its SHA-256 checksums; it then updates itself), starts it straight into the game, shows whether your own ROM of the game is in its ROMs folder, and finds the game's FullDex saves (`black2.sav`, `heartgold-fr.sav`, `rubyde.sav`...) in FullDex's saves folder, on a Switch SD card in a card reader, or read from FullDex on the Switch over WiFi (FTP, read-only). **Use this save** makes it the game's save for the Collection Tracker, DexTracker and the Pokémon HOME export. A game folder holding several games' FullDex saves now picks this game's by its name (a Diamond save was indistinguishable from a Pearl one).
+
+### Fixed
+- The bottom of the Hunt options window (the RNG minimum IVs) was cut off behind the Save bar and couldn't be scrolled into view.
 
 ## 1.6.0
 

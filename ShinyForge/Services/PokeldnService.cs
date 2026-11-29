@@ -137,7 +137,7 @@ public static class PokeldnService
         return Convert.ToHexString(SHA256.HashData(s)).ToLowerInvariant();
     }
 
-    private static async Task DownloadVerified(string url, string file, string? expectedSha, Action<string> progress, string label)
+    internal static async Task DownloadVerified(string url, string file, string? expectedSha, Action<string> progress, string label)
     {
         using var http = WebClients.Make(TimeSpan.FromMinutes(30), githubJson: false);
         using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
@@ -236,7 +236,7 @@ public static class PokeldnService
     /// Unpacks a .zip or .tar.gz. On macOS "ditto" keeps app bundles intact (symbolic links, permissions); tar keeps
     /// Linux/macOS file permissions.
     /// </summary>
-    private static async Task Unpack(string archive, string dest)
+    internal static async Task Unpack(string archive, string dest)
     {
         Directory.CreateDirectory(dest);
         if (OsInfo.IsWindows && archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))

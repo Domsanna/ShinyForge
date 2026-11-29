@@ -2682,6 +2682,34 @@ if (tests.Contains("homevision"))
     }
 }
 
+// Hunt options window scrolled all the way down, drawn to a picture: the last row must be fully visible above Save
+if (tests.Contains("huntform"))
+{
+    InitUi();
+    AppSettings.Current.CheckUpdatesOnStart = false;
+    var game = GameCatalog.All.First(g => g.Id == "sw_frlg_fr");
+    foreach (var height in new[] { 860, 600 })
+    {
+        var form = new HuntOptionsForm(game, rngAvailable: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0) };
+        form.Show();
+        form.Height = height;
+        Application.DoEvents();
+        var body = form.Controls.OfType<FlowLayoutPanel>().First(f => f.AutoScroll);
+        body.AutoScrollPosition = new Point(0, body.DisplayRectangle.Height);
+        Application.DoEvents();
+        // the lowest visible control's bottom edge must be inside the scroll area's visible part
+        var lowest = body.Controls.Cast<Control>().Where(c => c.Visible && c.Height > 0 && c.Width > 1).OrderBy(c => c.Bottom).Last(); // the spacer strip is 1 px wide
+        var lowestControl = lowest is FlowLayoutPanel row && row.Controls.Count > 0 ? row : lowest;
+        using var bmp = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
+        var file = Path.Combine(work, $"huntform-{height}.png");
+        bmp.Save(file);
+        Check(lowestControl.Bottom <= body.ClientSize.Height, $"hunt options ({height} px high) scrolled down: the last row ends at {lowestControl.Bottom}, the visible area at {body.ClientSize.Height} -> {file}");
+        form.Close();
+        form.Dispose();
+    }
+}
+
 // HOME sorter window drawn to a picture (both programs), nothing pressed
 if (tests.Contains("homeform"))
 {
@@ -3363,6 +3391,106 @@ if (tests.Contains("eventlive"))
             $"{TradeGames.Name(game)}: box 1 slot 1 decodes: {(mon == null ? "empty" : $"{GameInfo.Strings.Species[mon.Species]} Lv. {mon.CurrentLevel}, checksum ok")}");
         Console.WriteLine($"   flags: {routine.State()}");
     }
+}
+
+// FullDex (mamesj/fulldex): its save names, finding a game's save among every game's in one folder, ROMs by header, the window.
+if (tests.Contains("fulldex"))
+{
+    var names = new (string File, string? Id, string Lang)[]
+    {
+        ("black2.sav", "nds_black2", ""), ("white2-fr.sav", "nds_white2", "FR"), ("heartgold-ko.sav", "nds_heartgold", "KO"),
+        ("black.sav", "nds_black", ""), ("platinum-es.sav", "nds_platinum", "ES"), ("diamond.sav", "nds_diamond", ""), ("Pearl-DE.sav", "nds_pearl", "DE"),
+        ("emerald.sav", "gba_emerald", ""), ("rubyde.sav", "gba_ruby", "DE"), ("sapphirejp.sav", "gba_sapphire", "JP"), ("leafgreen.sav", "gba_leafgreen", ""),
+        ("ultraviolet.sav", null, ""), ("Pokemon Black 2.sav", null, ""), ("black2.sav.bak", null, ""), ("rubyxx.sav", null, ""), ("black3.sav", null, ""),
+    };
+    var wrongNames = names.Where(n => FullDexService.GameIdOfSave(n.File) != n.Id || (n.Id != null && FullDexService.LanguageOfSave(n.File) != n.Lang)).ToList();
+    Check(wrongNames.Count == 0, $"FullDex save names: {names.Length} names read right" + (wrongNames.Count > 0 ? ": " + string.Join(", ", wrongNames.Select(n => n.File)) : ""));
+    var dsGba = GameCatalog.All.Where(g => g.Platform is Platform.NDS or Platform.GBA).ToList();
+    Check(dsGba.All(FullDexService.Supports) && !FullDexService.Supports(GameCatalog.Get("3ds_x")) && !FullDexService.Supports(GameCatalog.Get("gb_red"))
+          && FullDexService.CodeOf(GameCatalog.Get("nds_black2")) == "IREO" && FullDexService.CodeOf(GameCatalog.Get("gba_emerald")) == "BPEE",
+        $"FullDex: all {dsGba.Count} DS / GBA games have a --game code (Black 2 IREO, Emerald BPEE), Game Boy and 3DS games none");
+
+    // one FullDex saves folder with several games' saves, as FullDex keeps them
+    var folder = Path.Combine(work, "fulldex", "saves");
+    if (Directory.Exists(Path.GetDirectoryName(folder))) Directory.Delete(Path.GetDirectoryName(folder)!, true);
+    Directory.CreateDirectory(folder);
+    var made = new List<string>();
+    // real saves from the dev files where there are some (PKHeX can't write a blank Gen 4 save), else blank ones
+    var rocs = Path.Combine(devFiles, "RoCs-PC-master", "RoCs-PC-master");
+    foreach (var (ver, file, real) in new[] { (GameVersion.D, "diamond.sav", @"09 - Gen IV - DPPt Collection\Save Data\Pokemon Diamond.sav"),
+                                              (GameVersion.P, "pearl-de.sav", @"09 - Gen IV - DPPt Collection\Save Data\Pokemon Pearl.sav"),
+                                              (GameVersion.B2, "black2-fr.sav", @"15 - Gen V - B2W2 Collection\Save Data\Pokemon Black 2.sav"),
+                                              (GameVersion.W2, "white2.sav", @"15 - Gen V - B2W2 Collection\Save Data\Pokemon White 2.sav"),
+                                              (GameVersion.HG, "heartgold.sav", @"10 - Gen IV - HGSS Collection\Save Data\Pokemon HeartGold.sav"),
+                                              (GameVersion.E, "emerald.sav", @"05 - Gen III - RSE Collection\Save Data\Pokemon Emerald.sav"),
+                                              (GameVersion.R, "rubyde.sav", @"05 - Gen III - RSE Collection\Save Data\Pokemon Ruby.sav"),
+                                              (GameVersion.B2, "Pokemon Black 2 hack.sav", "") })
+    {
+        var p = Path.Combine(folder, file);
+        try
+        {
+            if (real.Length > 0 && File.Exists(Path.Combine(rocs, real))) File.Copy(Path.Combine(rocs, real), p);
+            else File.WriteAllBytes(p, BlankSaveFile.Get(ver, "Dex").Write().ToArray());
+        }
+        catch (Exception e) { Console.WriteLine($"   no {ver} test save ({e.GetType().Name}) - {file} left out of the checks"); continue; }
+        if (SaveUtil.TryGetSaveFile(p, out _)) made.Add(file);
+        else Console.WriteLine($"   PKHeX doesn't detect the {ver} test save - {file} left out of the checks");
+    }
+    Console.WriteLine($"   FullDex test saves: {string.Join(", ", made)}");
+    File.WriteAllBytes(Path.Combine(folder, "black2.sav.bak"), new byte[0x80000]);
+    foreach (var (id, file) in new[] { ("nds_diamond", "diamond.sav"), ("nds_pearl", "pearl-de.sav"), ("nds_black2", "black2-fr.sav"), ("nds_white2", "white2.sav"),
+                                       ("nds_heartgold", "heartgold.sav"), ("gba_emerald", "emerald.sav"), ("gba_ruby", "rubyde.sav") })
+    {
+        if (!made.Contains(file)) continue;
+        var g = GameCatalog.Get(id);
+        var fd = FullDexService.FindSaves(g, new[] { folder });
+        var sv = SaveService.FindSaves(folder, g);
+        Check(fd.Count == 1 && Path.GetFileName(fd[0].Path) == file && sv.Any(s => Path.GetFileName(s.Path) == file)
+              && sv.All(s => FullDexService.GameIdOfSave(Path.GetFileName(s.Path)) is var x && (x == null || x == id)),
+            $"FullDex folder: {g.Title} finds {file} (FullDex: {string.Join(", ", fd.Select(s => Path.GetFileName(s.Path)))}; game folder scan: {string.Join(", ", sv.Select(s => Path.GetFileName(s.Path)))})");
+    }
+    if (made.Contains("diamond.sav") && made.Contains("pearl-de.sav"))
+        Check(SaveService.FindSaves(folder, GameCatalog.Get("nds_pearl")).All(s => Path.GetFileName(s.Path) != "diamond.sav")
+              && SaveService.FindSaves(folder, GameCatalog.Get("nds_diamond")).All(s => Path.GetFileName(s.Path) != "pearl-de.sav"),
+            "FullDex folder: Diamond and Pearl saves (one save format) are told apart by their names");
+
+    // a game started in FullDex but never saved in the game: FullDex's file is there, blank (a Gen 5 save of 0xFF)
+    var unsaved = Path.Combine(work, "fulldex", "switch-copy");
+    Directory.CreateDirectory(unsaved);
+    var blank = new byte[0x80000]; Array.Fill(blank, (byte)0xFF);
+    File.WriteAllBytes(Path.Combine(unsaved, "black.sav"), blank);
+    var blackGame = GameCatalog.Get("nds_black");
+    Check(FullDexService.FindSaves(blackGame, new[] { unsaved }).Count == 0
+          && FullDexService.FindUnreadSaves(blackGame, new[] { unsaved }).Select(Path.GetFileName).SequenceEqual(new[] { "black.sav" })
+          && FullDexService.FindUnreadSaves(GameCatalog.Get("nds_white"), new[] { unsaved }).Count == 0,
+        "FullDex: a never-saved black.sav is reported as 'no saved game yet', not listed as a save");
+
+    // ROMs by their header's game code (any language), a Switch SD card's FullDex folder
+    var roms = Path.Combine(work, "fulldex", "roms");
+    Directory.CreateDirectory(roms);
+    void Rom(string name, int at, string code) { var b = new byte[0x200]; System.Text.Encoding.ASCII.GetBytes(code).CopyTo(b, at); File.WriteAllBytes(Path.Combine(roms, name), b); }
+    Rom("my black 2 (fr).nds", 0x0C, "IREF"); Rom("w2.NDS", 0x0C, "IRDO"); Rom("emerald.gba", 0xAC, "BPEE"); Rom("notes.nds", 0x0C, "ABCD");
+    var b2 = FullDexService.RomsFor(GameCatalog.Get("nds_black2"), roms).Select(Path.GetFileName).ToList();
+    var w2 = FullDexService.RomsFor(GameCatalog.Get("nds_white2"), roms).Select(Path.GetFileName).ToList();
+    var em = FullDexService.RomsFor(GameCatalog.Get("gba_emerald"), roms).Select(Path.GetFileName).ToList();
+    Check(b2.SequenceEqual(new[] { "my black 2 (fr).nds" }) && w2.SequenceEqual(new[] { "w2.NDS" }) && em.SequenceEqual(new[] { "emerald.gba" }),
+        $"FullDex ROMs folder: ROMs found by their game code (Black 2: {string.Join(",", b2)}; White 2: {string.Join(",", w2)}; Emerald: {string.Join(",", em)})");
+    Check(FullDexService.AppAsset == "pokemon-ds-wide-pc-windows-x86_64.zip", $"FullDex download for this PC: {FullDexService.AppAsset}");
+
+    InitUi();
+    FoundSave? used = null;
+    using (var f = new FullDexForm(GameCatalog.Get("nds_black2"), s => used = s))
+    {
+        IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+        var texts = All(f).OfType<FancyButton>().Select(b => b.Text).ToList();
+        Check(texts.Contains("Play Black 2 in FullDex") && texts.Contains("Use this save") && texts.Contains("Read from FullDex on my Switch (WiFi)") && texts.Contains("Install FullDex"),
+            $"FullDex window: {texts.Count} buttons ({string.Join(" | ", texts)})");
+    }
+    IEnumerable<Control> Walk(Control c) => c.Controls.Cast<Control>().SelectMany(x => new[] { x }.Concat(Walk(x)));
+    using (var page = new GamePage(GameCatalog.Get("nds_black2")))
+    using (var red = new GamePage(GameCatalog.Get("gb_red")))
+        Check(Walk(page).OfType<FancyButton>().Any(b => b.Text == "FullDex") && !Walk(red).OfType<FancyButton>().Any(b => b.Text == "FullDex"),
+            "game pages: Black 2 has a FullDex button, Red (Game Boy) none");
 }
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
