@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           version="$(head -n1 version.txt | tr -d '[:space:]')"
-          [[ "$version" =~ ^1\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version.txt must hold 1.X.Z, found '$version'"; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version.txt must hold X.Y.Z, found '$version'"; exit 1; }
           if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF#refs/tags/v}" != "$version" ]]; then
             echo "::error::tag ${GITHUB_REF#refs/tags/} doesn't match version.txt ($version)"; exit 1
           fi

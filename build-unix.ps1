@@ -17,9 +17,9 @@ if ($onWindows) { for ($i = 0; $i -lt 5 -and (Test-Path $dist); $i++) { cmd /c "
 elseif (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-# Same version as the Windows build: 1.X.Z from version.txt.
+# Same version as the Windows build: X.Y.Z from version.txt.
 $version = (Get-Content (Join-Path $root "version.txt") -TotalCount 1).Trim()
-if ($version -notmatch '^1\.\d+\.\d+$') { throw "version.txt must hold a version like 1.2.3 (found '$version')" }
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt must hold a version like 1.2.3 (found '$version')" }
 Write-Host "ShinyForge $version for macOS and Linux"
 
 foreach ($rid in @("osx-arm64", "osx-x64", "linux-x64")) {

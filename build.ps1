@@ -17,9 +17,9 @@ if (Test-Path $oldBackup) { if (Test-Path $keptBackup) { Remove-Item $keptBackup
 for ($i = 0; $i -lt 5 -and (Test-Path $dist); $i++) { cmd /c "rd /s /q `"$dist`" 2>nul"; if (Test-Path $dist) { Start-Sleep 3 } }
 if (Test-Path $dist) { throw "Couldn't delete $dist - close any program or Explorer window using it and try again." }
 
-# Version 1.X.Z from version.txt: X = big updates (Z back to 0), Z = patches / small fixes. Change version.txt before a release.
+# Version X.Y.Z from version.txt: X = rebuilds, Y = big updates (Z back to 0), Z = patches / small fixes. Change version.txt before a release.
 $version = (Get-Content (Join-Path $root "version.txt") -TotalCount 1).Trim()
-if ($version -notmatch '^1\.\d+\.\d+$') { throw "version.txt must hold a version like 1.2.3 (found '$version')" }
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt must hold a version like 1.2.3 (found '$version')" }
 Write-Host "ShinyForge $version"
 
 # -p:ContinuousIntegrationBuild makes the build deterministic (no local paths baked into the files)

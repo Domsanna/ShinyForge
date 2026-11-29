@@ -3,7 +3,7 @@ using System.Reflection;
 namespace ShinyForge.Core;
 
 /// <summary>
-/// Version of this copy of ShinyForge, and where its releases are published. Versions are 1.X.Z: X goes up for big
+/// Version of this copy of ShinyForge, and where its releases are published. Versions are X.Y.Z: X goes up for a rebuild (2.0.0), Y for big
 /// updates (Z starts again at 0), Z for patches and small fixes such as answers to error reports. build.ps1 takes the
 /// version from version.txt in the source folder.
 /// </summary>
@@ -15,7 +15,7 @@ public static class AppInfo
     public static string ReleasesUrl => $"{RepoUrl}/releases";
 
     public static Version Version { get; } = Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(1, 0, 0, 0);
-    /// <summary>Z of 1.X.Z: the patch number.</summary>
+    /// <summary>Z of X.Y.Z: the patch number.</summary>
     public static int Patch => Math.Max(0, Version.Build);
     /// <summary>"1.0.15"</summary>
     public static string Display => Text(Comparable);
