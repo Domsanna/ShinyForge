@@ -32,6 +32,10 @@ public static class Screenshots
                 await Settle(3000);
                 await Snap(main, Path.Combine(dir, $"3_game_{id}.png"), log);
             }
+            main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "3_game_home.png"), log);
+            await Window(new HomeSorterWindow(), Path.Combine(dir, "6_home_sorter.png"), log, 2000);
             await Window(new SettingsWindow(), Path.Combine(dir, "5_settings.png"), log);
             await Window(new ToolsWindow(true), Path.Combine(dir, "5_tools.png"), log);
             await Window(new HuntOptionsWindow(GameCatalog.Get("sw_frlg_lg"), true), Path.Combine(dir, "5_hunt_options.png"), log);

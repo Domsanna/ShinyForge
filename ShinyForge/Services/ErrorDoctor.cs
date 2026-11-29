@@ -358,6 +358,63 @@ public static class ErrorDoctor
         return $"{AppInfo.RepoUrl}/issues/new?title={Uri.EscapeDataString(ReportTitle(item))}&body={Uri.EscapeDataString(Shorten(ReportBody(item, d, fixResult, Shorten(userNote ?? "", 400), 0), 4000))}";
     }
 
+    /// <summary>
+    /// Sends a report to GitHub: filed directly with the GitHub CLI (gh) when it's installed and signed in, else GitHub's
+    /// "new issue" page opens in the browser, filled in, for the user to press Create. Returns the issue's address (Filed) or
+    /// that the page was opened (not Filed). The report has personal details removed (<see cref="Sanitize"/>).
+    /// </summary>
+    public static (bool Filed, string Url) SendReport(HealthItem i, Diagnosis d, string? fixResult, string? userNote = null)
+    {
+        var title = ReportTitle(i);
+        var body = ReportBody(i, d, fixResult, userNote, logLines: 10);
+        if (TryFileWithGitHubCli(title, body) is { } issue)
+        {
+            AppPaths.Log($"[report] filed on GitHub: {issue}");
+            return (true, issue);
+        }
+        var url = ReportUrl(i, d, fixResult, userNote);
+        Browser.Open(url);
+        AppPaths.Log($"[report] opened GitHub's new-issue page for {i.Feature}");
+        return (false, url);
+    }
+
+    /// <summary>The issue's address when the GitHub CLI filed it; null when gh isn't installed or signed in, or it failed.</summary>
+    private static string? TryFileWithGitHubCli(string title, string body)
+    {
+        var gh = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "GitHub CLI", "gh.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GitHub CLI", "gh.exe"),
+        }.FirstOrDefault(File.Exists) ?? "gh";
+        try
+        {
+            if (RunTool(gh, new[] { "auth", "status" }, out _) != 0) return null;
+            var tmp = Path.Combine(Path.GetTempPath(), $"shinyforge-report-{Guid.NewGuid():N}.md");
+            File.WriteAllText(tmp, body);
+            try
+            {
+                if (RunTool(gh, new[] { "issue", "create", "--repo", AppInfo.Repo, "--title", title, "--body-file", tmp }, out var output) != 0) return null;
+                return output.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("https://")) ?? output.Trim();
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+        catch { return null; } // gh isn't installed
+    }
+
+    /// <summary>Runs a command-line tool and returns its exit code; both outputs are read at the same time (reading one after
+    /// the other can hang when the tool fills the other pipe), and it's given at most 30 s.</summary>
+    private static int RunTool(string exe, string[] args, out string output)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(30000)) { try { p.Kill(true); } catch { } output = ""; return -1; }
+        output = stdout.Result + stderr.Result;
+        return p.ExitCode;
+    }
+
     /// <summary>Minor problems written to issues.log (newest first), to look at or report.</summary>
     public static IReadOnlyList<string> QuietLogLines(int count = 200) => LastLines(IssuesLog, count).Reverse().ToList();
 

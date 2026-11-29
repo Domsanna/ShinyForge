@@ -46,7 +46,11 @@ public sealed class App : Application
             : GamePage.Any3DSHunt ? "the 3DS hunt"
             : HuntService.IsPythonHuntRunning() ? "the Python hunter" : null;
         PowerGuard.Start();
-        if (ScreenshotDir == null) WebServer.Apply();
+        if (ScreenshotDir == null)
+        {
+            WebServer.Apply();                                // stream overlay / phone remote (if turned on)
+            Services.HomeSorter.ConsoleKeepAwake.Apply();     // keep the Switch / Switch 2 awake (if turned on)
+        }
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

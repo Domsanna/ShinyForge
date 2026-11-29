@@ -3,7 +3,7 @@
   <!-- ShinyForge for macOS and Linux: an Avalonia interface over the same Core and Services as the Windows app. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ShinyForge</AssemblyName>

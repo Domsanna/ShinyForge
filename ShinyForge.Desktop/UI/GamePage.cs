@@ -45,7 +45,7 @@ public sealed class GamePage : UserControl, IDisposable
         _healthKey = "game-" + game.Id;
 
         var info = Skin.T(game.AutomationOnly
-                ? $"{game.PlatformLabel}\n\nSort your Pokémon HOME boxes automatically with Pokémon Automation's programs."
+                ? $"{game.PlatformLabel}\n\nSort your Pokémon HOME boxes automatically - with ShinyForge's HOME Box Sorter or Pokémon Automation's programs."
                 : $"{game.PlatformLabel}  •  Generation {game.Gen}\n\n" +
                   (HuntService.OptionsFor(game).Count > 0 || Games3DS.All.Any(p => p.ShinyForgeId == game.Id) ? "★ Automatic shiny hunting available.\n" : "") +
                   "Record gameplay in timed segments, keep your DexTracker Pokédex up to date, back up every Pokémon " +
@@ -55,7 +55,7 @@ public sealed class GamePage : UserControl, IDisposable
         var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 4, 0, 0), Children = { new GameTile(game, large: true), info } };
         if (game.AutomationOnly)
         {
-            Content = new ScrollViewer { Content = new StackPanel { Children = { header, BuildAutomationCard() } } };
+            Content = new ScrollViewer { Content = new StackPanel { Children = { header, BuildAutomationCards() } } };
             return;
         }
 
@@ -128,6 +128,28 @@ public sealed class GamePage : UserControl, IDisposable
     private void Status(string s) => StatusMessage?.Invoke(s);
     private static string? Sel(ComboBox? c) => c?.SelectedItem as string;
 
+    /// <summary>
+    /// SysBot.exe must be current before ShinyForge talks to the Switch for a hunt or a tool: an outdated one is offered as an
+    /// update first (a self-built copy - with the user's own routines - is updated by building the new source, so its download
+    /// page opens). False = stop here.
+    /// </summary>
+    private async Task<bool> SysBotCurrent()
+    {
+        if (await DependencyService.SysBotOutdated() is not { } o) return true;
+        var update = o.SelfBuilt ? "Open the download page" : "Update now";
+        var r = await Dialogs.Show(this,
+            $"SysBot.exe is version {o.Installed}, but {o.Latest} is out. Please update it before continuing." +
+            (o.SelfBuilt ? "\n\nYour copy is built from source (with your own routines, such as FRLG), so it's updated by getting the new source and building it again." : ""),
+            "SysBot update", update, "Continue without updating", Dialogs.Cancel);
+        if (r == "Continue without updating") return true;
+        if (r != update) return false;
+        if (o.SelfBuilt) { Browser.Open(DependencyService.SysBotReleases); return false; }
+        var dep = DependencyService.All.First(d => d.Name == "SysBot.exe");
+        try { Status(await DependencyService.Install(dep, m => Dialogs.Ui(() => Status(m)))); }
+        catch (Exception ex) { await Dialogs.Info(this, ex.Message, "SysBot update"); return false; }
+        return await DependencyService.SysBotOutdated(fresh: true) == null;
+    }
+
     private async Task<bool> EnsureDependency(string name)
     {
         var dep = DependencyService.All.FirstOrDefault(d => d.Name == name);
@@ -148,24 +170,64 @@ public sealed class GamePage : UserControl, IDisposable
         var sbb = new FancyButton("sys-botbase", Skin.GlyphSettings, Skin.PanelHi);
         sbb.Click += async (_, _) => await SysBotBaseMenu();
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
-        pa.Click += async (_, _) => await PokemonAutomationMenu();
+        pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
         card.Body.Children.Add(Skin.Wrap(sbb, pa));
     }
 
-    /// <summary>The whole page of an app like Pokémon HOME: only Pokémon Automation.</summary>
-    private Card BuildAutomationCard()
+    /// <summary>
+    /// The page of an app like Pokémon HOME: Pokémon Automation's programs, ShinyForge's own HOME Box Sorter (it reads the screen
+    /// with Windows' text recognition) and the console's screen, live from the capture card.
+    /// </summary>
+    private Control BuildAutomationCards()
     {
-        var card = new Card(Skin.GlyphPlay, "Pokémon Automation") { Margin = new Thickness(20, 12, 20, 20), MaxWidth = 600, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        var card = new Card(Skin.GlyphPlay, "Pokémon Automation");
         card.Body.Children.Add(Info($"Programs for Pokémon HOME: {PokemonAutomation.ProgramsSummary(_game)}. Open Pokémon HOME on the Switch first."));
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.Accent);
-        pa.Click += async (_, _) => await PokemonAutomationMenu();
+        pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
         card.Body.Children.Add(Skin.Wrap(pa));
-        return card;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,720"), Margin = new Thickness(10, 6, 10, 20) };
+        grid.Children.Add(card);
+        if (!TextRecognition.Available) return grid;
+
+        // ShinyForge's sorter: Pokémon Automation's options plus marking exclusions (same board + capture card)
+        var sorter = new Card(Skin.GlyphSync, "HOME Box Sorter (ShinyForge)", Skin.Accent2);
+        sorter.Body.Children.Add(Info("Sort boxes or build a living dex on an unmodded Switch / Switch 2 through your ESP32-S3 (Pokémon Automation's " +
+                                      "firmware) and the capture card. Skips Pokémon by their markings, checks every move. Close Pokémon Automation first."));
+        var open = new FancyButton("Open HOME Box Sorter", Skin.GlyphSync, Skin.Accent2);
+        open.Click += async (_, _) =>
+        {
+            if (await Dialogs.Show(this, Services.HomeSorter.HomeSorterOptions.LongRunWarning, "Organize Pokémon HOME - this can take a long time", Dialogs.Ok, Dialogs.Cancel) != Dialogs.Ok) return;
+            await new HomeSorterWindow().ShowDialog(Dialogs.Owner(this)!);
+        };
+        sorter.Body.Children.Add(Skin.Wrap(open));
+        // keep the Switch / Switch 2 from dimming and sleeping (right-stick nudge through the same board)
+        var awake = Skin.Check("Keep the console awake", AppSettings.Current.HomeSorter.KeepAwake);
+        var awakeStatus = Skin.Small(Services.HomeSorter.ConsoleKeepAwake.Status);
+        awake.IsCheckedChanged += (_, _) =>
+        {
+            AppSettings.Current.HomeSorter.KeepAwake = awake.IsChecked == true;
+            AppSettings.Current.Save();
+            Services.HomeSorter.ConsoleKeepAwake.Apply();
+        };
+        void ShowAwake() => Dialogs.Ui(() => awakeStatus.Text = Services.HomeSorter.ConsoleKeepAwake.Status);
+        Services.HomeSorter.ConsoleKeepAwake.StatusChanged += ShowAwake;
+        awakeStatus.DetachedFromVisualTree += (_, _) => Services.HomeSorter.ConsoleKeepAwake.StatusChanged -= ShowAwake;
+        sorter.Body.Children.Add(Skin.Column(4, awake, awakeStatus));
+        Grid.SetColumn(sorter, 1);
+        grid.Children.Add(sorter);
+        // the console's screen, live from the HOME capture card (shared with the sorter, so watching never blocks it)
+        var screen = new Card(Skin.GlyphGame, "Console screen (live)");
+        screen.Body.Children.Add(new ConsoleScreenView(CaptureCard.HomeDevice) { Height = 640 });
+        Grid.SetRow(screen, 1);
+        Grid.SetColumnSpan(screen, 2);
+        grid.Children.Add(screen);
+        return grid;
     }
 
     /// <summary>Shows which sys-botbase the Switch runs and offers to install / update Pokémon Automation's sys-botbase-cpp.</summary>
     private async Task SysBotBaseMenu()
     {
+        if (!await SysBotCurrent()) return;
         var s = AppSettings.Current;
         Status("Asking the Switch which sys-botbase it runs...");
         var version = await Task.Run(() => SysBotBaseInstaller.InstalledVersion(s.SwitchIP, s.SwitchPort));
@@ -277,6 +339,7 @@ public sealed class GamePage : UserControl, IDisposable
         {
             // Shiny failsafe first - opening / loading the game below presses buttons too
             if (!await ConfirmHeldFind()) return;
+            if (!await SysBotCurrent()) return;
             var key = radios.First(r => r.IsChecked == true).Tag as string ?? "";
             if (key == "python" && !await EnsureDependency("Python 3")) return;
             if (key == "python" && !await EnsurePythonPackages()) return;
@@ -341,6 +404,20 @@ public sealed class GamePage : UserControl, IDisposable
     private CancellationTokenSource? _hunt3ds;
 
     /// <summary>ShinyForge is closing: stops the 3DS hunt and gives it a few seconds to let go of the 3DS.</summary>
+    private readonly List<DateTime> _3dsRestarts = new();
+
+    /// <summary>At most 3 automatic 3DS hunt restarts an hour (a real problem shouldn't loop forever).</summary>
+    private bool Auto3dsRestartAllowed()
+    {
+        lock (_3dsRestarts)
+        {
+            _3dsRestarts.RemoveAll(t => (DateTime.Now - t).TotalHours > 1);
+            if (_3dsRestarts.Count >= 3) return false;
+            _3dsRestarts.Add(DateTime.Now);
+            return true;
+        }
+    }
+
     private void Stop3DSHuntAndWait()
     {
         _hunt3ds?.Cancel();
@@ -388,6 +465,7 @@ public sealed class GamePage : UserControl, IDisposable
 
         async Task StartHunt()
         {
+            if (!await SysBotCurrent()) return;
             var ip = await IpPrompt.GetChecked3DS(this);
             if (ip == null) return;
             var options = new Bot3DSOptions
@@ -447,7 +525,17 @@ public sealed class GamePage : UserControl, IDisposable
                     failure?.InnerException is IOException or System.Net.Sockets.SocketException)
                 {
                     HealthMonitor.Report($"3DS hunt ({_game.Title})", HealthState.Error, "Lost the connection to the 3DS: " + failure!.Message);
-                    if (!HealthMonitor.CanReach(AppSettings.Current.ThreeDSIP, 4000, 2500))
+                    var reachable = HealthMonitor.CanReach(AppSettings.Current.ThreeDSIP, 4000, 2500);
+                    // a dropped Wi-Fi link to a 3DS that still answers: start the hunt again by itself (a few times an hour)
+                    // instead of leaving it stopped until someone notices (GitHub issue #4)
+                    if (reachable && !token.IsCancellationRequested && Auto3dsRestartAllowed())
+                    {
+                        Say("Lost the connection to the 3DS, but it still answers - starting the hunt again in 15 s...");
+                        AppPaths.Log($"3DS hunt ({_game.Title}): connection lost ({failure.Message}) - restarting automatically.");
+                        Thread.Sleep(15_000);
+                        Dialogs.Ui(async () => { if (_hunt3ds == null && !_disposed) await StartHunt(); });
+                    }
+                    else if (!reachable)
                         Dialogs.Ui(async () =>
                         {
                             if (await IpPrompt.Ask(this, $"Lost the connection to the 3DS at {AppSettings.Current.ThreeDSIP}. Its IP address may have changed.") != null)
@@ -979,7 +1067,7 @@ public sealed class GamePage : UserControl, IDisposable
         if (OsInfo.IsWindows)
         {
             var pkhex = new FancyButton("Open in PKHeX", Skin.GlyphTools, Skin.PanelHi);
-            pkhex.Click += async (_, _) => await OpenInPKHeX();
+            pkhex.Click += async (_, _) => { if (await SysBotCurrent()) await OpenInPKHeX(); };
             row.Children.Insert(0, pkhex);
         }
         card.Body.Children.Add(row);
@@ -991,7 +1079,7 @@ public sealed class GamePage : UserControl, IDisposable
         if (_game.IsSwitch)
         {
             var trades = new FancyButton("Wireless trades (pokeldn)", Skin.GlyphWifi, Skin.PanelHi);
-            trades.Click += async (_, _) => await new PokeldnWindow().ShowDialog(Dialogs.Owner(this)!);
+            trades.Click += async (_, _) => { if (await SysBotCurrent()) await new PokeldnWindow().ShowDialog(Dialogs.Owner(this)!); };
             buttons.Children.Add(trades);
         }
         card.Body.Children.Add(buttons);
@@ -1009,6 +1097,7 @@ public sealed class GamePage : UserControl, IDisposable
 
     private async Task FindInCheckpoint()
     {
+        if (!await SysBotCurrent()) return;
         try { await FindInCheckpointSteps(); }
         finally
         {

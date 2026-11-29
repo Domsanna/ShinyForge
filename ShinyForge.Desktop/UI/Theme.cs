@@ -100,8 +100,12 @@ public static class Skin
 /// <summary>A read-only log that scrolls inside itself (appending never scrolls the page around it).</summary>
 public sealed class LogView : Border
 {
+    /// <summary>Only the newest lines are kept on screen (a long run - the HOME sorter writes thousands - stays quick).</summary>
+    private const int MaxLines = 3000;
     private readonly SelectableTextBlock _text = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("monospace"), FontSize = 12, Foreground = Skin.B(Skin.Text) };
     private readonly ScrollViewer _scroll;
+    private readonly Queue<string> _lines = new();
+    private readonly System.Text.StringBuilder _all = new();
 
     public LogView(double height)
     {
@@ -118,8 +122,24 @@ public sealed class LogView : Border
 
     public void Append(string line)
     {
-        _text.Text = Text + line + Environment.NewLine;
+        _lines.Enqueue(line);
+        if (_lines.Count > MaxLines)
+        {
+            // drop the oldest quarter at once, so the text is rebuilt rarely
+            while (_lines.Count > MaxLines * 3 / 4) _lines.Dequeue();
+            _all.Clear();
+            foreach (var l in _lines) _all.Append(l).Append(Environment.NewLine);
+        }
+        else _all.Append(line).Append(Environment.NewLine);
+        _text.Text = _all.ToString();
         _scroll.ScrollToEnd();
+    }
+
+    public void Clear()
+    {
+        _lines.Clear();
+        _all.Clear();
+        _text.Text = "";
     }
 }
 

@@ -225,6 +225,16 @@ public sealed class MainWindow : Window
         return p;
     }
 
+    /// <summary>Shows the window in front (ShinyForge started again while it was open, or minimised).</summary>
+    public void BringForward()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;  // Windows only lets a program come forward like this while it asks for "always on top" for a moment
+        Topmost = false;
+    }
+
     public void Navigate(Func<Control> factory, string crumb, bool root = false)
     {
         _ = NavigateAsync(factory, crumb, root);
