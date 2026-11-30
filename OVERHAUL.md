@@ -24,9 +24,11 @@ better inside ShinyForge. Reorganize the app as needed.
 - [x] One capture-card reader: `HomeCapture` + `SwitchScreen` -> one shared, ref-counted reader per device
 - [x] OCR and picture decoding move from the WinForms UI into Services (delegates set by the app), so Avalonia can use them
 - [x] One HTTP helper (`WebClients`), one edit-distance helper, one JSON options object, one "start a process" helper
-- [ ] Split the biggest files by responsibility (`HomeVision`, `HomeSorterRunner`, `DependencyService`, `EventTradeBot`,
-      `tools/SelfTest/Program.cs`)
-- [ ] Review every service for bugs (threading, disposal, error handling, timeouts, culture)
+- [x] Split the biggest files by responsibility: `GamePage` (6 files), `HomeVision` (4), `HomeSorterRunner` (5) are partial
+      classes, one file per section. `DependencyService` and `EventTradeBot` stay whole (one job each, under 1000 lines);
+      `tools/SelfTest/Program.cs` stays one script of independent test blocks (test tool, not shipped)
+- [x] Review every service for bugs (threading, disposal, error handling, timeouts, culture): one process runner with
+      timeouts, safe file writes, broken settings kept, service events reach the UI through `Dialogs.Ui`
 
 ### Stage 2 - the Avalonia app runs on Windows
 - [x] `ShinyForge.Desktop` multi-targets `net10.0` and `net10.0-windows10.0.19041.0`; Windows-only services compile in the
@@ -49,10 +51,12 @@ better inside ShinyForge. Reorganize the app as needed.
 - [x] User guide, README, CHANGELOG
 
 ### Stage 5 - verify
-- [ ] Every SelfTest mode passes
+- [x] Every SelfTest mode passes (ui, homeplan, checkpoint, dexgames, stoptargets, huntprofiles, update, recheck,
+      inputredirection - 177 checks)
 - [ ] Live: FRLG hunt start/stop, HOME sorter dry run + swap test, recording + shiny clip, update check, event bot screen
 - [x] Installed on the user's PC (2.0.0, backup of 1.6.0 in Programs\ShinyForge-backup-1.6.0) - the user tries it
 
 ## Log
+- 2026-11-29: stage 1 finished (file splits, bug review); all SelfTest modes pass; 2.0.0 installer built.
 - 2026-11-29: stages 1-3 done; WinForms deleted; projects are now ShinyForge.Core (library) + ShinyForge (Avalonia app); SelfTest/XTest use the library; build.ps1 builds the new app.
 - 2026-11-29: baseline committed, branch created.

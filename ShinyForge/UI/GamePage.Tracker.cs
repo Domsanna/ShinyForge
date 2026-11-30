@@ -1,0 +1,266 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using PKHeX.Core;
+using ShinyForge.Core;
+using ShinyForge.Services;
+using ShinyForge.Services.ThreeDS;
+
+namespace ShinyForge.UI;
+
+/// <summary>The game page: the collection tracker (DexTracker, spreadsheets, save monitoring).</summary>
+public sealed partial class GamePage
+{
+    private Card BuildTrackerCard()
+    {
+        var card = new Card(Skin.GlyphSheet, "Collection Tracker → DexTracker", Skin.Good);
+        var dexId = DexTrackerService.DexFor(_game);
+        card.Body.Children.Add(Info("DexTracker is your Living Dex and Pokédex. Sync marks every Pokémon in your party and boxes in it " +
+                                    (dexId != null ? $"(National Dex, Form Dex and the {dexId.Replace(" Dex", "")} Pokédex)" : "(National Dex and Form Dex)") +
+                                    " - only empty slots are filled, nothing you entered is changed."));
+        var dex = new FancyButton(dexId != null ? "Open Pokédex in DexTracker" : "Open DexTracker", Skin.GlyphSparkle, Skin.Accent2);
+        dex.Click += async (_, _) => { dex.IsEnabled = false; try { await OpenDexTrackerForGame(); } finally { dex.IsEnabled = true; } };
+        card.Body.Children.Add(Skin.Wrap(dex));
+        var wb = SpreadsheetService.FindWorkbook(_game);
+        _sheetLabel = Info(SpreadsheetService.Describe(_game, wb), wb != null ? Skin.Text : Skin.Muted);
+        card.Body.Children.Add(_sheetLabel);
+        var change = new FancyButton("Choose spreadsheet", Skin.GlyphSheet, Skin.PanelHi);
+        change.Click += async (_, _) =>
+        {
+            var cur = SpreadsheetService.FindWorkbook(_game);
+            var start = cur != null ? Path.GetDirectoryName(cur) : Directory.Exists(AppSettings.Current.SpreadsheetRoot) ? AppSettings.Current.SpreadsheetRoot : SpreadsheetService.BundledRoot;
+            if (await Dialogs.PickFile(this, "Choose the Pokédex tracker", start, ("Excel workbooks", new[] { "*.xlsm", "*.xlsx" })) is not { } file) return;
+            _gs.SpreadsheetPath = file;
+            AppSettings.Current.Save();
+            RefreshSheetLabel();
+        };
+        var auto = new FancyButton("Auto-recognize", Skin.GlyphSync, Skin.PanelHi);
+        auto.Click += (_, _) => { _gs.SpreadsheetPath = ""; AppSettings.Current.Save(); RefreshSheetLabel(); };
+        var open = new FancyButton("Open", Skin.GlyphSheet, Skin.PanelHi);
+        open.Click += (_, _) => { if (SpreadsheetService.FindWorkbook(_game) is { } cur) OsInfo.Open(cur); };
+        _openSheet = open;
+        _autoSheet = auto;
+        _openSheet.IsVisible = _autoSheet.IsVisible = wb != null || !string.IsNullOrWhiteSpace(_gs.SpreadsheetPath);
+        card.Body.Children.Add(Skin.Wrap(change, auto, open));
+
+        var sources = new List<string> { "Save file" };
+        if (_game.Bot == BotKind.FrlgSwitch) sources.Insert(0, "Live from the Switch (party + PC boxes)");
+        _trackSource = Skin.Combo(sources, null, 360);
+        _trackLive = (Sel(_trackSource) ?? "").StartsWith("Live");
+        _trackSource.SelectionChanged += (_, _) => _trackLive = (Sel(_trackSource) ?? "").StartsWith("Live");
+        card.Body.Children.Add(Skin.Row(Skin.T("Read from", 13, Skin.Text, wrap: false), _trackSource));
+
+        _trackSaveLabel = Info("Save file: searching...");
+        var pickSave = new FancyButton("Choose save file...", Skin.GlyphSave, Skin.PanelHi);
+        pickSave.Click += async (_, _) => await ChooseTrackerSave();
+        var autoSave = new FancyButton("Use auto-detected", Skin.GlyphSync, Skin.PanelHi);
+        autoSave.Click += (_, _) => { _gs.SaveFilePath = ""; AppSettings.Current.Save(); UpdateTrackerSaveLabel(); };
+        card.Body.Children.Add(_trackSaveLabel);
+        card.Body.Children.Add(Skin.Wrap(pickSave, autoSave));
+
+        var sync = new FancyButton("Sync now", Skin.GlyphSync, Skin.Accent);
+        sync.Click += async (_, _) => await SyncTracker(manual: true);
+        _autoMonitor = Skin.Check("Monitor automatically", false);
+        _autoMonitor.IsCheckedChanged += (_, _) => SetMonitoring(_autoMonitor.IsChecked == true);
+        card.Body.Children.Add(Skin.Wrap(sync, _autoMonitor));
+        if (!SpreadsheetService.CanUpdate)
+            card.Body.Children.Add(Info($"A tracker spreadsheet is updated with Microsoft Excel on Windows (it keeps the trackers' macros and pictures intact), " +
+                                        $"so on {OsInfo.Name} Sync updates DexTracker only."));
+        _resetTracker = new FancyButton("Start over (reset tracker)", Skin.GlyphWarn, Color.FromRgb(150, 45, 55));
+        _resetTracker.Click += async (_, _) => await ResetTracker();
+        card.Body.Children.Add(Skin.Wrap(_resetTracker));
+        _trackLog = Skin.LogBox(110);
+        card.Body.Children.Add(_trackLog);
+        Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
+        return card;
+    }
+
+    private FancyButton _resetTracker = null!;
+
+    /// <summary>Starts this game's Pokédex tracking over: monitoring off, the chosen save forgotten, and (Windows) every Y mark in its tracker spreadsheets back to N.</summary>
+    private async Task ResetTracker()
+    {
+        if (_syncing) { Log("A sync is running - try again when it's done."); return; }
+        var books = SpreadsheetService.CanUpdate ? SpreadsheetService.AllWorkbooks(_game) : new List<string>();
+        var what = books.Count == 0 ? "(no tracker spreadsheet to reset for this game - only the tracking settings are reset)"
+            : "set every 'In Box', 'OT' and 'Shiny' mark back to N in:\n" + string.Join("\n", books.Select(b => "      " + b));
+        if (await Dialogs.Show(this,
+                $"Start over on Pokémon {_game.Title}?\n\nThis will:\n" +
+                "  • turn off automatic monitoring for this game\n" +
+                "  • forget the save file chosen for the tracker (the newest save is picked automatically again)\n" +
+                $"  • {what}\n\n" +
+                "A backup copy of each spreadsheet is made first (Backups can restore it). 'N/A' cells and other columns aren't touched.",
+                "Start over - reset Pokédex tracking", "Start over", Dialogs.Cancel) != "Start over") return;
+        if (books.Count > 0 && !await EnsureDependency("Microsoft Excel")) return;
+        _syncing = true;
+        _resetTracker.IsEnabled = false;
+        try
+        {
+            _autoMonitor.IsChecked = false; // stops the watcher / live timer
+            _gs.SaveFilePath = "";
+            AppSettings.Current.Save();
+            foreach (var wb in books)
+            {
+                if (await Task.Run(() => BackupService.Backup(wb, spreadsheet: true)) is { } b)
+                    Log("Backup made: " + Path.GetFileName(Path.GetDirectoryName(b)) + "/" + Path.GetFileName(b));
+                Log($"Cleared {await SpreadsheetService.ResetAsync(wb, Log)} mark(s) in {Path.GetFileName(wb)}.");
+            }
+            _trackError = null;
+            Log("Tracker reset - ready to start over.");
+            Status($"Pokédex tracking reset for {_game.Title}");
+        }
+        catch (Exception ex)
+        {
+            Log("Reset failed: " + ex.Message);
+            await Dialogs.Info(this, "Couldn't reset the tracker: " + ex.Message + "\n\nThe backup copy made before is in the Backups window.", "Start over");
+        }
+        finally
+        {
+            _syncing = false;
+            _resetTracker.IsEnabled = true;
+            UpdateTrackerSaveLabel();
+            RefreshSheetLabel();
+        }
+    }
+
+    private void Log(string s) => Dialogs.Ui(() => Skin.Append(_trackLog, $"[{DateTime.Now:HH:mm:ss}] {s}"));
+
+    private void RefreshSheetLabel()
+    {
+        var wb = SpreadsheetService.FindWorkbook(_game);
+        _sheetLabel.Text = SpreadsheetService.Describe(_game, wb);
+        _sheetLabel.Foreground = Skin.B(wb != null ? Skin.Text : Skin.Muted);
+        _openSheet.IsVisible = _autoSheet.IsVisible = wb != null || !string.IsNullOrWhiteSpace(_gs.SpreadsheetPath);
+    }
+
+    /// <summary>Opens DexTracker for this game: adds this game's save first (never another game's), then opens its own Pokédex.</summary>
+    public async Task OpenDexTrackerForGame()
+    {
+        if (!_game.AutomationOnly)
+        {
+            var save = await Task.Run(ResolveTrackerSave);
+            await Task.Run(() => DexTrackerService.AddGameSave(save, _game, Log));
+        }
+        await MainWindow.OpenDexTracker(this, DexTrackerService.DexFor(_game));
+    }
+
+    private FoundSave? ResolveTrackerSave()
+    {
+        if (!string.IsNullOrWhiteSpace(_gs.SaveFilePath) && File.Exists(_gs.SaveFilePath) && SaveUtil.TryGetSaveFile(_gs.SaveFilePath, out var chosen) && chosen != null)
+            return new FoundSave(_gs.SaveFilePath, chosen);
+        return _save ?? SaveService.FindSaves(_gs.GameFolder, _game).FirstOrDefault();
+    }
+
+    private void UpdateTrackerSaveLabel()
+    {
+        Task.Run(ResolveTrackerSave).ContinueWith(t => Dialogs.Ui(() =>
+        {
+            var s = t.IsFaulted ? null : t.Result;
+            var picked = !string.IsNullOrWhiteSpace(_gs.SaveFilePath) && s?.Path == _gs.SaveFilePath;
+            _trackSaveLabel.Foreground = Skin.B(s != null ? Skin.Good : Skin.Warn);
+            _trackSaveLabel.Text = s == null
+                ? "Save file: none found - choose one, use Find in Checkpoint, or set the game folder in the Pokémon HOME card."
+                : $"Save file ({(picked ? "chosen by you" : "auto-detected")}): {Path.GetFileName(s.Path)} - {s.Save.OT}, {s.Save.Version}, {s.Save.PlayedHours}h {s.Save.PlayedMinutes:00}m\n    {Path.GetDirectoryName(s.Path)}";
+        }));
+    }
+
+    private async Task ChooseTrackerSave()
+    {
+        if (await Dialogs.PickFile(this, $"Choose a Pokémon {_game.Title} save file", Directory.Exists(_gs.GameFolder) ? _gs.GameFolder : null,
+                ("Save files", new[] { "*.sav", "*.dsv", "*.sa1", "*.srm", "*.bin", "main" })) is not { } file) return;
+        if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav == null) { await Dialogs.Info(this, "That file isn't a Pokémon save file PKHeX can read.", "Choose save file"); return; }
+        if (!_game.Versions.Contains(sav.Version) && !await Dialogs.YesNo(this, $"This save is from Pokémon {sav.Version}, not {_game.Title}. Use it anyway?", "Choose save file")) return;
+        _gs.SaveFilePath = file;
+        if (string.IsNullOrWhiteSpace(_gs.GameFolder)) { _gs.GameFolder = Path.GetDirectoryName(file)!; _folderBox.Text = _gs.GameFolder; }
+        AppSettings.Current.Save();
+        UpdateTrackerSaveLabel();
+    }
+
+    private void SetMonitoring(bool on)
+    {
+        _gs.AutoMonitor = on;
+        AppSettings.Current.Save();
+        _watcher?.Dispose();
+        _watcher = null;
+        _liveTimer?.Stop();
+        _liveTimer = null;
+        if (!on) { Log("Automatic monitoring off."); return; }
+        if (_trackLive)
+        {
+            _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+            _liveTimer.Tick += async (_, _) => await SyncTracker(manual: false);
+            _liveTimer.Start();
+            Log("Monitoring the live game every 5 minutes.");
+            return;
+        }
+        if (!Directory.Exists(_gs.GameFolder)) { Log("Set the game folder (Pokémon HOME card) first, then turn monitoring on."); _autoMonitor.IsChecked = false; return; }
+        _watcher = new FileSystemWatcher(_gs.GameFolder) { IncludeSubdirectories = true, EnableRaisingEvents = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+        _watcher.Changed += OnSaveChanged;
+        _watcher.Created += OnSaveChanged;
+        Log($"Watching {_gs.GameFolder} - the tracker updates whenever a new save is exported there.");
+    }
+
+    private void OnSaveChanged(object? sender, FileSystemEventArgs e)
+    {
+        if (e.FullPath.Contains("Pokemon Home for") || e.Name?.EndsWith(".txt") == true) return;
+        if ((DateTime.Now - _lastAutoSync).TotalSeconds < 20) return;
+        _lastAutoSync = DateTime.Now;
+        Dialogs.Ui(async () => { await Task.Delay(5000); await SyncTracker(manual: false); });
+    }
+
+    private async Task SyncTracker(bool manual)
+    {
+        if (_syncing) return;
+        _syncing = true;
+        try
+        {
+            // DexTracker always; a tracker spreadsheet only if you already have one (they are no longer downloaded) and Excel can update it
+            var wb = SpreadsheetService.CanUpdate ? SpreadsheetService.FindWorkbook(_game) : null;
+            if (wb != null && !await EnsureDependency("Microsoft Excel")) wb = null;
+            Collection owned;
+            if (_trackLive)
+            {
+                if (manual ? !await IpPrompt.EnsureSwitch(this) : !HealthMonitor.SwitchReachable(2500))
+                {
+                    Log($"Can't reach the Switch at {AppSettings.Current.SwitchIP}.");
+                    _trackError = $"can't reach the Switch at {AppSettings.Current.SwitchIP}";
+                    return;
+                }
+                Log("Reading party and PC boxes from the Switch...");
+                var s = AppSettings.Current;
+                owned = await Task.Run(() => { using var live = new LiveFrlg(s.SwitchIP, s.SwitchPort); return live.ReadCollection(_game); });
+            }
+            else
+            {
+                var save = await Task.Run(ResolveTrackerSave);
+                if (save == null) { Log("No save file found - use 'Choose save file...' or set the game folder in the Pokémon HOME card."); return; }
+                Log($"Reading {save.Path}");
+                owned = Collection.FromSave(save.Save, save.Path);
+            }
+            Log($"{owned.Total} Pokémon, {owned.BySpecies.Count} species ({owned.BySpecies.Values.Count(e => e.Shiny)} shiny) - {owned.Source}");
+            await Task.Run(() =>
+            {
+                if (wb != null && BackupService.Backup(wb, spreadsheet: true) is { } b) Log("Backup made: " + Path.GetFileName(b));
+                if (File.Exists(owned.Source)) BackupService.Backup(owned.Source, spreadsheet: false);
+            });
+            // DexTracker keeps its own backups (savefile.json.bak + one copy per day in DexTracker/Backups)
+            var dt = await Task.Run(() => DexTrackerService.MarkCollection(owned, _game, Log));
+            if (wb != null)
+            {
+                var result = await SpreadsheetService.UpdateAsync(wb, owned, Log);
+                Log($"Spreadsheet: {result.MarkedInBox} new 'In Box', {result.MarkedOT} new 'OT', {result.MarkedShiny} new 'Shiny' across {result.Sheets} sheet(s).");
+            }
+            _trackError = null;
+            Status($"DexTracker updated ({dt.Species + dt.Shiny + dt.Forms + dt.GameDex} new)" + (wb != null ? $" and {Path.GetFileName(wb)}" : ""));
+        }
+        catch (Exception ex)
+        {
+            Log("Error: " + ex.Message);
+            _trackError = ex.Message;
+            if (manual) await Dialogs.Info(this, ex.Message, "Collection Tracker");
+        }
+        finally { _syncing = false; }
+    }
+}

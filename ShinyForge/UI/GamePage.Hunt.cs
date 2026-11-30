@@ -1,0 +1,373 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using PKHeX.Core;
+using ShinyForge.Core;
+using ShinyForge.Services;
+using ShinyForge.Services.ThreeDS;
+
+namespace ShinyForge.UI;
+
+/// <summary>The game page: starting, watching and stopping a shiny hunt (Switch and 3DS).</summary>
+public sealed partial class GamePage
+{
+    private Card BuildHuntCard()
+    {
+        var card = new Card(Skin.GlyphSparkle, "Shiny Hunt (automatic)");
+        var profile3ds = Games3DS.All.FirstOrDefault(g => g.ShinyForgeId == _game.Id);
+        if (profile3ds != null) { AddHuntProfileRow(card); Build3DSHunt(card, profile3ds); return card; }
+        var options = HuntService.OptionsFor(_game);
+        if (options.Count == 0)
+        {
+            card.Body.Children.Add(Info(HuntService.UnsupportedReason(_game)));
+            if (_game.IsSwitch) AddSwitchTools(card);
+            AddHuntProfileRow(card);
+            return card;
+        }
+        var radios = new List<RadioButton>();
+        foreach (var o in options)
+        {
+            var rb = new RadioButton { Content = Skin.T(o.Title, 13.5, Skin.Text, FontWeight.SemiBold), Tag = o.Key, GroupName = "bot-" + _game.Id, IsChecked = radios.Count == 0 || _gs.HuntBot == o.Key };
+            radios.Add(rb);
+            card.Body.Children.Add(rb);
+            var d = Info(o.Description);
+            d.Margin = new Thickness(28, 0, 0, 4);
+            card.Body.Children.Add(d);
+        }
+        if (_game.IsSwitch) AddSwitchTools(card);
+        var start = new FancyButton("Start hunting", Skin.GlyphPlay, Skin.Accent);
+        var stop = new FancyButton("Stop Python hunter", Skin.GlyphStop, Skin.StopRed);
+        start.Click += async (_, _) =>
+        {
+            // Shiny failsafe first - opening / loading the game below presses buttons too
+            if (!await ConfirmHeldFind()) return;
+            if (!await SysBotCurrent()) return;
+            var key = radios.First(r => r.IsChecked == true).Tag as string ?? "";
+            if (key == "python" && !await EnsureDependency("Python 3")) return;
+            if (key == "python" && !await EnsurePythonPackages()) return;
+            if (key == "sysbot" && !await EnsureDependency("SysBot.exe")) return;
+            if (!await IpPrompt.EnsureSwitch(this)) return;
+            // The game must be open (FireRed / LeafGreen: with the save loaded - the hunter decides its mode from where you stand).
+            // SysBot.exe too: started without the game it stops at once ("Title ID ... Disconnecting").
+            if ((key == "python" || key == "sysbot") && !await EnsureGameOpen()) return;
+            await StartHuntNow(key, heldFindConfirmed: true);
+        };
+        stop.Click += (_, _) => { HuntService.StopPythonHunt(); _clips.Stop(); RefreshHuntStatus(); Status("Python hunter stopped."); };
+        var clipsButton = ShinyClipsButton();
+        card.Body.Children.Add(options.Any(o => o.Key == "python") ? Skin.Wrap(start, stop, clipsButton) : Skin.Wrap(start, clipsButton));
+        if (_game.Bot == BotKind.FrlgSwitch)
+        {
+            var pause = new FancyButton("Pause / Resume", Skin.GlyphStop, Skin.PanelHi);
+            pause.Click += (_, _) =>
+            {
+                HuntService.SetPaused(!HuntService.IsPaused);
+                Status(HuntService.IsPaused ? "Python hunter will pause after the current attempt." : "Python hunter resumed.");
+                RefreshHuntStatus();
+            };
+            var opts = new FancyButton("Hunt options", Skin.GlyphSettings, Skin.PanelHi);
+            opts.Click += async (_, _) => { await new HuntOptionsWindow(_game, rngAvailable: true).ShowDialog(Dialogs.Owner(this)!); RefreshHuntStatus(); };
+            var stats = new FancyButton("Statistics", Skin.GlyphInfo, Skin.PanelHi);
+            stats.Click += (_, _) => new HuntStatsWindow("Python").Show(Dialogs.Owner(this)!);
+            card.Body.Children.Add(Skin.Wrap(pause, opts, stats));
+        }
+        else if (_game.Bot is BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP)
+        {
+            // SysBot.exe games: which Pokémon to stop on (written into SysBot's stop conditions when the hunt starts)
+            var targets = new FancyButton("Stop targets", Skin.GlyphSettings, Skin.PanelHi);
+            targets.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false, targetsOnly: true).ShowDialog(Dialogs.Owner(this)!);
+            card.Body.Children.Add(Skin.Wrap(targets));
+        }
+        AddHuntProfileRow(card);
+        _huntStatus = Info("", Skin.Good);
+        card.Body.Children.Add(_huntStatus);
+        return card;
+    }
+
+    // ---------------------------------------------------------------- hunt profiles + timer
+    private TextBlock? _profileLabel;
+
+    /// <summary>The game's active hunt with its timer and the Hunt profiles button.</summary>
+    private void AddHuntProfileRow(Card card)
+    {
+        _profileLabel = Info("", Skin.Gold);
+        var profiles = new FancyButton("Hunt profiles", Skin.GlyphSparkle, Skin.PanelHi);
+        profiles.Click += (_, _) => new HuntProfilesWindow(_game.Id).Show(Dialogs.Owner(this)!);
+        var row = Skin.Wrap(profiles);
+        if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
+        {
+            // play the 3DS from the computer (Luma3DS's InputRedirection)
+            var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
+            pad.Click += async (_, _) =>
+            {
+                if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
+            };
+            row.Children.Add(pad);
+        }
+        card.Body.Children.Add(row);
+        card.Body.Children.Add(_profileLabel);
+        RefreshProfileLabel();
+        _poll.Tick += (_, _) => RefreshProfileLabel();
+    }
+
+    private void RefreshProfileLabel()
+    {
+        if (_profileLabel == null) return;
+        var p = HuntProfiles.ActiveFor(_game);
+        var text = p == null
+            ? "No active hunt profile for this game - Hunt profiles keeps a timer and the encounters of each hunt."
+            : $"⏱ {p.Name}: {HuntProfiles.Format(p.Time)} hunting" + (p.Started is { } s ? $" since {s:yyyy-MM-dd}" : "") +
+              (p.GameId != _game.Id ? $" ({p.GameTitle})" : "") + (p.TimerRunning ? " - timer running" : "");
+        if (_profileLabel.Text != text) _profileLabel.Text = text;
+    }
+
+    // ---------------------------------------------------------------- 3DS hunting (Luma3DS)
+    private CancellationTokenSource? _hunt3ds;
+
+    /// <summary>ShinyForge is closing: stops the 3DS hunt and gives it a few seconds to let go of the 3DS.</summary>
+    private readonly List<DateTime> _3dsRestarts = new();
+
+    /// <summary>At most 3 automatic 3DS hunt restarts an hour (a real problem shouldn't loop forever).</summary>
+    private bool Auto3dsRestartAllowed()
+    {
+        lock (_3dsRestarts)
+        {
+            _3dsRestarts.RemoveAll(t => (DateTime.Now - t).TotalHours > 1);
+            if (_3dsRestarts.Count >= 3) return false;
+            _3dsRestarts.Add(DateTime.Now);
+            return true;
+        }
+    }
+
+    private void Stop3DSHuntAndWait()
+    {
+        _hunt3ds?.Cancel();
+        for (int i = 0; i < 50 && _hunt3ds != null; i++) Thread.Sleep(100);
+    }
+    private DateTime _last3dsActivity = DateTime.Now;
+    private Bot3DS? _bot3ds;
+    private static int _3dsHunts;
+    /// <summary>Is a 3DS hunt running on any game page (for keep-awake)?</summary>
+    public static bool Any3DSHunt => _3dsHunts > 0;
+
+    private void Build3DSHunt(Card card, Game3DS profile)
+    {
+        card.Body.Children.Add(Info("Controls your 3DS over WiFi (Luma3DS: Rosalina → InputRedirection + Debugger options → Enable debugger). Recognises the game, logs every encounter and stops on a shiny."));
+        var mode = Skin.Combo(new[] { "Auto (detects static vs. wild)", "Soft reset (static / legendary)", "Wild encounters (walk + run)" }, null, 330);
+        var axis = Skin.Combo(new[] { "Left / Right", "Up / Down" }, null, 150);
+        card.Body.Children.Add(Skin.Row(Skin.T("Mode", 13, Skin.Text, wrap: false), mode));
+        card.Body.Children.Add(Skin.Row(Skin.T("Walk", 13, Skin.Text, wrap: false), axis));
+        var log = Skin.LogBox(150);
+        void Say(string s) => Dialogs.Ui(() => Skin.Append(log, $"[{DateTime.Now:HH:mm:ss}] {s}"));
+        var start = new FancyButton("Start hunting", Skin.GlyphPlay, Skin.Accent);
+        var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
+        var test = new FancyButton("Test connection", Skin.GlyphWifi, Skin.PanelHi);
+
+        test.Click += async (_, _) =>
+        {
+            var ip = await IpPrompt.GetChecked3DS(this);
+            if (ip == null) return;
+            Say($"Testing {ip}...");
+            await Task.Run(() =>
+            {
+                var bot = new Bot3DS(new Bot3DSOptions { Host = ip });
+                bot.Log += Say;
+                try
+                {
+                    var g = bot.Connect(profile.ShinyForgeId);
+                    var pk = bot.ReadWild();
+                    Say(pk == null ? "Connected. No wild Pokémon in memory right now." : "Last/current wild Pokémon:\n" + Bot3DS.Format(pk));
+                    if (g.ShinyForgeId != profile.ShinyForgeId) Say($"Note: the 3DS is running {g.Name}, not {_game.Title}.");
+                }
+                catch (Exception ex) { Say("Connection test failed: " + ex.Message); }
+                finally { bot.Close(); }
+            });
+        };
+
+        async Task StartHunt()
+        {
+            if (!await SysBotCurrent()) return;
+            var ip = await IpPrompt.GetChecked3DS(this);
+            if (ip == null) return;
+            var options = new Bot3DSOptions
+            {
+                Host = ip,
+                Mode = mode.SelectedIndex switch { 1 => Hunt3DSMode.StaticSoftReset, 2 => Hunt3DSMode.WildWalking, _ => Hunt3DSMode.Auto },
+                WalkHorizontal = axis.SelectedIndex == 0,
+                StopRule = StopRuleFor3DS(_game),
+            };
+            _bot3ds = new Bot3DS(options);
+            _bot3ds.Log += s => { _last3dsActivity = DateTime.Now; Say(s); };
+            _bot3ds.Warning += w => HealthMonitor.Report($"3DS hunt ({_game.Title})", HealthState.Warning, w);
+            _bot3ds.Encounter += (pk, isStop) =>
+            {
+                if (!isStop) return;
+                var name = SpeciesName.GetSpeciesName(pk.Species, 2);
+                OnFound(name, pk.IsShiny);
+                if (HuntProfiles.OnFound(HuntProfiles.BotGroup(_game), name, pk.IsShiny) is { } hunt)
+                    Dialogs.Ui(() => Status($"★ Hunt \"{hunt.Name}\" finished: shiny {name} after {HuntProfiles.Format(hunt.Time)} of hunting."));
+                if (AppSettings.Current.NotifyShiny)
+                    NotifyService.Send((pk.IsShiny ? "✨ Shiny " : "Found ") + name + " on the 3DS!",
+                        $"{_game.Title}: {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP + pk.IV_ATK + pk.IV_DEF + pk.IV_SPA + pk.IV_SPD + pk.IV_SPE}/186. " +
+                        "The bot stopped - the game is waiting in the battle.", important: true);
+            };
+            WebServer.RemoteAction = what =>
+            {
+                if (what != "stop") return "The phone remote can only stop the 3DS bot.";
+                _hunt3ds?.Cancel();
+                return "Stopping the 3DS hunt.";
+            };
+            WebServer.RemoteStatus = () => $"3DS bot ({_game.Title}): " + (_hunt3ds != null ? "hunting" : "stopped");
+            StartClipBuffer();
+            _hunt3ds = new CancellationTokenSource();
+            var token = _hunt3ds.Token;
+            _last3dsActivity = DateTime.Now;
+            start.IsEnabled = false; stop.IsEnabled = true;
+            Interlocked.Increment(ref _3dsHunts);
+            HuntProfiles.Set3DSHunting(_game.Id, true);
+            var bot = _bot3ds;
+            _ = Task.Run(() =>
+            {
+                Exception? failure = null;
+                try { bot.Connect(profile.ShinyForgeId); bot.Run(token); }
+                catch (Exception ex) { failure = ex; Say("Stopped: " + ex.Message); }
+                finally
+                {
+                    bot.Close();
+                    _hunt3ds = null;
+                    Interlocked.Decrement(ref _3dsHunts);
+                    HuntProfiles.Set3DSHunting(_game.Id, false);
+                    WebServer.RemoteAction = null;
+                    WebServer.RemoteStatus = null;
+                    Dialogs.Ui(() => { start.IsEnabled = true; stop.IsEnabled = false; _clips.Stop(); });
+                }
+                // Lost the 3DS and it no longer answers at that IP: ask for its new address and restart.
+                if (failure is IOException or System.Net.Sockets.SocketException or TimeoutException ||
+                    failure?.InnerException is IOException or System.Net.Sockets.SocketException)
+                {
+                    HealthMonitor.Report($"3DS hunt ({_game.Title})", HealthState.Error, "Lost the connection to the 3DS: " + failure!.Message);
+                    var reachable = HealthMonitor.CanReach(AppSettings.Current.ThreeDSIP, 4000, 2500);
+                    // a dropped Wi-Fi link to a 3DS that still answers: start the hunt again by itself (a few times an hour)
+                    // instead of leaving it stopped until someone notices (GitHub issue #4)
+                    if (reachable && !token.IsCancellationRequested && Auto3dsRestartAllowed())
+                    {
+                        Say("Lost the connection to the 3DS, but it still answers - starting the hunt again in 15 s...");
+                        AppPaths.Log($"3DS hunt ({_game.Title}): connection lost ({failure.Message}) - restarting automatically.");
+                        Thread.Sleep(15_000);
+                        Dialogs.Ui(async () => { if (_hunt3ds == null && !_disposed) await StartHunt(); });
+                    }
+                    else if (!reachable)
+                        Dialogs.Ui(async () =>
+                        {
+                            if (await IpPrompt.Ask(this, $"Lost the connection to the 3DS at {AppSettings.Current.ThreeDSIP}. Its IP address may have changed.") != null)
+                                await StartHunt();
+                        });
+                }
+            });
+        }
+        start.Click += async (_, _) => await StartHunt();
+        stop.Click += (_, _) => { _hunt3ds?.Cancel(); Say("Stopping..."); };
+        card.Body.Children.Add(Skin.Wrap(start, stop, test, ShinyClipsButton()));
+        var rules = new FancyButton("Stop rules", Skin.GlyphSettings, Skin.PanelHi);
+        rules.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false).ShowDialog(Dialogs.Owner(this)!);
+        var stats = new FancyButton("Statistics", Skin.GlyphInfo, Skin.PanelHi);
+        stats.Click += (_, _) => new HuntStatsWindow(_game.Title).Show(Dialogs.Owner(this)!);
+        card.Body.Children.Add(Skin.Wrap(rules, stats));
+        card.Body.Children.Add(log);
+        card.Body.Children.Add(Info($"Encounters are logged to {Path.Combine(AppPaths.DataDir, "3ds_encounters.csv")}"));
+    }
+
+    /// <summary>The stop rules from Hunt options, as a check for the 3DS bot (null = shinies only).</summary>
+    private static Func<PKM, string?>? StopRuleFor3DS(Game game)
+    {
+        var o = AppSettings.Current.Hunt;
+        var targets = AppSettings.Current.For(game.Id).StopTargets.ToList();
+        // the shared nature / IV rules don't apply to Gen 1 / 2 (no natures; DVs instead of IVs): only the stop targets there
+        var rules = game.Gen >= 3 && o.HasStopRules;
+        if (!rules && targets.Count == 0) return null;
+        return pk =>
+        {
+            var checks = new List<(string Name, bool Ok)>();
+            if (targets.Count > 0)
+            {
+                var hit = targets.FirstOrDefault(t => StopTargets.Matches(t, pk));
+                checks.Add((hit != null ? StopTargets.Describe(game, hit) : "a stop target", hit != null));
+            }
+            var nature = ((Nature)pk.Nature).ToString();
+            if (rules && o.StopNatures.Count > 0) checks.Add(("nature " + nature, o.StopNatures.Contains(nature, StringComparer.OrdinalIgnoreCase)));
+            var ivs = new Dictionary<string, int> { ["HP"] = pk.IV_HP, ["Atk"] = pk.IV_ATK, ["Def"] = pk.IV_DEF, ["SpA"] = pk.IV_SPA, ["SpD"] = pk.IV_SPD, ["Spe"] = pk.IV_SPE };
+            if (rules && o.MinIvTotal > 0) checks.Add(($"IV total {ivs.Values.Sum()}", ivs.Values.Sum() >= o.MinIvTotal));
+            if (rules) foreach (var (k, v) in o.MinIvs.Where(kv => kv.Value > 0)) checks.Add(($"{k} IV {ivs[k]}", ivs[k] >= v));
+            var hits = checks.Where(c => c.Ok).Select(c => c.Name).ToList();
+            var match = o.RequireAll ? hits.Count == checks.Count && checks.Count > 0 : hits.Count > 0;
+            return match ? "matches your stop rules (" + string.Join(", ", hits) + ")" : null;
+        };
+    }
+
+    private void RefreshHuntStatus()
+    {
+        if (_game.Bot != BotKind.FrlgSwitch) return;
+        _ = Task.Run(() =>
+        {
+            var running = HuntService.IsPythonHuntRunning();
+            var o = AppSettings.Current.Hunt;
+            var extras = new List<string>();
+            if (o.RngEnabled) extras.Add("RNG manipulation ON");
+            if (o.AutoCatch != "off") extras.Add("auto-catch " + (o.AutoCatch == "all" ? "everything" : "non-legendary"));
+            if (_gs.StopTargets.Count > 0) extras.Add($"{_gs.StopTargets.Count} stop target(s)");
+            if (o.HasStopRules) extras.Add("extra stop rules");
+            if (_clips.Running) extras.Add("shiny clip buffer");
+            Dialogs.Ui(() => _huntStatus.Text = (running ? (HuntService.IsPaused ? "⏸ Python hunter is PAUSED" : "● Python hunter is running") : "") +
+                                               (extras.Count > 0 ? $"{(running ? "  •  " : "")}{string.Join(", ", extras)}" : ""));
+            if (!running && _clips.Running && _hunt3ds == null) Dialogs.Ui(() => _clips.Stop());
+        });
+    }
+
+    /// <summary>Starts the rolling clip buffer from this game's capture source (Record card) - unless already recording.</summary>
+    /// <summary>Where this game's shiny clips are saved: "Shiny Clips" in its recording folder, else ShinyForge's default clips folder.</summary>
+    private string ShinyClipsFolder =>
+        Directory.Exists(_gs.RecordingFolder) ? Path.Combine(_gs.RecordingFolder, "Shiny Clips") : ShinyClipService.DefaultFolder;
+
+    /// <summary>Shiny Hunt card: opens the folder the shiny clips are saved in (made first if no clip was saved yet).</summary>
+    private FancyButton ShinyClipsButton()
+    {
+        var b = new FancyButton("Shiny clips", Skin.GlyphFolder, Skin.PanelHi);
+        b.Click += async (_, _) =>
+        {
+            var folder = ShinyClipsFolder;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                OsInfo.OpenFolder(folder);
+                Status("Shiny clips folder: " + folder);
+            }
+            catch (Exception ex) { await Dialogs.Info(this, $"Couldn't open {folder}:\n\n{ex.Message}", "Shiny clips"); }
+        };
+        return b;
+    }
+
+    private void StartClipBuffer()
+    {
+        if (!AppSettings.Current.ShinyClips || _recorder.IsRecording || _clips.Running) return;
+        var source = Sel(_source) ?? _gs.VideoSource;
+        if (string.IsNullOrWhiteSpace(source) || source.StartsWith("(")) return;
+        _clips.Start(CaptureSpec(source), _game.Id, ShinyClipsFolder);
+        if (_clips.Running) Status("Shiny clip buffer running - the last " + AppSettings.Current.ShinyClipSeconds + " s are saved when a shiny appears.");
+    }
+
+    /// <summary>Something was found: save the clip (or point at the running recording).</summary>
+    private void OnFound(string species, bool shiny)
+    {
+        _recorder.AddMoment(species, shiny);
+        Dialogs.Ui(() => Status($"{(shiny ? "★ Shiny " : "Found ")}{species}! {(_recorder.IsRecording ? "It's in the current recording." : "")}"));
+        if (_clips.Running)
+            _ = Task.Run(async () =>
+            {
+                var clip = await _clips.SaveClipAsync((shiny ? "Shiny_" : "Found_") + species); // a non-shiny stop target isn't called "Shiny"
+                if (clip == null) return;
+                Dialogs.Ui(() => Status("Clip saved: " + clip));
+                if (AppSettings.Current.NotifyShiny) NotifyService.Send("Clip saved", $"{species}: {Path.GetFileName(clip)}");
+            });
+    }
+}

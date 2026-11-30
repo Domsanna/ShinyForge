@@ -2184,7 +2184,6 @@ if (tests.Contains("recheck"))
     Directory.CreateDirectory(Path.GetDirectoryName(fakeExe)!);
     File.WriteAllText(fakeExe, "test");
     var marker = Path.Combine(Path.GetDirectoryName(fakeExe)!, "shinyforge-version.txt");
-    const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
     void Age(TimeSpan by) => typeof(DependencyService).GetProperty(nameof(DependencyService.LastChecked))!.GetSetMethod(true)!
         .Invoke(null, new object[] { DateTime.Now - by });
     try
@@ -2483,7 +2482,7 @@ if (tests.Contains("homelive"))
         Console.WriteLine("dex readings: " + string.Join(" | ", TextRecognition.ReadAll(ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new ShinyForge.Services.HomeSorter.HomeVision.Box(0.42, 0.24, 0.08, 0.05)), "en").Select(t => "'" + t + "'")));
         Console.WriteLine("ReadDex = " + ShinyForge.Services.HomeSorter.HomeVision.ReadDex(img) + " cursor = " + ShinyForge.Services.HomeSorter.HomeVision.FindCursor(img) + " counter = " + ShinyForge.Services.HomeSorter.HomeVision.ReadBoxCounter(img));
         var mon = ShinyForge.Services.HomeSorter.HomeVision.ReadSummary(img, "en", "en");
-        Console.WriteLine("summary = " + mon); Console.WriteLine("details = " + mon.Details); { var lc = ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new(0.506141, 0.090805, 0.100194, 0.057471)); Console.WriteLine("level by shapes = " + ShinyForge.Services.HomeSorter.HomeVision.LevelDigitShapes.Read(lc, ShinyForge.Services.HomeSorter.HomeVision.LevelGlyphs(lc))); }
+        Console.WriteLine("summary = " + mon); Console.WriteLine("details = " + mon?.Details); { var lc = ShinyForge.Services.HomeSorter.HomeVision.Crop(img, new(0.506141, 0.090805, 0.100194, 0.057471)); Console.WriteLine("level by shapes = " + ShinyForge.Services.HomeSorter.HomeVision.LevelDigitShapes.Read(lc, ShinyForge.Services.HomeSorter.HomeVision.LevelGlyphs(lc))); }
     }
     if (step == "icon")
     {
@@ -2749,7 +2748,7 @@ if (tests.Contains("homeplan"))
     int Detours(Dictionary<int, ShinyForge.Services.HomeSorter.HomeMon?> start, ShinyForge.Services.HomeSorter.SortPlan plan, HashSet<int> reject)
         {
             var cur = new Dictionary<int, ShinyForge.Services.HomeSorter.HomeMon?>(start);
-            var final = plan.Target.Where(kv => kv.Value != null).ToDictionary(kv => kv.Value!, kv => kv.Key, ReferenceEqualityComparer.Instance);
+            var final = plan.Target.Where(kv => kv.Value != null).ToDictionary(kv => (object)kv.Value!, kv => kv.Key, ReferenceEqualityComparer.Instance);
             var bad = 0;
             foreach (var st in plan.Steps)
             {
