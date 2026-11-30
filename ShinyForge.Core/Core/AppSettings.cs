@@ -169,13 +169,22 @@ public sealed class AppSettings
             if (File.Exists(AppPaths.SettingsFile))
                 return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.SettingsFile)) ?? new AppSettings();
         }
-        catch (Exception e) { AppPaths.Log("Settings load failed: " + e.Message); }
+        catch (Exception e)
+        {
+            // a broken settings file is kept (the next save would overwrite it with the defaults and every setting would be lost)
+            var keep = AppPaths.SettingsFile + $".broken-{DateTime.Now:yyyyMMdd-HHmmss}";
+            try { File.Copy(AppPaths.SettingsFile, keep, overwrite: true); } catch { }
+            AppPaths.Log($"Settings load failed ({e.Message}) - starting with the defaults; the old file was kept as {Path.GetFileName(keep)}");
+        }
         return new AppSettings();
     }
 
+    private static readonly object SaveGate = new();
+
+    /// <summary>Saves the settings (whole or not at all; one save at a time - the windows, hunts and the HOME sorter all save).</summary>
     public void Save()
     {
-        try { File.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(this, Json)); }
+        try { lock (SaveGate) SafeFile.WriteAllText(AppPaths.SettingsFile, JsonSerializer.Serialize(this, Json)); }
         catch (Exception e) { AppPaths.Log("Settings save failed: " + e.Message); }
     }
 }

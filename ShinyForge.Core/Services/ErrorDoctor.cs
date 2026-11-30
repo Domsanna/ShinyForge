@@ -405,14 +405,9 @@ public static class ErrorDoctor
     /// the other can hang when the tool fills the other pipe), and it's given at most 30 s.</summary>
     private static int RunTool(string exe, string[] args, out string output)
     {
-        var psi = new System.Diagnostics.ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = System.Diagnostics.Process.Start(psi)!;
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(30000)) { try { p.Kill(true); } catch { } output = ""; return -1; }
-        output = stdout.Result + stderr.Result;
-        return p.ExitCode;
+        var r = ProcessRunner.Run(exe, args, 30000);
+        output = r.All;
+        return r.ExitCode;
     }
 
     /// <summary>Minor problems written to issues.log (newest first), to look at or report.</summary>

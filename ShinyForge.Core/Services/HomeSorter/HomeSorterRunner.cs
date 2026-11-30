@@ -1147,9 +1147,7 @@ public sealed class HomeSorterRunner
         var known = LoadCatalog() ?? new HomeCatalog();
         foreach (var (k, v) in slots) known.Slots[k] = v;
         known.Read = DateTime.Now;
-        var tmp = CatalogFile + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(known, HomeCatalog.Json));
-        File.Move(tmp, CatalogFile, true);
+        SafeFile.WriteAllText(CatalogFile, JsonSerializer.Serialize(known, HomeCatalog.Json));
     }
 
     public static HomeCatalog? LoadCatalog()

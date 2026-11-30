@@ -98,7 +98,7 @@ public static class HuntService
                 }
                 : null,
         };
-        File.WriteAllText(Path.Combine(botDir, "shinyforge.json"), o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteAllText(Path.Combine(botDir, "shinyforge.json"), o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     /// <summary>
@@ -304,7 +304,7 @@ public static class HuntService
         var text = File.ReadAllText(cfg);
         var updated = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^(\s+host:\s*)[^\s#]+", m => m.Groups[1].Value + ip, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
         updated = System.Text.RegularExpressions.Regex.Replace(updated, @"(?m)^(\s+port:\s*)\d+", m => m.Groups[1].Value + port);
-        if (updated != text) File.WriteAllText(cfg, updated);
+        if (updated != text) SafeFile.WriteAllText(cfg, updated);
     }
 
     public static void Start(Game game, string key)
@@ -393,7 +393,7 @@ public static class HuntService
         bot["Connection"] = conn;
         bot["InitialRoutine"] = routine;
         WriteSysBotStopConditions(root, game);
-        File.WriteAllText(path, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteAllText(path, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     public static bool IsPythonHuntRunning() =>
@@ -621,10 +621,7 @@ public static class HuntService
         {
             try
             {
-                using var ps = Process.Start(new ProcessStartInfo("ps", $"-o command= -p {p.Id}") { RedirectStandardOutput = true, UseShellExecute = false })!;
-                var cmd = ps.StandardOutput.ReadToEnd();
-                ps.WaitForExit(3000);
-                return cmd.Contains(text, StringComparison.OrdinalIgnoreCase);
+                return ProcessRunner.Run("ps", new[] { "-o", "command=", "-p", p.Id.ToString() }, 3000).Output.Contains(text, StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }
         }

@@ -472,9 +472,7 @@ public sealed class HomeSession
         Updated = DateTime.Now;
         try
         {
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, HomeCatalog.Json));
-            File.Move(tmp, FilePath, true);
+            SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, HomeCatalog.Json));
         }
         catch { }
     }

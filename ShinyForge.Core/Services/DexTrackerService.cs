@@ -66,9 +66,7 @@ public static class DexTrackerService
                 if (!File.Exists(daily)) File.Copy(SavePath, daily);
                 foreach (var old in Directory.GetFiles(BackupDir, "savefile *.json").OrderByDescending(f => f).Skip(30)) File.Delete(old);
             }
-            var tmp = SavePath + ".tmp";
-            File.WriteAllText(tmp, json, new UTF8Encoding(false));
-            File.Move(tmp, SavePath, true);
+            SafeFile.WriteAllText(SavePath, json);
             // two writes inside the file system's time resolution would get the same revision - make sure it moves on
             File.SetLastWriteTimeUtc(SavePath, DateTime.UtcNow);
             return File.GetLastWriteTimeUtc(SavePath).Ticks.ToString();

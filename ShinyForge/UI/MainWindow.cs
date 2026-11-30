@@ -247,11 +247,23 @@ public sealed class MainWindow : Window
         _ = NavigateAsync(factory, crumb, root);
     }
 
+    /// <summary>Leaving a game's page stops its recording and its 3DS hunt: asks first when one runs.</summary>
+    private async Task<bool> MayLeavePage()
+    {
+        if (_content.Content is not GamePage page) return true;
+        var what = (page.IsRecording, page.Is3dsHunting) switch
+        {
+            (true, true) => "A recording and the 3DS shiny hunt are running on this page - leaving it stops both.",
+            (true, false) => "A recording is in progress - leaving this game stops it.",
+            (false, true) => "The 3DS shiny hunt is running on this page - leaving it stops the hunt.",
+            _ => null,
+        };
+        return what == null || await Dialogs.YesNo(this, what + " Continue?");
+    }
+
     private async Task NavigateAsync(Func<Control> factory, string crumb, bool root)
     {
-        if (_content.Content is GamePage { IsRecording: true } &&
-            !await Dialogs.YesNo(this, "A recording is in progress - leaving this game stops it. Continue?"))
-            return;
+        if (!await MayLeavePage()) return;
         if (root) _history.Clear();
         _history.Push((factory, crumb));
         ShowPage(factory(), crumb);
@@ -260,9 +272,7 @@ public sealed class MainWindow : Window
     private async void GoBack()
     {
         if (_history.Count <= 1) return;
-        if (_content.Content is GamePage { IsRecording: true } &&
-            !await Dialogs.YesNo(this, "A recording is in progress - leaving this game stops it. Continue?"))
-            return;
+        if (!await MayLeavePage()) return;
         _history.Pop();
         var (factory, crumb) = _history.Peek();
         ShowPage(factory(), crumb);

@@ -83,9 +83,7 @@ public static class HuntProfiles
 
     private static void SaveLocked()
     {
-        var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(Load(), new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, FilePath, true);
+        SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(Load(), new JsonSerializerOptions { WriteIndented = true }));
         _lastSave = DateTime.Now;
     }
 

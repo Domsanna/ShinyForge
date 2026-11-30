@@ -425,9 +425,7 @@ public static class PokeldnService
         try { o = File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? new JsonObject() : new JsonObject(); }
         catch { File.Copy(file, file + ".shinyforge-backup", true); o = new JsonObject(); }
         o["keys"] = path;
-        var tmp = file + ".tmp";
-        File.WriteAllText(tmp, o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, file, true);
+        SafeFile.WriteAllText(file, o.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     }
 
     public static void Launch()

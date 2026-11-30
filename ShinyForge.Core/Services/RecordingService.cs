@@ -109,21 +109,15 @@ public sealed class RecordingService
             audio.Add("default");
             try
             {
-                using var pa = Process.Start(new ProcessStartInfo("pactl", "list short sources") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!;
-                foreach (var line in pa.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                foreach (var line in ProcessRunner.Run("pactl", new[] { "list", "short", "sources" }, 5000).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                     if (line.Split('\t') is { Length: > 1 } cols) audio.Add(cols[1]);
-                pa.WaitForExit(5000);
             }
             catch { /* no PulseAudio / PipeWire tools */ }
             return (video, audio);
         }
         if (ff == null)
             return (video, audio);
-        var psi = new ProcessStartInfo(ff, OsInfo.IsMac ? "-hide_banner -f avfoundation -list_devices true -i \"\"" : "-hide_banner -list_devices true -f dshow -i dummy")
-        { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        using var p = Process.Start(psi)!;
-        var text = p.StandardError.ReadToEnd();
-        p.WaitForExit(10000);
+        var text = DeviceListing(ff);
         if (OsInfo.IsMac)
         {
             // [AVFoundation indev @ 0x...] AVFoundation video devices:  /  [0] FaceTime HD Camera  /  ... audio devices:
@@ -146,12 +140,19 @@ public sealed class RecordingService
     {
         var ff = FindFfmpeg();
         if (ff == null || !OsInfo.IsWindows) return null;
-        using var p = Process.Start(new ProcessStartInfo(ff, "-hide_banner -list_devices true -f dshow -i dummy") { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true })!;
-        var text = p.StandardError.ReadToEnd();
-        p.WaitForExit(10000);
+        var text = DeviceListing(ff);
         var m = Regex.Match(text, "\"" + Regex.Escape(device) + "\" \\(video\\)\\s*\\r?\\n[^\\n]*Alternative name \"@device_pnp_([^\"]+)\"");
         return m.Success ? m.Groups[1].Value : null;
     }
+
+    /// <summary>
+    /// FFmpeg's list of capture devices (what it prints on standard error), at most 15 s: listing hangs now and then when a card
+    /// misbehaves, and that must never freeze ShinyForge.
+    /// </summary>
+    private static string DeviceListing(string ff) =>
+        ProcessRunner.Run(ff, OsInfo.IsMac
+            ? new[] { "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "" }
+            : new[] { "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy" }, 15000).Errors;
 
     /// <summary>Linux: the X11 screen as a "device" (ffmpeg x11grab).</summary>
     public const string LinuxScreen = "Screen (X11)";

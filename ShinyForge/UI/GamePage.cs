@@ -37,6 +37,7 @@ public sealed class GamePage : UserControl, IDisposable
 
     public event Action<string>? StatusMessage;
     public bool IsRecording => _recorder.IsRecording;
+    public bool Is3dsHunting => _hunt3ds != null;
 
     public GamePage(Game game)
     {

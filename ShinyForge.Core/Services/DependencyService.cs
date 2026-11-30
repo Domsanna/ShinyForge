@@ -159,12 +159,8 @@ public static class DependencyService
     {
         progress?.Invoke($"winget {args}");
         var extra = install ? " --source winget --accept-package-agreements --accept-source-agreements --silent" : " --source winget --accept-source-agreements";
-        var psi = new ProcessStartInfo("winget", args + extra)
-        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        using var p = Process.Start(psi)!;
-        var output = await p.StandardOutput.ReadToEndAsync();
-        await p.WaitForExitAsync();
-        return output;
+        // an install can take a while (big downloads); a winget that's stuck for 20 minutes is given up
+        return (await ProcessRunner.RunAsync("winget", args + extra, install ? 20 * 60_000 : 120_000)).Output;
     }
 
     /// <summary>Installs automatically. Returns a message for the user.</summary>
@@ -324,12 +320,7 @@ public static class DependencyService
                 return $"{d.Name}: install Homebrew first (its page was opened), then run:  brew install {(pkg == "python3" ? "python" : pkg)}";
             }
             progress($"brew install {pkg}...");
-            var psi = new ProcessStartInfo(brew) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-            psi.ArgumentList.Add("install");
-            psi.ArgumentList.Add(pkg == "python3" ? "python" : pkg);
-            using var p = Process.Start(psi)!;
-            var output = await p.StandardOutput.ReadToEndAsync() + await p.StandardError.ReadToEndAsync();
-            await p.WaitForExitAsync();
+            var output = (await ProcessRunner.RunAsync(brew, new[] { "install", pkg == "python3" ? "python" : pkg }, 30 * 60_000)).All;
             Refresh(d);
             return d.State == DepState.Ok ? $"{d.Name} installed with Homebrew." : $"{d.Name}: brew finished - {LastLine(output)}";
         }
@@ -626,16 +617,8 @@ public static class DependencyService
         ParseVersion(latest) is { } l && ParseVersion(installed) is { } i && l > i;
 
     /// <summary>Runs a command-line tool and returns what it printed (empty after <paramref name="timeoutMs"/>).</summary>
-    private static async Task<string> RunTool(string exe, string args, int timeoutMs = 20000)
-    {
-        var psi = new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        using var p = Process.Start(psi)!;
-        var read = p.StandardOutput.ReadToEndAsync();
-        using var cts = new CancellationTokenSource(timeoutMs);
-        try { await p.WaitForExitAsync(cts.Token); }
-        catch (OperationCanceledException) { try { p.Kill(true); } catch { } return ""; }
-        return await read;
-    }
+    private static async Task<string> RunTool(string exe, string args, int timeoutMs = 20000) =>
+        await ProcessRunner.RunAsync(exe, args, timeoutMs) is { TimedOut: false } r ? r.Output : "";
 
     /// <summary>Marker file ShinyForge writes next to tools it downloads, holding the release tag.</summary>
     private const string VersionMarker = "shinyforge-installed-version.txt";
