@@ -41,6 +41,10 @@ public sealed partial class GamePage
         _overlay = Skin.Combo(overlayNames, overlayNames[Math.Max(0, _overlayKeys.IndexOf(_gs.Overlay))], 420);
         card.Body.Children.Add(Skin.Field(Label("Frame"), _overlay));
         _crop = new CheckBox { Content = "Cut the black border around DS / Game Boy pictures", IsChecked = _gs.CropToGame };
+        // each choice is kept as soon as it's made (it used to be saved only when a recording started)
+        _crop.IsCheckedChanged += (_, _) => { _gs.CropToGame = _crop.IsChecked == true; AppSettings.Current.Save(); };
+        _overlay.SelectionChanged += (_, _) => { if (_overlay.SelectedIndex >= 0) { _gs.Overlay = _overlayKeys[_overlay.SelectedIndex]; AppSettings.Current.Save(); } };
+        _segments.SelectionChanged += (_, _) => { if (int.TryParse(Sel(_segments), out var m)) { _gs.SegmentMinutes = m; AppSettings.Current.Save(); } };
         if (!_game.IsSwitch && _game.Platform != Platform.N3DS) card.Body.Children.Add(_crop);
         card.Body.Children.Add(Skin.Row(Skin.T("Segment length (minutes)", 13, Skin.Text, wrap: false), _segments));
         var browse = new FancyButton("Browse", Skin.GlyphFolder, Skin.PanelHi);
@@ -91,7 +95,12 @@ public sealed partial class GamePage
             audios.AddRange(audio);
             var defAudio = !string.IsNullOrEmpty(_gs.AudioDevice) && audios.Contains(_gs.AudioDevice) ? _gs.AudioDevice : RecordingService.DefaultAudio(def, audios);
             _audio = Skin.Combo(audios, defAudio, 420);
-            _source.SelectionChanged += (_, _) => _audio.SelectedItem = RecordingService.DefaultAudio(Sel(_source) ?? "", audios);
+            _source.SelectionChanged += (_, _) =>
+            {
+                _audio.SelectedItem = RecordingService.DefaultAudio(Sel(_source) ?? "", audios);
+                if (Sel(_source) is { } v && !v.StartsWith("(")) { _gs.VideoSource = v; AppSettings.Current.Save(); }
+            };
+            _audio.SelectionChanged += (_, _) => { if (Sel(_audio) is { } a) { _gs.AudioDevice = a; AppSettings.Current.Save(); } };
             sourceRow.Content = Skin.Field(Label("Video"), _source);
             audioRow.Content = Skin.Field(Label("Audio"), _audio);
             _recStatus.Text = "Not recording.";

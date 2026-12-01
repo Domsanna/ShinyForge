@@ -22,6 +22,12 @@ public sealed class GameSettings
     public List<StopTarget> StopTargets { get; set; } = new();
     /// <summary>The Checkpoint backup folder (on the SD card) last copied for this game; set = the next scan is a rescan.</summary>
     public string CheckpointBackup { get; set; } = "";
+    /// <summary>The 3DS hunt's Mode drop-down: 0 = auto, 1 = soft reset (static), 2 = wild encounters.</summary>
+    public int Hunt3DSMode { get; set; }
+    /// <summary>The 3DS hunt's Walk drop-down: walk up / down instead of left / right.</summary>
+    public bool Hunt3DSWalkVertical { get; set; }
+    /// <summary>The Collection Tracker's "Read from" choice (blank = the first: live from the Switch where there is one).</summary>
+    public string TrackerSource { get; set; } = "";
 }
 
 /// <summary>One stop target: a species, a form (-1 = any), a gender (any / male / female) and shiny (any / shiny / star / square / not).</summary>

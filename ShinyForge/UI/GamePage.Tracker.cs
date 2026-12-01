@@ -47,9 +47,15 @@ public sealed partial class GamePage
 
         var sources = new List<string> { "Save file" };
         if (_game.Bot == BotKind.FrlgSwitch) sources.Insert(0, "Live from the Switch (party + PC boxes)");
-        _trackSource = Skin.Combo(sources, null, 360);
+        _trackSource = Skin.Combo(sources, sources.Contains(_gs.TrackerSource) ? _gs.TrackerSource : null, 360);   // remembered per game
         _trackLive = (Sel(_trackSource) ?? "").StartsWith("Live");
-        _trackSource.SelectionChanged += (_, _) => _trackLive = (Sel(_trackSource) ?? "").StartsWith("Live");
+        _trackSource.SelectionChanged += (_, _) =>
+        {
+            _trackLive = (Sel(_trackSource) ?? "").StartsWith("Live");
+            _gs.TrackerSource = Sel(_trackSource) ?? "";
+            AppSettings.Current.Save();
+            if (_gs.AutoMonitor) SetMonitoring(true);   // monitor what's chosen now (the live timer or the save folder)
+        };
         card.Body.Children.Add(Skin.Row(Skin.T("Read from", 13, Skin.Text, wrap: false), _trackSource));
 
         _trackSaveLabel = Info("Save file: searching...");

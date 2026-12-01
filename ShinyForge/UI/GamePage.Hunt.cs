@@ -156,6 +156,11 @@ public sealed partial class GamePage
         card.Body.Children.Add(Info("Controls your 3DS over WiFi (Luma3DS: Rosalina → InputRedirection + Debugger options → Enable debugger). Recognises the game, logs every encounter and stops on a shiny."));
         var mode = Skin.Combo(new[] { "Auto (detects static vs. wild)", "Soft reset (static / legendary)", "Wild encounters (walk + run)" }, null, 330);
         var axis = Skin.Combo(new[] { "Left / Right", "Up / Down" }, null, 150);
+        // remembered per game
+        mode.SelectedIndex = Math.Clamp(_gs.Hunt3DSMode, 0, 2);
+        axis.SelectedIndex = _gs.Hunt3DSWalkVertical ? 1 : 0;
+        mode.SelectionChanged += (_, _) => { if (mode.SelectedIndex >= 0) { _gs.Hunt3DSMode = mode.SelectedIndex; AppSettings.Current.Save(); } };
+        axis.SelectionChanged += (_, _) => { if (axis.SelectedIndex >= 0) { _gs.Hunt3DSWalkVertical = axis.SelectedIndex == 1; AppSettings.Current.Save(); } };
         card.Body.Children.Add(Skin.Row(Skin.T("Mode", 13, Skin.Text, wrap: false), mode));
         card.Body.Children.Add(Skin.Row(Skin.T("Walk", 13, Skin.Text, wrap: false), axis));
         var log = Skin.LogBox(150);
