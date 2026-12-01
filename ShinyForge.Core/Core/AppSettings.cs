@@ -117,6 +117,8 @@ public sealed class AppSettings
     // FullDex (mamesj/fulldex: DS / GBA / 3DS games in widescreen on the PC)
     /// <summary>"Pokemon Fulldex.exe" chosen by hand (blank = the copy ShinyForge installs in its Tools folder).</summary>
     public string FullDexPath { get; set; } = "";
+    /// <summary>A Game Boy ROMs folder chosen for mGBA (its saves sit beside the ROMs); blank = FullDex's ROMs folder and SD cards.</summary>
+    public string MgbaRomsFolder { get; set; } = "";
 
     /// <summary>A Checkpoint saves folder chosen by hand (e.g. a copy of the SD card on the PC); blank = search the drives.</summary>
     public string CheckpointFolder { get; set; } = "";

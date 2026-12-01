@@ -38,6 +38,7 @@ public static class Screenshots
             await Window(new HomeSorterWindow(), Path.Combine(dir, "6_home_sorter.png"), log, 2000);
             await Window(new EventTradeWindow("sw_violet"), Path.Combine(dir, "6_event_trade.png"), log, 4000);
             await Window(new FullDexWindow(GameCatalog.Get("nds_heartgold"), _ => { }), Path.Combine(dir, "6_fulldex.png"), log, 3000);
+            await Window(new MgbaWindow(GameCatalog.Get("gbc_crystal"), _ => { }), Path.Combine(dir, "6_mgba.png"), log, 3000);
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);
             await Window(new SettingsWindow(), Path.Combine(dir, "5_settings.png"), log);
             await Window(new ToolsWindow(true), Path.Combine(dir, "5_tools.png"), log);

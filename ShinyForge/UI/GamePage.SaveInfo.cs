@@ -63,8 +63,15 @@ public sealed partial class GamePage
         {
             // FullDex plays this DS / GBA game in widescreen; its save (black2.sav, heartgold-fr.sav...) becomes this game's save
             var fullDex = new FancyButton("FullDex", Skin.GlyphGame, Skin.PanelHi);
-            fullDex.Click += async (_, _) => await new FullDexWindow(_game, UseFullDexSave).ShowDialog(Dialogs.Owner(this)!);
+            fullDex.Click += async (_, _) => await new FullDexWindow(_game, UseFoundSave).ShowDialog(Dialogs.Owner(this)!);
             buttons.Children.Add(fullDex);
+        }
+        if (MgbaService.Supports(_game))
+        {
+            // mGBA keeps a Game Boy save beside its ROM ("Pokemon Crystal.sav"); the ROM's header says which game it is
+            var mgba = new FancyButton("mGBA", Skin.GlyphGame, Skin.PanelHi);
+            mgba.Click += async (_, _) => await new MgbaWindow(_game, UseFoundSave).ShowDialog(Dialogs.Owner(this)!);
+            buttons.Children.Add(mgba);
         }
         card.Body.Children.Add(buttons);
         _saveStatus = Info("", Skin.Text);
@@ -74,14 +81,14 @@ public sealed partial class GamePage
         return card;
     }
 
-    /// <summary>A FullDex save becomes this game's save: the tracker reads it and the game folder is FullDex's saves folder.</summary>
-    private void UseFullDexSave(FoundSave save)
+    /// <summary>A save found by FullDex / mGBA becomes this game's save: the tracker reads it and the game folder is its folder.</summary>
+    private void UseFoundSave(FoundSave save)
     {
         _gs.SaveFilePath = save.Path;
         _folderBox.Text = _gs.GameFolder = Path.GetDirectoryName(save.Path)!;
         AppSettings.Current.Save();
         ScanSaves();
-        if (_gs.AutoMonitor) SetMonitoring(true);   // watch FullDex's saves folder from now on
+        if (_gs.AutoMonitor) SetMonitoring(true);   // watch that folder from now on
     }
 
     // ---------------------------------------------------------------- Checkpoint (SD card) saves

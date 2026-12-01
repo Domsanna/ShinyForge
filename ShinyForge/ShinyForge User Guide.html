@@ -114,6 +114,7 @@
     <li><a href="#saves">9. Saves, HOME folder &amp; Game Info</a></li>
     <li class="sub"><a href="#checkpoint">Checkpoint saves</a></li>
     <li class="sub"><a href="#fulldex">FullDex</a></li>
+    <li class="sub"><a href="#mgba">mGBA (Game Boy)</a></li>
     <li><a href="#trades">10. Wireless trades &amp; Mystery Gift</a></li>
     <li><a href="#livingdex">11. DexTracker (Living Dex &amp; Pokédex)</a></li>
     <li class="sub"><a href="#homesorter">HOME Box Sorter</a></li>
@@ -508,6 +509,15 @@
     <li><b>Read from FullDex on my Switch (WiFi)</b>: with ftpd (or Checkpoint's FTP server) open on the Switch, ShinyForge copies this game's FullDex saves from its SD card to this PC (<code>FullDex Switch saves</code> beside ShinyForge's settings). It only reads; nothing on the Switch changes.</li>
   </ul>
   <div class="callout"><strong>Only reading</strong>ShinyForge never writes to FullDex's saves or settings. To bring a save back into FullDex (say from a cartridge), copy it into FullDex's <code>saves</code> folder under the game's name yourself, with FullDex closed.</div>
+
+  <h3 id="mgba">Game Boy and Game Boy Color saves from mGBA</h3>
+  <p><b>mGBA</b> (mgba.io) plays Red, Blue, Yellow, Green, Gold, Silver and Crystal - on the Switch as homebrew, and on a PC. It keeps each game's save <b>beside its ROM, under the ROM's name</b> (<code>Pokemon Crystal.gbc</code> → <code>Pokemon Crystal.sav</code>). On those games' pages, the <b>mGBA</b> button (Pokémon HOME card) opens its window:</p>
+  <ul>
+    <li><b>ROMs folders</b>: ShinyForge looks in FullDex's <code>roms</code> folder (one ROMs folder for every emulator), a folder you choose (<b>Choose ROMs folder</b>), and on a Switch SD card in a card reader: <code>/switch/pokemon-ds-wide/roms</code>, mGBA's own folder (<code>/switch/mGBA…</code>) and <code>/roms</code>.</li>
+    <li><b>Which game</b>: a Red and a Blue save (or a Gold and a Silver one) are the same format, so ShinyForge goes by the <b>ROM's header</b> - its title and, on Game Boy Color cartridges, its game code - in any language. A save without a Pokémon ROM beside it isn't taken for any game.</li>
+    <li><b>Read from mGBA on my Switch (WiFi)</b>: with ftpd (or Checkpoint's FTP server) open, ShinyForge reads each Game Boy ROM that has a save beside it to learn its game (1-2 MB each), and copies this game's save to this PC (<code>mGBA Switch saves</code> beside ShinyForge's settings). It only reads; nothing on the Switch changes.</li>
+    <li><b>Use this save</b> makes it this game's save for the Collection Tracker, DexTracker, the Pokémon HOME export and Game Info.</li>
+  </ul>
 </section>
 
 <!-- ============================================================ 10 -->
@@ -917,6 +927,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>LDN library &amp; NintendoClients wiki</td><td>kinnay</td><td>The Switch local wireless protocol pokeldn builds on</td></tr>
     <tr><td>esptool</td><td>Espressif Systems and contributors. GPL-2.0</td><td>Installing the radio firmware on the ESP32-S3</td></tr>
     <tr><td>FullDex</td><td>mamesj and contributors (derived from ClickingMaster's ssrecomp; melonDS and mGBA inside). GPL-3.0</td><td>Playing the DS and GBA games in widescreen. ShinyForge downloads its official release when you ask and starts it; nothing of FullDex is included in ShinyForge</td></tr>
+    <tr><td>mGBA</td><td>Vicki Pfau (endrift) and contributors. MPL-2.0</td><td>Playing the Game Boy and Game Boy Color games (on the Switch as homebrew). ShinyForge only reads the saves it keeps beside the ROMs; nothing of mGBA is included in ShinyForge</td></tr>
     <tr><td>ESP-IDF</td><td>Espressif Systems. Apache-2.0</td><td>The framework pokeldn's firmware is built with</td></tr>
     <tr><td>Checkpoint</td><td>Bernardo Giordano (FlagBrew) and contributors. GPL-3.0</td><td>The console save manager whose backups ShinyForge reads, on the SD card or over WiFi through its FTP server</td></tr>
     <tr><td>ftpd</td><td>Michael Theall (mtheall) and contributors. GPL-3.0</td><td>The FTP server inside Checkpoint (and the standalone ftpd app) that ShinyForge reads the console's SD card through</td></tr>

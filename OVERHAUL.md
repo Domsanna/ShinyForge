@@ -57,6 +57,7 @@ better inside ShinyForge. Reorganize the app as needed.
 - [x] Installed on the user's PC (2.0.0, backup of 1.6.0 in Programs\ShinyForge-backup-1.6.0) - the user tries it
 
 ## Log
+- 2026-12-01 (FullDex side session, user's go-ahead): mGBA saves for the Game Boy / Game Boy Color games - `MgbaService` (ROM header -> game, save beside the ROM, Switch over FTP), `MgbaWindow`, mGBA button on GB/GBC pages, SaveService pairs GB saves by the ROM beside them, SelfTest `mgba`; live-tested on the Switch (Crystal). Uncommitted until the user says.
 - 2026-11-29: stage 1 finished (file splits, bug review); all SelfTest modes pass; 2.0.0 installer built.
 - 2026-11-29: stages 1-3 done; WinForms deleted; projects are now ShinyForge.Core (library) + ShinyForge (Avalonia app); SelfTest/XTest use the library; build.ps1 builds the new app.
 - 2026-11-29: baseline committed, branch created.

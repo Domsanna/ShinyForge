@@ -3152,5 +3152,83 @@ if (tests.Contains("fulldex"))
 
 }
 
+// mGBA (Game Boy / Game Boy Color): games told apart by the ROM header, the save beside each ROM, saves read from the Switch.
+if (tests.Contains("mgba"))
+{
+    byte[] Header(string title)
+    {
+        var b = new byte[0x8000];
+        var t = System.Text.Encoding.ASCII.GetBytes(title);
+        Array.Copy(t, 0, b, 0x134, Math.Min(16, t.Length));
+        return b;
+    }
+    var titles = new (string Title, string? Id)[]
+    {
+        ("POKEMON RED", "gb_red"), ("POKEMON BLUE", "gb_blue"), ("POKEMON YELLOW", "gb_yellow"), ("POKEMON GREEN", "gb_green"),
+        ("POKEMON ROT", "gb_red"), ("POKEMON BLEU", "gb_blue"), ("POKEMON_GLDAAUE", "gbc_gold"), ("POKEMON_GLDAAUF", "gbc_gold"),
+        ("POKEMON_SLVAAXE", "gbc_silver"), ("PM_CRYSTAL\0BYTE", "gbc_crystal"), ("POKEMON PINBALL", null), ("TETRIS", null),
+    };
+    var wrongTitles = titles.Where(x => MgbaService.GameIdOfHeader(Header(x.Title)) != x.Id).Select(x => x.Title).ToList();
+    Check(wrongTitles.Count == 0, $"mGBA: {titles.Length} ROM headers read right (Red/Blue/Yellow/Green in other languages, Gold/Silver/Crystal by game code)" +
+        (wrongTitles.Count > 0 ? ": " + string.Join(", ", wrongTitles) : ""));
+    var gbGames = GameCatalog.All.Where(g => g.Platform is Platform.GB or Platform.GBC).ToList();
+    Check(gbGames.Count == 7 && gbGames.All(MgbaService.Supports) && !MgbaService.Supports(GameCatalog.Get("gba_emerald")) && !MgbaService.Supports(GameCatalog.Get("nds_black")),
+        $"mGBA: the {gbGames.Count} Game Boy / Game Boy Color games, no GBA or DS game");
+
+    // a ROMs folder as mGBA keeps it: each save beside its ROM, under the ROM's name
+    var root = Path.Combine(work, "mgba");
+    if (Directory.Exists(root)) Directory.Delete(root, true);
+    var roms = Path.Combine(root, "roms");
+    Directory.CreateDirectory(roms);
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Red.gb"), Header("POKEMON RED"));
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Blue.gb"), Header("POKEMON BLUE"));
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Gold.gbc"), Header("POKEMON_GLDAAUE"));
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Crystal.gbc"), Header("PM_CRYSTAL\0BYTE"));
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Silver.gbc"), Header("POKEMON_SLVAAXE"));
+    File.WriteAllBytes(Path.Combine(roms, "Pokemon Green.gb"), Header("POKEMON GREEN"));   // no save yet
+    byte[]? gen1 = null;
+    try { gen1 = BlankSaveFile.Get(GameVersion.RD, "RED").Write().ToArray(); } catch (Exception e) { Console.WriteLine($"   no blank Gen 1 save ({e.GetType().Name})"); }
+    var gsc = Path.Combine(devFiles, "RoCs-PC-master", "RoCs-PC-master", "03 - Gen II - GSC Collection", "Save Data");
+    if (gen1 != null)
+    {
+        File.WriteAllBytes(Path.Combine(roms, "Pokemon Red.sav"), gen1);
+        File.WriteAllBytes(Path.Combine(roms, "Pokemon Blue.sav"), gen1);   // the same bytes: only the ROM tells them apart
+    }
+    foreach (var n in new[] { "Pokemon Gold.sav", "Pokemon Crystal.sav" })
+        if (File.Exists(Path.Combine(gsc, n))) File.Copy(Path.Combine(gsc, n), Path.Combine(roms, n));
+    // Silver gets Gold's very bytes: a Gold and a Silver save are one format, only the ROM beside it tells them apart
+    if (File.Exists(Path.Combine(gsc, "Pokemon Gold.sav"))) File.Copy(Path.Combine(gsc, "Pokemon Gold.sav"), Path.Combine(roms, "Pokemon Silver.sav"));
+    var folders = new[] { roms };
+    var copyRoot = Path.Combine(root, "switch-copies");
+    string Names(IEnumerable<FoundSave> s) => string.Join(", ", s.Select(x => Path.GetFileName(x.Path)));
+    foreach (var (id, file) in new[] { ("gb_red", "Pokemon Red.sav"), ("gb_blue", "Pokemon Blue.sav"), ("gbc_gold", "Pokemon Gold.sav"), ("gbc_silver", "Pokemon Silver.sav"), ("gbc_crystal", "Pokemon Crystal.sav") })
+    {
+        if (!File.Exists(Path.Combine(roms, file)) || !SaveUtil.TryGetSaveFile(Path.Combine(roms, file), out _)) { Console.WriteLine($"   {file}: no readable test save - left out"); continue; }
+        var g = GameCatalog.Get(id);
+        var mg = MgbaService.FindSaves(g, folders, copyRoot);
+        var sv = SaveService.FindSaves(roms, g);
+        Check(mg.Count == 1 && Path.GetFileName(mg[0].Path) == file && sv.Count == 1 && Path.GetFileName(sv[0].Path) == file,
+            $"mGBA ROMs folder: {g.Title} finds {file} only (mGBA: {Names(mg)}; game folder scan: {Names(sv)})");
+    }
+    var green = MgbaService.RomsFor(GameCatalog.Get("gb_green"), folders);
+    Check(green.Count == 1 && !File.Exists(green[0].SavePath) && MgbaService.FindSaves(GameCatalog.Get("gb_green"), folders, copyRoot).Count == 0,
+        "mGBA: Green's ROM is found, with no save beside it yet");
+
+    // saves read from the Switch land in a folder per game
+    if (File.Exists(Path.Combine(gsc, "Pokemon Gold.sav")))
+    {
+        Directory.CreateDirectory(Path.Combine(copyRoot, "gbc_gold"));
+        File.Copy(Path.Combine(gsc, "Pokemon Gold.sav"), Path.Combine(copyRoot, "gbc_gold", "Pokemon Gold (Switch).sav"));
+        var gold = MgbaService.FindSaves(GameCatalog.Get("gbc_gold"), folders, copyRoot);
+        Check(gold.Count == 2 && MgbaService.FindSaves(GameCatalog.Get("gbc_silver"), folders, copyRoot).Count == 1,
+            $"mGBA: a save read from the Switch counts for its game only (Gold: {Names(gold)})");
+    }
+    var junk = Path.Combine(roms, "Pokemon Yellow.gbc");
+    File.WriteAllBytes(junk, Header("POKEMON YELLOW"));
+    File.WriteAllBytes(Path.ChangeExtension(junk, ".sav"), new byte[0x8000]);
+    Check(MgbaService.FindUnreadSaves(GameCatalog.Get("gb_yellow"), folders, copyRoot).Select(Path.GetFileName).SequenceEqual(new[] { "Pokemon Yellow.sav" }),
+        "mGBA: an empty save beside Yellow's ROM is reported, not listed");
+}
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures;
