@@ -161,6 +161,21 @@ public sealed class ConsoleFtp : IDisposable
         File.Move(part, localFile, true);
     }
 
+    /// <summary>
+    /// The first <paramref name="count"/> bytes of a file (a ROM's header) without downloading the rest. A server can't be
+    /// told to stop a transfer cleanly, so this connection is left unusable: use one of its own and dispose it after.
+    /// </summary>
+    public byte[] ReadStart(string path, int count)
+    {
+        using var data = OpenData();
+        Expect(Cmd($"RETR {path}"), 125, 150);
+        var buf = new byte[count];
+        var got = 0;
+        var s = data.GetStream();
+        while (got < count && s.Read(buf, got, count - got) is var n and > 0) got += n;
+        return buf[..got];
+    }
+
     // ------------------------------------------------------------------ writing (sys-botbase install only)
     /// <summary>Uploads a local file to <paramref name="path"/> (overwrites) and checks the size the server reports.</summary>
     public void Upload(string localFile, string path)

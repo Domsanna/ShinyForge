@@ -44,6 +44,8 @@ public static class FullDexService
     public static string AppDir => Path.Combine(AppPaths.ToolsDir, "FullDex");
     /// <summary>Saves read from a Switch over WiFi are copied here (one folder per FullDex folder on the SD card).</summary>
     public static string SwitchCopyDir => Path.Combine(AppPaths.DataDir, "FullDex Switch saves");
+    /// <summary>Saves read from beside the ROMs on a Switch (another emulator's, named after the ROM), one folder per game.</summary>
+    public static string SwitchRomSavesDir => Path.Combine(SwitchCopyDir, "beside the ROMs");
 
     // ------------------------------------------------------------------ games
     /// <summary>ShinyForge game → the game code FullDex's "--game" takes (the English cartridge's, as its list goes by).</summary>
@@ -84,6 +86,75 @@ public static class FullDexService
         var m = DsSave.Match(fileName);
         if (!m.Success) m = GbaSave.Match(fileName);
         return m.Success ? Stems[m.Groups["stem"].Value.ToLowerInvariant()] : null;
+    }
+
+    /// <summary>The ShinyForge game of a DS / GBA ROM header (DS game code at 0x0C, GBA at 0xAC; any language), or null.</summary>
+    public static string? GameIdOfHeader(ReadOnlySpan<byte> head, bool gba)
+    {
+        var at = gba ? 0xAC : 0x0C;
+        if (head.Length < at + 4) return null;
+        var code = System.Text.Encoding.ASCII.GetString(head.Slice(at, 4));
+        foreach (var (id, c) in Codes)
+            if (c[..3] == code[..3] && (GameCatalog.All.FirstOrDefault(g => g.Id == id)?.Platform == Platform.GBA) == gba) return id;
+        return null;
+    }
+
+    /// <summary>The game code of a DS / GBA ROM file ("IRBO"), or null.</summary>
+    public static string? CodeOfRom(string path)
+    {
+        try
+        {
+            var gba = path.EndsWith(".gba", StringComparison.OrdinalIgnoreCase);
+            using var s = File.OpenRead(path);
+            var head = new byte[0xB0];
+            if (s.Read(head, 0, head.Length) < head.Length) return null;
+            return System.Text.Encoding.ASCII.GetString(head, gba ? 0xAC : 0x0C, 4);
+        }
+        catch { return null; }
+    }
+
+    private static string? GameIdOfRom(string path)
+    {
+        try
+        {
+            var gba = path.EndsWith(".gba", StringComparison.OrdinalIgnoreCase);
+            using var s = File.OpenRead(path);
+            var head = new byte[0xB0];
+            return s.Read(head, 0, head.Length) < head.Length ? null : GameIdOfHeader(head, gba);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// The save FullDex plays for a game and cartridge: "black.sav" for an English Black, "heartgold-fr.sav" for a French
+    /// HeartGold, "rubyde.sav" for a German Ruby (from the game code's last letter).
+    /// </summary>
+    public static string SaveNameFor(Game game, string? romCode = null)
+    {
+        var stem = Stems.First(s => s.Value == game.Id).Key;
+        var lang = (romCode is { Length: 4 } ? romCode[3] : 'E') switch
+        {
+            'F' => "fr", 'S' => "es", 'D' => "de", 'I' => "it", 'J' => "jp", 'K' => "ko", _ => "",
+        };
+        if (lang.Length == 0) return stem + ".sav";
+        return game.Platform == Platform.GBA ? stem + lang + ".sav" : $"{stem}-{lang}.sav";
+    }
+
+    /// <summary>
+    /// The game of a save named after a ROM ("Pokemon Black.sav" beside "Pokemon Black.nds" - another emulator's, or a
+    /// cartridge dump), by the ROM's header; for one read from a Switch, the game folder it was copied into. Else null.
+    /// </summary>
+    public static string? GameIdOfRomSave(string savePath)
+    {
+        var dir = Path.GetDirectoryName(savePath);
+        if (dir == null) return null;
+        var stem = Path.GetFileNameWithoutExtension(savePath);
+        foreach (var ext in new[] { ".nds", ".gba", ".NDS", ".GBA" })
+            if (File.Exists(Path.Combine(dir, stem + ext))) return GameIdOfRom(Path.Combine(dir, stem + ext));
+        var parent = Path.GetFileName(dir);
+        if (Path.GetFullPath(Path.GetDirectoryName(dir) ?? "").Equals(Path.GetFullPath(SwitchRomSavesDir), StringComparison.OrdinalIgnoreCase) && Codes.ContainsKey(parent))
+            return parent;
+        return null;
     }
 
     /// <summary>The language a FullDex save name says ("FR" for heartgold-fr.sav, "DE" for rubyde.sav), "" for the English one.</summary>
@@ -167,6 +238,58 @@ public static class FullDexService
         if (dir == null) return null;
         var chosen = ConfigValue(dir, "roms_folder");
         return Directory.Exists(chosen) ? chosen : Path.Combine(dir, "roms");
+    }
+
+    /// <summary>FullDex's ROMs folder on this computer and on a Switch SD card in a card reader (/switch/pokemon-*-wide/roms).</summary>
+    public static List<string> RomFolders(string? app = null)
+    {
+        var list = new List<string>();
+        if (RomsFolder(app) is { } r) list.Add(r);
+        list.AddRange(SdCardFolders().Where(f => !f.EndsWith("saves")).Select(f => Path.Combine(f, "roms")));
+        return list.Distinct(PathComparer).Where(Directory.Exists).ToList();
+    }
+
+    /// <summary>
+    /// This game's saves named after its ROM, beside the ROM ("Pokemon Black.sav" by "Pokemon Black.nds"): another emulator's
+    /// or a cartridge dump's. FullDex doesn't play these - it plays its own (<see cref="SaveNameFor"/>) in its saves folder.
+    /// Also the ones read from beside the ROMs on a Switch. Readable ones and unreadable ones apart.
+    /// </summary>
+    public static (List<FoundSave> Saves, List<string> Unread) FindRomNamedSaves(Game game, IEnumerable<string>? romFolders = null, string? copyRoot = null)
+    {
+        var files = new List<string>();
+        foreach (var folder in romFolders ?? RomFolders())
+            foreach (var rom in RomsFor(game, folder))
+                foreach (var sav in new[] { Path.ChangeExtension(rom, ".sav"), Path.ChangeExtension(rom, ".SAV") })
+                    if (File.Exists(sav)) { files.Add(sav); break; }
+        var copies = Path.Combine(copyRoot ?? SwitchRomSavesDir, game.Id);
+        if (Directory.Exists(copies)) files.AddRange(Directory.EnumerateFiles(copies, "*.sav"));
+        var saves = new List<FoundSave>();
+        var unread = new List<string>();
+        foreach (var f in files.Distinct(PathComparer))
+            try
+            {
+                if (SaveUtil.TryGetSaveFile(f, out var sav) && sav != null) saves.Add(new FoundSave(f, sav));
+                else unread.Add(f);
+            }
+            catch { unread.Add(f); }
+        return (saves.OrderByDescending(s => File.GetLastWriteTime(s.Path)).ToList(), unread);
+    }
+
+    /// <summary>
+    /// The warning when FullDex would start this game from nothing although the player has a saved game: its own save is
+    /// missing or empty, but a save named after the ROM holds the progress. Null when there's nothing to warn about.
+    /// </summary>
+    public static string? NotPlayingWarning(Game game, IReadOnlyCollection<FoundSave> own, IReadOnlyCollection<string> ownUnread, IReadOnlyCollection<FoundSave> romNamed)
+    {
+        if (own.Count > 0 || romNamed.Count == 0) return null;
+        var best = romNamed.First();
+        var dir = Path.GetDirectoryName(best.Path) ?? "";
+        var rom = new[] { ".nds", ".gba", ".NDS", ".GBA" }.Select(e => Path.ChangeExtension(best.Path, e)).FirstOrDefault(File.Exists);
+        var name = SaveNameFor(game, rom != null ? CodeOfRom(rom) : null);
+        var state = ownUnread.Count > 0 ? $"its own save ({Path.GetFileName(ownUnread.First())}) is empty" : $"it has no save of its own ({name}) yet";
+        return $"FullDex isn't playing your saved game: {state}, so it starts Pokémon {game.Title} from the beginning. Your progress is in " +
+               $"{Path.GetFileName(best.Path)} ({best.Save.OT}, {best.Save.PlayedHours}h {best.Save.PlayedMinutes:00}m). To play it in FullDex: close FullDex, " +
+               $"then copy {Path.GetFileName(best.Path)} into FullDex's saves folder as {name} (on the Switch: {SwitchFolder}/saves/{name}).";
     }
 
     /// <summary>
@@ -375,21 +498,12 @@ public static class FullDexService
         try { files = Directory.EnumerateFiles(romsFolder, gba ? "*.gba" : "*.nds", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive }).ToList(); }
         catch { return result; }
         foreach (var f in files)
-            try
-            {
-                using var s = File.OpenRead(f);
-                var head = new byte[0xB0];
-                if (s.Read(head, 0, head.Length) < head.Length) continue;
-                var at = gba ? 0xAC : 0x0C;
-                var c = System.Text.Encoding.ASCII.GetString(head, at, 4);
-                if (c[..3] == code[..3]) result.Add(f);   // any language (the 4th letter)
-            }
-            catch { }
+            if (GameIdOfRom(f) == game.Id) result.Add(f);   // any language (the code's 4th letter)
         return result;
     }
 
     // ------------------------------------------------------------------ the Switch (homebrew FullDex) over WiFi
-    public sealed record SwitchCopy(int Folders, int Saves, List<string> Files);
+    public sealed record SwitchCopy(int Folders, int Saves, List<string> Files, int RomSaves = 0);
 
     /// <summary>
     /// Reads FullDex's saves from a Switch's SD card over FTP (ftpd / Checkpoint's server): /switch/pokemon-ds-wide/saves
@@ -427,6 +541,32 @@ public static class FullDexService
             }
         }
         if (seen == 0) throw new IOException($"FullDex isn't on this Switch's SD card (no {SwitchFolder} folder).");
-        return new SwitchCopy(seen, files.Count, files);
+
+        // saves named after the ROMs, beside them in the ROMs folders (another emulator's): each ROM's header says its game.
+        // Reading only a header leaves an FTP connection unusable, so each header gets a connection of its own.
+        var romSaves = 0;
+        foreach (var app in folders.Where(f => f.EndsWith("/saves")).Select(f => f[..^"/saves".Length]))
+        {
+            var remote = app + "/roms";
+            List<FtpEntry> list;
+            try { list = ftp.List(remote); } catch (FtpException) { continue; }
+            var names = list.Where(f => !f.IsDir).GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            foreach (var rom in names.Values.Where(f => f.Name.EndsWith(".nds", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".gba", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!names.TryGetValue(Path.GetFileNameWithoutExtension(rom.Name) + ".sav", out var save)) continue;
+                progress?.Invoke($"Reading {remote}/{rom.Name}'s header from the Switch...");
+                byte[] head;
+                using (var one = ConsoleFtp.Connect(host, port)) head = one.ReadStart($"{remote}/{rom.Name}", 0xB0);
+                var id = GameIdOfHeader(head, rom.Name.EndsWith(".gba", StringComparison.OrdinalIgnoreCase));
+                if (id == null || (game != null && id != game.Id)) continue;
+                var target = Path.Combine(localRoot == SwitchCopyDir ? SwitchRomSavesDir : Path.Combine(localRoot, "beside the ROMs"), id, save.Name);
+                progress?.Invoke($"Reading {remote}/{save.Name} from the Switch...");
+                ftp.Download($"{remote}/{save.Name}", target);
+                if (save.ModifiedUtc is { } t) try { File.SetLastWriteTimeUtc(target, t); } catch { }
+                files.Add(target);
+                romSaves++;
+            }
+        }
+        return new SwitchCopy(seen, files.Count - romSaves, files, romSaves);
     }
 }

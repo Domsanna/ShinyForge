@@ -3148,6 +3148,35 @@ if (tests.Contains("fulldex"))
     var em = FullDexService.RomsFor(GameCatalog.Get("gba_emerald"), roms).Select(Path.GetFileName).ToList();
     Check(b2.SequenceEqual(new[] { "my black 2 (fr).nds" }) && w2.SequenceEqual(new[] { "w2.NDS" }) && em.SequenceEqual(new[] { "emerald.gba" }),
         $"FullDex ROMs folder: ROMs found by their game code (Black 2: {string.Join(",", b2)}; White 2: {string.Join(",", w2)}; Emerald: {string.Join(",", em)})");
+    // saves named after the ROM, beside it (another emulator's): FullDex doesn't play them, ShinyForge lists and warns
+    Check(FullDexService.SaveNameFor(GameCatalog.Get("nds_black"), "IRBO") == "black.sav" && FullDexService.SaveNameFor(GameCatalog.Get("nds_heartgold"), "IPKF") == "heartgold-fr.sav"
+          && FullDexService.SaveNameFor(GameCatalog.Get("gba_ruby"), "AXVD") == "rubyde.sav" && FullDexService.SaveNameFor(GameCatalog.Get("gba_emerald")) == "emerald.sav",
+        "FullDex: the save it plays for a cartridge (black.sav, heartgold-fr.sav, rubyde.sav, emerald.sav)");
+    var bwSave = Path.Combine(rocs, "14 - Gen V - BW Collection", "Save Data", "Pokemon Black.sav");
+    if (File.Exists(bwSave))
+    {
+        var bw = Path.Combine(work, "fulldex", "rom-named");
+        if (Directory.Exists(bw)) Directory.Delete(bw, true);
+        Directory.CreateDirectory(bw);
+        void Nds(string name, string code) { var b = new byte[0x200]; System.Text.Encoding.ASCII.GetBytes(code).CopyTo(b, 0x0C); File.WriteAllBytes(Path.Combine(bw, name), b); }
+        Nds("Pokemon Black.nds", "IRBO"); Nds("Pokemon White.nds", "IRAO");
+        File.Copy(bwSave, Path.Combine(bw, "Pokemon Black.sav"));
+        File.Copy(bwSave, Path.Combine(bw, "Pokemon White.sav"));   // the same bytes: only the ROM beside it says White
+        var black = GameCatalog.Get("nds_black");
+        var white = GameCatalog.Get("nds_white");
+        var rb = FullDexService.FindRomNamedSaves(black, new[] { bw }, Path.Combine(bw, "none"));
+        var rw = FullDexService.FindRomNamedSaves(white, new[] { bw }, Path.Combine(bw, "none"));
+        var scan = SaveService.FindSaves(bw, black);
+        Check(rb.Saves.Select(s => Path.GetFileName(s.Path)).SequenceEqual(new[] { "Pokemon Black.sav" }) && rw.Saves.Select(s => Path.GetFileName(s.Path)).SequenceEqual(new[] { "Pokemon White.sav" })
+              && scan.Select(s => Path.GetFileName(s.Path)).SequenceEqual(new[] { "Pokemon Black.sav" }),
+            $"FullDex: saves named after the ROM are found and told apart by the ROM (Black: {string.Join(",", rb.Saves.Select(s => Path.GetFileName(s.Path)))}; " +
+            $"White: {string.Join(",", rw.Saves.Select(s => Path.GetFileName(s.Path)))}; game folder scan: {string.Join(",", scan.Select(s => Path.GetFileName(s.Path)))})");
+        var warn = FullDexService.NotPlayingWarning(black, Array.Empty<FoundSave>(), new[] { Path.Combine(bw, "black.sav") }, rb.Saves);
+        var warnNone = FullDexService.NotPlayingWarning(black, Array.Empty<FoundSave>(), Array.Empty<string>(), rb.Saves);
+        var quiet = FullDexService.NotPlayingWarning(black, rb.Saves, Array.Empty<string>(), rb.Saves);
+        Check(warn != null && warn.Contains("is empty") && warn.Contains("as black.sav") && warnNone != null && warnNone.Contains("no save of its own") && quiet == null,
+            "FullDex: warns when its own save is empty or missing but a save named after the ROM has the progress (and not when its own is fine)");
+    }
     Check(FullDexService.AppAsset == "pokemon-ds-wide-pc-windows-x86_64.zip", $"FullDex download for this PC: {FullDexService.AppAsset}");
 
 }

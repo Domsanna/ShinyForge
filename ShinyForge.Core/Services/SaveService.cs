@@ -31,18 +31,20 @@ public static class SaveService
                 var fullDex = FullDexService.GameIdOfSave(info.Name);
                 if (game is not null && fullDex is not null && fullDex != game.Id)
                     continue;
-                // mGBA keeps a Game Boy save beside its ROM ("Pokemon Red.sav" by "Pokemon Red.gb"): a Red and a Blue save are
-                // the same format, the ROM's header tells them apart
-                var gb = game is not null && MgbaService.Supports(game) && info.Extension.Equals(".sav", StringComparison.OrdinalIgnoreCase)
-                    ? MgbaService.GameIdOfSave(file) : null;
-                if (gb is not null && gb != game!.Id)
+                // a save beside its ROM, named after it ("Pokemon Red.sav" by "Pokemon Red.gb", "Pokemon Black.sav" by
+                // "Pokemon Black.nds"): a Red and a Blue save (or a Black and a White one) are the same format, the ROM's
+                // header tells them apart
+                var paired = game is null || !info.Extension.Equals(".sav", StringComparison.OrdinalIgnoreCase) ? null
+                    : MgbaService.Supports(game) ? MgbaService.GameIdOfSave(file)
+                    : FullDexService.Supports(game) ? FullDexService.GameIdOfRomSave(file) : null;
+                if (paired is not null && paired != game!.Id)
                     continue;
                 if (info.FullName.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase))
                     continue;
                 // No size pre-filter: Switch saves (SwSh, SV, Z-A...) have variable sizes and are recognised by content.
                 if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav is null)
                     continue;
-                if (game is null || fullDex == game.Id || gb == game.Id || game.Versions.Contains(sav.Version) || game.Versions.Any(v => v.Contains(sav.Version)) || IsSameFamily(game, sav))
+                if (game is null || fullDex == game.Id || paired == game.Id || game.Versions.Contains(sav.Version) || game.Versions.Any(v => v.Contains(sav.Version)) || IsSameFamily(game, sav))
                     result.Add(new FoundSave(file, sav));
             }
             catch (Exception e) { AppPaths.Log($"Save probe failed for {file}: {e.Message}"); }

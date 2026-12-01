@@ -103,7 +103,7 @@ public sealed class FullDexWindow : Window
                 var folders = FullDexService.SaveFolders(app);
                 return (App: app, Version: FullDexService.InstalledVersion(app), Roms: FullDexService.RomsFolder(app),
                         Rom: FullDexService.RomsFor(_game, FullDexService.RomsFolder(app)), Saves: FullDexService.FindSaves(_game, folders),
-                        Unread: FullDexService.FindUnreadSaves(_game, folders));
+                        Unread: FullDexService.FindUnreadSaves(_game, folders), RomNamed: FullDexService.FindRomNamedSaves(_game, FullDexService.RomFolders(app)));
             });
             _app.Foreground = Skin.B(r.App != null ? Skin.Good : Skin.Warn);
             _app.Text = r.App != null
@@ -115,13 +115,16 @@ public sealed class FullDexWindow : Window
             _rom.Text = r.App == null ? ""
                 : r.Rom.Count > 0 ? $"ROM: {string.Join(", ", r.Rom.Select(Path.GetFileName))}  ({r.Roms})"
                 : $"No Pokémon {_game.Title} ROM in FullDex's ROMs folder yet ({r.Roms}) - put your own dump there. FullDex opens on its game list until then.";
-            _found = r.Saves;
+            // FullDex's own saves first, then the ones named after the ROM (another emulator's - FullDex doesn't play those)
+            _found = r.Saves.Concat(r.RomNamed.Saves).ToList();
             _saves.ItemsSource = r.Saves.Select(s =>
             {
                 var lang = FullDexService.LanguageOfSave(Path.GetFileName(s.Path));
                 return $"{Path.GetFileName(s.Path)}{(lang.Length > 0 ? $" ({lang})" : "")}  -  {s.Save.OT}, {s.Save.PlayedHours}h {s.Save.PlayedMinutes:00}m, " +
                        $"saved {File.GetLastWriteTime(s.Path):yyyy-MM-dd HH:mm}  -  {Path.GetDirectoryName(s.Path)}";
-            }).ToList();
+            }).Concat(r.RomNamed.Saves.Select(s =>
+                $"{Path.GetFileName(s.Path)} (named after the ROM - not the one FullDex plays)  -  {s.Save.OT}, {s.Save.PlayedHours}h {s.Save.PlayedMinutes:00}m, " +
+                $"saved {File.GetLastWriteTime(s.Path):yyyy-MM-dd HH:mm}  -  {Path.GetDirectoryName(s.Path)}")).ToList();
             if (_found.Count > 0) _saves.SelectedIndex = 0;
             _useSave.IsEnabled = _found.Count > 0;
             var unread = r.Unread.Count == 0 ? ""
@@ -130,8 +133,11 @@ public sealed class FullDexWindow : Window
             var text = (keep != null ? keep + "\n" : "") + (r.Saves.Count > 0
                 ? $"{r.Saves.Count} FullDex save(s) of Pokémon {_game.Title} found (newest first)."
                 : r.Unread.Count > 0 ? $"No readable FullDex save of Pokémon {_game.Title} yet."
-                : $"No FullDex save of Pokémon {_game.Title} found yet - FullDex writes one when you save in the game.") + unread;
-            SetStatus(text, r.Saves.Count == 0 && r.Unread.Count > 0 ? Skin.Warn : Skin.Accent2);
+                : $"No FullDex save of Pokémon {_game.Title} found yet - FullDex writes one when you save in the game.")
+                + (r.RomNamed.Saves.Count > 0 ? $" {r.RomNamed.Saves.Count} save(s) named after the ROM." : "");
+            var warning = FullDexService.NotPlayingWarning(_game, r.Saves, r.Unread, r.RomNamed.Saves);
+            text += warning != null ? "\n" + warning : unread;
+            SetStatus(text, warning != null || (r.Saves.Count == 0 && r.Unread.Count > 0) ? Skin.Warn : Skin.Accent2);
         }
         catch (Exception e) { SetStatus("Couldn't look for FullDex: " + e.Message, Skin.Warn); }
         finally { _busy = false; }
@@ -196,10 +202,11 @@ public sealed class FullDexWindow : Window
                 if (await Task.Run(() => ConsoleSdService.FindPort(host)) is { } port)
                 {
                     var r = await Task.Run(() => FullDexService.CopyFromSwitch(host, port, _game, s => Dialogs.Ui(() => _status.Text = s)));
-                    result = r.Saves > 0
-                        ? $"✔ Copied {r.Saves} save file(s) of Pokémon {_game.Title} from FullDex on the Switch (nothing on the Switch was changed)."
+                    result = r.Saves + r.RomSaves > 0
+                        ? $"✔ Copied {r.Saves} FullDex save file(s)" + (r.RomSaves > 0 ? $" and {r.RomSaves} save(s) named after the ROM" : "") +
+                          $" of Pokémon {_game.Title} from the Switch (nothing on the Switch was changed)."
                         : $"FullDex is on the Switch, but it has no save of Pokémon {_game.Title} yet.";
-                    SetStatus(result, r.Saves > 0 ? Skin.Good : Skin.Warn);
+                    SetStatus(result, r.Saves + r.RomSaves > 0 ? Skin.Good : Skin.Warn);
                     break;
                 }
                 var answer = await Dialogs.Show(this, ConsoleSdService.HowToTurnOn(true, ip), "ShinyForge - read FullDex's saves from the Switch",
