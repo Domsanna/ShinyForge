@@ -35,12 +35,21 @@ public sealed class MainWindow : Window
         // ---- header
         var logo = new Image { Width = 42, Height = 42, Source = App.LoadBitmap(Path.Combine(AppPaths.AssetsDir, "ShinyForge.png")) };
         _back.Click += (_, _) => GoBack();
-        var left = new StackPanel
+        // the page's name takes the room the buttons on the right leave, and ends in "..." on a narrow window instead of
+        // running under them
+        var name = Skin.T("ShinyForge", 22, Skin.Text, FontWeight.Bold, false);
+        var left = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+        foreach (var c in new Control[] { logo, name, _back })
         {
-            Orientation = Orientation.Horizontal, Spacing = 14, VerticalAlignment = VerticalAlignment.Center,
-            Children = { logo, Skin.T("ShinyForge", 22, Skin.Text, FontWeight.Bold, false), _back, _crumb },
-        };
+            c.Margin = new Thickness(0, 0, 14, 0);
+            c.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(c, Dock.Left);
+            left.Children.Add(c);
+        }
+        left.Children.Add(_crumb);
         _crumb.VerticalAlignment = VerticalAlignment.Center;
+        _crumb.TextWrapping = TextWrapping.NoWrap;
+        _crumb.TextTrimming = TextTrimming.CharacterEllipsis;
         var guide = new FancyButton("Guide", Skin.GlyphHelp, Skin.PanelHi);
         guide.Click += async (_, _) => await OpenUserGuide();
         var stats = new FancyButton("Hunts", Skin.GlyphInfo, Skin.PanelHi);

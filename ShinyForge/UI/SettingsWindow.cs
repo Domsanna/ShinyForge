@@ -143,7 +143,8 @@ public sealed class SettingsWindow : Window
         Content = new DockPanel { Children = { bottom, new ScrollViewer { Content = body } } };
     }
 
-    private static TextBlock Label(string t) { var l = Skin.T(t, 13, Skin.Text, wrap: false); l.Width = 290; l.VerticalAlignment = VerticalAlignment.Center; return l; }
+    // a label wraps onto a second line rather than running into the box beside it
+    private static TextBlock Label(string t) { var l = Skin.T(t, 13, Skin.Text, wrap: true); l.Width = 290; l.VerticalAlignment = VerticalAlignment.Center; return l; }
 
     private void Apply() { foreach (var a in _apply) a(); }
 

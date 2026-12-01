@@ -53,7 +53,11 @@ public sealed partial class GamePage : UserControl, IDisposable
                   "from your save into a 'Pokemon Home' folder and get a Game Info report.", 13, Skin.Muted);
         info.Margin = new Thickness(20, 24, 20, 0);
         info.MaxWidth = 640;
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 4, 0, 0), Children = { new GameTile(game, large: true), info } };
+        info.HorizontalAlignment = HorizontalAlignment.Left;
+        // the description wraps into the room beside the game's tile (a narrow window used to cut it off)
+        var tile = new GameTile(game, large: true);
+        DockPanel.SetDock(tile, Dock.Left);
+        var header = new DockPanel { Margin = new Thickness(14, 4, 0, 0), Children = { tile, info } };
         if (game.AutomationOnly)
         {
             Content = new ScrollViewer { Content = new StackPanel { Children = { header, BuildAutomationCards() } } };

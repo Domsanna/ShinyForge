@@ -40,7 +40,7 @@ public sealed class HomeSorterWindow : Window
         Title = "ShinyForge - Pokémon HOME Box Sorter";
         Icon = App.Icon;
         Width = 1400; Height = 900;
-        MinWidth = 1000; MinHeight = 600;
+        MinWidth = 1220; MinHeight = 600;   // the options column is 850 wide; the buttons and live picture need the rest
         Background = Skin.B(Skin.Bg);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         if (!_o.ImportedFromPa && HomeSorterOptions.ImportFromPokemonAutomation(_o) is { } imported) _status.Text = imported;

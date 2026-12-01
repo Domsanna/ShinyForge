@@ -27,7 +27,7 @@ public sealed partial class GamePage
             AppSettings.Current.Save();
             ScanSaves();
         };
-        card.Body.Children.Add(Skin.Row(_folderBox, browse));
+        card.Body.Children.Add(Skin.Field(null, _folderBox, browse));
         var scan = new FancyButton("Find save", Skin.GlyphSync, Skin.PanelHi);
         scan.Click += (_, _) => ScanSaves();
         var export = new FancyButton("Export Pokémon + Game Info", Skin.GlyphDownload, Skin.Accent);

@@ -2635,6 +2635,10 @@ if (tests.Contains("ui"))
         var lines = File.Exists(log) ? File.ReadAllLines(log) : Array.Empty<string>();
         foreach (var l in lines) Console.WriteLine("   " + l);
         Check(done && lines.Contains("ALL SCREENS RENDERED"), $"every page and window rendered ({lines.Count(l => l.StartsWith("rendered"))} pictures in {shots})");
+        var overlaps = lines.Where(l => l.StartsWith("OVERLAP")).ToList();
+        Check(done && overlaps.Count == 0, $"no text or button overlaps, spills out of its box or is cut off - at the normal and the smallest window size " +
+            $"({lines.Where(l => l.Contains("checked for overlap")).Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0)} texts / controls checked)" +
+            (overlaps.Count > 0 ? ": " + string.Join("; ", overlaps.Take(5)) : ""));
     }
 }
 

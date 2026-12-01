@@ -13,6 +13,9 @@ namespace ShinyForge.UI;
 /// <summary>The game page: recording the hunt and saving shiny clips.</summary>
 public sealed partial class GamePage
 {
+    /// <summary>The Record card's labels, one width so the boxes line up.</summary>
+    private static TextBlock Label(string t) { var l = Skin.T(t, 13, Skin.Text, wrap: false); l.MinWidth = 50; return l; }
+
     private Card BuildRecordCard()
     {
         var card = new Card(Skin.GlyphRecord, "Record Gameplay", Skin.Bad);
@@ -20,8 +23,9 @@ public sealed partial class GamePage
         _recStatus = Info("Looking for capture devices...");
         _recFolder = Skin.Input(_gs.RecordingFolder, 330);
         _segments = Skin.Combo(new[] { "5", "10", "15", "20", "30" }, _gs.SegmentMinutes.ToString(), 100);
-        var sourceRow = Skin.Row(Skin.T("Video", 13, Skin.Text, wrap: false));
-        var audioRow = Skin.Row(Skin.T("Audio", 13, Skin.Text, wrap: false));
+        // Video / Audio get their lists when the capture devices are found (below)
+        var sourceRow = new ContentControl();
+        var audioRow = new ContentControl();
         card.Body.Children.Add(sourceRow);
         card.Body.Children.Add(audioRow);
         var frames = ConsoleFrames.For(_game.Platform).ToList();
@@ -35,13 +39,13 @@ public sealed partial class GamePage
         overlayNames.AddRange(frames.Select(FrameName));
         overlayNames.Add("No frame");
         _overlay = Skin.Combo(overlayNames, overlayNames[Math.Max(0, _overlayKeys.IndexOf(_gs.Overlay))], 420);
-        card.Body.Children.Add(Skin.Row(Skin.T("Frame", 13, Skin.Text, wrap: false), _overlay));
+        card.Body.Children.Add(Skin.Field(Label("Frame"), _overlay));
         _crop = new CheckBox { Content = "Cut the black border around DS / Game Boy pictures", IsChecked = _gs.CropToGame };
         if (!_game.IsSwitch && _game.Platform != Platform.N3DS) card.Body.Children.Add(_crop);
         card.Body.Children.Add(Skin.Row(Skin.T("Segment length (minutes)", 13, Skin.Text, wrap: false), _segments));
         var browse = new FancyButton("Browse", Skin.GlyphFolder, Skin.PanelHi);
         browse.Click += async (_, _) => { if (await Dialogs.PickFolder(this, "Where should recordings be saved?", _recFolder.Text) is { } f) _recFolder.Text = f; };
-        card.Body.Children.Add(Skin.Row(Skin.T("Folder", 13, Skin.Text, wrap: false), _recFolder, browse));
+        card.Body.Children.Add(Skin.Field(Label("Folder"), _recFolder, browse));
         _recButton = new FancyButton("Start recording", Skin.GlyphRecord, Color.FromRgb(190, 30, 50));
         _recButton.Click += async (_, _) => await ToggleRecording();
         if (_game.IsSwitch && AppSettings.Current.SwitchUsb)
@@ -88,8 +92,8 @@ public sealed partial class GamePage
             var defAudio = !string.IsNullOrEmpty(_gs.AudioDevice) && audios.Contains(_gs.AudioDevice) ? _gs.AudioDevice : RecordingService.DefaultAudio(def, audios);
             _audio = Skin.Combo(audios, defAudio, 420);
             _source.SelectionChanged += (_, _) => _audio.SelectedItem = RecordingService.DefaultAudio(Sel(_source) ?? "", audios);
-            sourceRow.Children.Add(_source);
-            audioRow.Children.Add(_audio);
+            sourceRow.Content = Skin.Field(Label("Video"), _source);
+            audioRow.Content = Skin.Field(Label("Audio"), _audio);
             _recStatus.Text = "Not recording.";
         }));
         return card;

@@ -58,6 +58,28 @@ public static class Skin
     }
 
     /// <summary>
+    /// A label, a box and buttons after it (Browse...) on one line, where the box takes the room that's left - up to its
+    /// normal width - so on a narrow window it gets narrower instead of pushing the row out of its card.
+    /// </summary>
+    public static Grid Field(Control? label, Control box, params Control[] after)
+    {
+        var width = double.IsNaN(box.Width) ? 400 : box.Width;
+        var g = new Grid { Margin = new Thickness(0, 4) };
+        if (label != null) { g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)); label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(0, 0, 8, 0); }
+        g.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = width });
+        foreach (var _ in after) g.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        g.ColumnDefinitions.Add(new ColumnDefinition(0, GridUnitType.Star));   // what's left over stays empty, at the end
+        var col = 0;
+        if (label != null) { Grid.SetColumn(label, col++); g.Children.Add(label); }
+        box.Width = double.NaN;
+        box.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetColumn(box, col++);
+        g.Children.Add(box);
+        foreach (var a in after) { a.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(a, col++); g.Children.Add(a); }
+        return g;
+    }
+
+    /// <summary>
     /// A row of buttons (or other controls) that wraps onto more lines. The gaps come from the panel itself, so a button added
     /// to the row later (<c>row.Children.Add</c> / <c>Insert</c>) is spaced like the others instead of touching its neighbour.
     /// </summary>
@@ -83,7 +105,17 @@ public static class Skin
     public static ComboBox Combo(IEnumerable<string> items, string? selected, double width = 300)
     {
         var list = items.ToList();
-        var cb = new ComboBox { ItemsSource = list, Width = width, Background = B(PanelHi), Foreground = B(Text), FontSize = 13 };
+        var cb = new ComboBox
+        {
+            ItemsSource = list, Width = width, Background = B(PanelHi), Foreground = B(Text), FontSize = 13,
+            // a long choice ends in "..." (with the whole text as a tip) rather than running under the arrow when the box is narrow
+            ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((s, _) =>
+            {
+                var t = new TextBlock { Text = s, TextTrimming = TextTrimming.CharacterEllipsis };
+                ToolTip.SetTip(t, s);
+                return t;
+            }),
+        };
         cb.SelectedIndex = selected != null && list.Contains(selected) ? list.IndexOf(selected) : list.Count > 0 ? 0 : -1;
         return cb;
     }
@@ -204,9 +236,11 @@ public sealed class FancyButton : Border
 public sealed class Card : Border
 {
     public StackPanel Body { get; } = new() { Spacing = 4 };
+    public string Title { get; }
 
     public Card(string glyph, string heading, Color? accent = null)
     {
+        Title = heading;
         var a = accent ?? Skin.Accent;
         Background = Skin.B(Skin.Panel);
         BorderBrush = Skin.B(Skin.Border);

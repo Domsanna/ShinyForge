@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ShinyForge.Core;
 
 namespace ShinyForge.UI;
@@ -25,7 +27,7 @@ public static class Screenshots
             main.Navigate(() => new GamesPage(true), "Nintendo Switch");
             await Settle(1500);
             await Snap(main, Path.Combine(dir, "2_games_switch.png"), log);
-            foreach (var id in new[] { "sw_frlg_lg", "sw_shield", "3ds_umoon" })
+            foreach (var id in new[] { "sw_frlg_lg", "sw_shield", "3ds_umoon", "sw_violet", "sw_pla", "nds_black", "gba_emerald", "gbc_crystal", "gb_red" })
             {
                 var game = GameCatalog.Get(id);
                 main.Navigate(() => new GamePage(game), "Pokémon " + game.Title);
@@ -35,6 +37,20 @@ public static class Screenshots
             main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "3_game_home.png"), log);
+            // the same pages at the smallest window size, where text and buttons have the least room
+            var (w0, h0) = (main.Width, main.Height);
+            (main.Width, main.Height) = (main.MinWidth, main.MinHeight);
+            foreach (var id in new[] { "sw_frlg_lg", "sw_shield", "3ds_umoon", "sw_violet", "nds_black", "gbc_crystal" })
+            {
+                var game = GameCatalog.Get(id);
+                main.Navigate(() => new GamePage(game), "Pokémon " + game.Title);
+                await Settle(2500);
+                await Snap(main, Path.Combine(dir, $"3_game_{id}_smallest.png"), log);
+            }
+            main.Navigate(() => new GamesPage(false), "Nintendo 3DS");
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "2_games_3ds_smallest.png"), log);
+            (main.Width, main.Height) = (w0, h0);
             await Window(new HomeSorterWindow(), Path.Combine(dir, "6_home_sorter.png"), log, 2000);
             await Window(new EventTradeWindow("sw_violet"), Path.Combine(dir, "6_event_trade.png"), log, 4000);
             await Window(new FullDexWindow(GameCatalog.Get("nds_heartgold"), _ => { }), Path.Combine(dir, "6_fulldex.png"), log, 3000);
@@ -66,6 +82,14 @@ public static class Screenshots
         w.Show();
         await Settle(wait);
         await Snap(w, file, log);
+        // and at the smallest size the window allows
+        if (w.MinWidth > 0 && w.MinWidth < w.Width || w.MinHeight > 0 && w.MinHeight < w.Height)
+        {
+            if (w.MinWidth > 0) w.Width = Math.Min(w.Width, w.MinWidth);
+            if (w.MinHeight > 0) w.Height = Math.Min(w.Height, w.MinHeight);
+            await Settle(800);
+            await Snap(w, Path.ChangeExtension(file, null) + "_smallest.png", log);
+        }
         w.Close();
     }
 
@@ -78,6 +102,76 @@ public static class Screenshots
         rtb.Save(file);
 #pragma warning restore CS0618
         log.Add($"rendered {Path.GetFileName(file)} ({size.Width}x{size.Height})");
+        var overlaps = Overlaps(t, out var checkedItems);
+        log.Add($"   {checkedItems} texts / controls checked for overlap, {overlaps.Count} overlapping");
+        foreach (var o in overlaps) log.Add($"OVERLAP {Path.GetFileName(file)}: {o}");
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Text and controls that cover each other: every visible text, button, box, list and tick box, where it really is on
+    /// the window (also the parts scrolled out of view), clipped by its scroll areas. Two that overlap - and aren't one
+    /// inside the other - are reported, so a label running into a box or two lines on top of each other can't slip by.
+    /// </summary>
+    public static List<string> Overlaps(TopLevel t, out int checkedItems)
+    {
+        var items = new List<(Control C, Rect R, string What, ScrollViewer? Page)>();
+        var spills = new List<string>();
+        foreach (var v in t.GetVisualDescendants())
+        {
+            if (v is not Control c || !c.IsEffectivelyVisible || c.Bounds.Width < 1 || c.Bounds.Height < 1 || c.Opacity < 0.05) continue;
+            string? what = c switch
+            {
+                TextBlock tb when !string.IsNullOrWhiteSpace(tb.Text) => $"text \"{Short(tb.Text)}\"",
+                FancyButton f => $"button \"{Short(f.Text)}\"",
+                Button or TextBox or ComboBox or NumericUpDown or CheckBox or RadioButton or ListBox or Slider => c.GetType().Name,
+                _ => null,
+            };
+            if (what == null) continue;
+            if (c.TranslatePoint(new Point(0, 0), t) is not { } at) continue;
+            var size = c.Bounds.Size;
+            // text drawn wider or taller than its box (a fixed width, no wrapping or "...") spills onto what's beside it
+            if (c is TextBlock { TextTrimming: var trim } box && trim == TextTrimming.None && box.TextLayout is { } layout)
+            {
+                var need = new Size(layout.Width + box.Padding.Left + box.Padding.Right, layout.Height + box.Padding.Top + box.Padding.Bottom);
+                if (need.Width > size.Width + 3 || need.Height > size.Height + 3)   // (rounding: a pixel or two is no spill)
+                    spills.Add($"{what} needs {(int)need.Width}x{(int)need.Height} but has {(int)size.Width}x{(int)size.Height}");
+                size = new Size(Math.Max(size.Width, need.Width), Math.Max(size.Height, need.Height));
+            }
+            var r = new Rect(at, size);
+            // cut off: sticking out of its card, or past the window's right edge
+            var card = c.GetVisualAncestors().OfType<Card>().FirstOrDefault();
+            if (card != null && card.TranslatePoint(new Point(0, 0), t) is { } cp && r.Right > cp.X + card.Bounds.Width + 2)
+                spills.Add($"{what} sticks out of its card \"{Short(card.Title)}\" by {(int)(r.Right - cp.X - card.Bounds.Width)} px");
+            else if (r.Right > t.Bounds.Width + 2 && r.X < t.Bounds.Width)
+                spills.Add($"{what} is cut off by the window's right edge ({(int)(r.Right - t.Bounds.Width)} px)");
+            // what is clipped by a panel or an inner scroll area (a list) isn't on screen there; the page's own scroll area
+            // (the outermost) is looked through, so the parts of a long page below the window are checked too
+            var page = c.GetVisualAncestors().OfType<ScrollViewer>().LastOrDefault();
+            foreach (var a in c.GetVisualAncestors().OfType<Control>())
+            {
+                if (a is Avalonia.Controls.Presenters.ScrollContentPresenter && a.TemplatedParent == page) break;   // the page's own scroll area and above
+                if (a.ClipToBounds && a.TranslatePoint(new Point(0, 0), t) is { } ap)
+                    r = r.Intersect(new Rect(ap, a.Bounds.Size));
+            }
+            if (r.Width < 1 || r.Height < 1) continue;
+            items.Add((c, r, what, page));
+        }
+        checkedItems = items.Count;
+        var result = spills.Select(s => "SPILLS: " + s).ToList();
+        for (var i = 0; i < items.Count; i++)
+            for (var j = i + 1; j < items.Count; j++)
+            {
+                var (a, ra, wa, pa) = items[i];
+                var (b, rb, wb, pb) = items[j];
+                if (pa != pb) continue;   // a page scrolled under the window's header or status bar isn't on top of it
+                var x = ra.Intersect(rb);
+                if (x.Width < 2 || x.Height < 2) continue;
+                if (a.GetVisualAncestors().Contains(b) || b.GetVisualAncestors().Contains(a)) continue;
+                result.Add($"{wa} and {wb} at {(int)x.X},{(int)x.Y} ({(int)x.Width}x{(int)x.Height})");
+            }
+        return result;
+    }
+
+    private static string Short(string? s) { s = (s ?? "").Replace('\n', ' '); return s.Length > 40 ? s[..40] + "..." : s; }
 }
