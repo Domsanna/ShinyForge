@@ -57,6 +57,7 @@ better inside ShinyForge. Reorganize the app as needed.
 - [x] Installed on the user's PC (2.0.0, backup of 1.6.0 in Programs\ShinyForge-backup-1.6.0) - the user tries it
 
 ## Log
+- 2026-12-01 (side session, user's report): buttons added to a `Skin.Wrap` row after it was made (Open in PKHeX, Open 3DS Capture...) touched their neighbour; `Wrap` now uses the panel's ItemSpacing/LineSpacing, manual per-button margins removed. Every screen re-rendered and checked; uncommitted until the user says.
 - 2026-12-01 (FullDex side session): FullDex finds saves named after the ROM beside DS/GBA ROMs (local, SD card, Switch FTP via `ConsoleFtp.ReadStart` header reads), warns when its own save is missing/empty; SaveService pairs DS/GBA saves by the ROM beside them; SelfTest checks; live-tested (Black). Uncommitted until the user says.
 - 2026-12-01 (FullDex side session, user's go-ahead): mGBA saves for the Game Boy / Game Boy Color games - `MgbaService` (ROM header -> game, save beside the ROM, Switch over FTP), `MgbaWindow`, mGBA button on GB/GBC pages, SaveService pairs GB saves by the ROM beside them, SelfTest `mgba`; live-tested on the Switch (Crystal). Uncommitted until the user says.
 - 2026-11-29: stage 1 finished (file splits, bug review); all SelfTest modes pass; 2.0.0 installer built.

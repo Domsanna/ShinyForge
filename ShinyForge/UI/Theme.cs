@@ -57,10 +57,14 @@ public static class Skin
         return p;
     }
 
+    /// <summary>
+    /// A row of buttons (or other controls) that wraps onto more lines. The gaps come from the panel itself, so a button added
+    /// to the row later (<c>row.Children.Add</c> / <c>Insert</c>) is spaced like the others instead of touching its neighbour.
+    /// </summary>
     public static WrapPanel Wrap(params Control[] items)
     {
-        var p = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4) };
-        foreach (var i in items) { i.Margin = new Thickness(0, 0, 8, 6); p.Children.Add(i); }
+        var p = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 10), ItemSpacing = 8, LineSpacing = 6 };
+        foreach (var i in items) { i.Margin = new Thickness(0); p.Children.Add(i); }
         return p;
     }
 

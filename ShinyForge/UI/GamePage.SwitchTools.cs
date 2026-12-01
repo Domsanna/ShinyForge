@@ -28,7 +28,6 @@ public sealed partial class GamePage
         if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
         {
             var events = new FancyButton("Event trade bot", Skin.GlyphSparkle, Skin.PanelHi);
-            events.Margin = new Thickness(0, 0, 8, 6);
             events.Click += (_, _) => EventTradeWindow.ShowFor(this, _game.Id);
             row.Children.Add(events);
         }

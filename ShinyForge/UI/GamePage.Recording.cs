@@ -57,7 +57,7 @@ public sealed partial class GamePage
         if (OsInfo.IsWindows)
         {
             // one Streamlabs scene per console, each with the game fitted into the console's frame (Streamlabs is Windows-only)
-            var streamlabs = new FancyButton("Streamlabs scenes", Skin.GlyphSettings, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
+            var streamlabs = new FancyButton("Streamlabs scenes", Skin.GlyphSettings, Skin.PanelHi);
             streamlabs.Click += async (_, _) => await new StreamlabsSetupWindow(CaptureCard.Devices()).ShowDialog(Dialogs.Owner(this)!);
             buttons.Children.Add(streamlabs);
         }

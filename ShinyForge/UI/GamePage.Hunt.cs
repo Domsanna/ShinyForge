@@ -98,7 +98,7 @@ public sealed partial class GamePage
         if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
         {
             // play the 3DS from the computer (Luma3DS's InputRedirection)
-            var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi) { Margin = new Thickness(0, 0, 8, 6) };
+            var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi);
             pad.Click += async (_, _) =>
             {
                 if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
