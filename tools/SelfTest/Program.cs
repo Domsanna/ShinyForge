@@ -2921,6 +2921,125 @@ if (tests.Contains("homeplan"))
         var t = ShinyForge.Services.HomeSorter.DexTemplates.Load(f);
         Check(t.Count > 0, $"template {Path.GetFileName(f)}: {t.Count} entries");
     }
+    // ---- smarter sorting: already sorted, missing names, icon prints, game saves, the from-memory check
+    {
+        // a living dex that is already sorted (with two open spots): no swaps, the open spots are reported
+        var tpl = new List<ShinyForge.Services.HomeSorter.DexEntry>
+        {
+            new("bulbasaur", "", 1, "grass", "poison", "bulbasaur", false), new("ivysaur", "", 2, "grass", "poison", "ivysaur", false),
+            new("venusaur", "", 3, "grass", "poison", "venusaur", false), new("rattata", "alola", 19, "dark", "normal", "rattata-alola", false),
+            new("pikachu", "", 25, "electric", "", "pikachu-female", true),
+        };
+        var so = new ShinyForge.Services.HomeSorter.HomeSorterOptions { LivingDexStartBox = 2, RejectBoxStart = 3, RejectBoxEnd = 3 };
+        var ss = new Dictionary<int, ShinyForge.Services.HomeSorter.HomeMon?>();
+        for (var i = 0; i < 90; i++) ss[i] = null;
+        ss[30] = Mon(1, "Bulbasaur", t1: "grass", t2: "poison"); ss[31] = Mon(2, "Ivysaur", t1: "grass", t2: "poison"); ss[32] = Mon(3, "Venusaur", t1: "grass", t2: "poison");
+        var sp = ShinyForge.Services.HomeSorter.HomeSortPlanner.PlanLivingDex(ss, tpl, so, 30, new List<int>());
+        Check(sp.Steps.Count == 0 && sp.Unfilled == 2 && sp.MissingEntries.SequenceEqual(new[] { 3, 4 }), $"already sorted: 0 swaps, 2 open spots ({sp.Steps.Count} swaps, {sp.Unfilled} open)");
+        // a Pokémon for an open spot in another box: the plan moves only it
+        ss[150] = Mon(19, "Rattata", t1: "dark", t2: "normal");
+        var sp2 = ShinyForge.Services.HomeSorter.HomeSortPlanner.PlanLivingDex(ss, tpl, so, 30, new List<int> { 150 });
+        Check(sp2.Steps.Count == 1 && sp2.Unfilled == 1 && sp2.Steps[0].From == 150 && sp2.Steps[0].To == 33, $"found in another box: one move fills the spot ({sp2.Steps.Count} swaps)");
+        Check(ShinyForge.Services.HomeSorter.HomeMissing.Name(tpl[3], so) == "Rattata (Alola)" && ShinyForge.Services.HomeSorter.HomeMissing.Name(tpl[4], so) == "Pikachu ♀"
+              && ShinyForge.Services.HomeSorter.HomeMissing.Name(tpl[0] with { Shiny = true }, so) == "Shiny Bulbasaur",
+              $"missing names: {ShinyForge.Services.HomeSorter.HomeMissing.Name(tpl[3], so)} / {ShinyForge.Services.HomeSorter.HomeMissing.Name(tpl[4], so)}");
+        Check(ShinyForge.Services.HomeSorter.HomeMissing.SpotOf(3, so) == "box 2 row 1 col 4", "missing: where the spot is");
+
+        // icon prints: the same icon with capture noise matches; a different Pokémon, or the same one shiny, doesn't
+        var res = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64", "Resources", "Pokemon");
+        var sheet = Images.DecodeRgba(File.ReadAllBytes(Path.Combine(res, "AllHomeSprites.png")))!;
+        using var mapDoc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(res, "AllHomeSprites.json")));
+        var spw = mapDoc.RootElement.GetProperty("spriteWidth").GetInt32();
+        var sph = mapDoc.RootElement.GetProperty("spriteHeight").GetInt32();
+        var locs = mapDoc.RootElement.GetProperty("spriteLocations").EnumerateObject().ToDictionary(p => p.Name, p => (Top: p.Value.GetProperty("top").GetInt32(), Left: p.Value.GetProperty("left").GetInt32()));
+        var noise = new Random(3);
+        // a 1920x1080 box view with one sprite in slot 0, drawn at HOME's size (~1.6x) over the pale slot background
+        ShinyForge.Services.RgbImage Box(string slug, int jitter)
+        {
+            var px = new byte[1920 * 1080 * 3];
+            for (var i = 0; i < px.Length; i += 3) { px[i] = 232; px[i + 1] = 250; px[i + 2] = 240; }
+            var (top, left) = locs[slug];
+            int cx = (int)(0.0734 * 1920), cy = (int)(0.2315 * 1080), size = (int)(spw * 1.6);
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var sx = x * spw / size; var sy = y * sph / size;
+                    var so4 = ((top + sy) * sheet.Width + left + sx) * 4;
+                    var a = sheet.Pixels[so4 + 3] / 255.0;
+                    var o3 = ((cy - size / 2 + y) * 1920 + cx - size / 2 + x) * 3;
+                    for (var c = 0; c < 3; c++) px[o3 + c] = (byte)(sheet.Pixels[so4 + c] * a + px[o3 + c] * (1 - a));
+                }
+            if (jitter > 0) for (var i = 0; i < px.Length; i++) px[i] = (byte)Math.Clamp(px[i] + noise.Next(-jitter, jitter + 1), 0, 255);
+            return new ShinyForge.Services.RgbImage(1920, 1080, px);
+        }
+        var pairs = locs.Keys.Where(k => k.EndsWith("-shiny") && locs.ContainsKey(k[..^6])).Select(k => (Plain: k[..^6], Shiny: k)).ToList();
+        var sample = pairs.Where((_, i) => i % 6 == 0).ToList(); // every 6th shiny/regular pair
+        int same = 0, shinyTold = 0, otherTold = 0;
+        var notTold = new List<string>();
+        for (var i = 0; i < sample.Count; i++)
+        {
+            var (plain, shiny) = sample[i];
+            var a = ShinyForge.Services.HomeSorter.HomeVision.IconPrint(Box(plain, 0), 0);
+            var noisy = Box(plain, 10); noisy = noisy with { Pixels = noisy.Pixels.Select(v => (byte)Math.Min(255, v + 4)).ToArray() }; // capture noise + a little brighter
+            if (ShinyForge.Services.HomeSorter.HomeVision.IconsMatch(a, ShinyForge.Services.HomeSorter.HomeVision.IconPrint(noisy, 0))) same++;
+            if (!ShinyForge.Services.HomeSorter.HomeVision.IconsMatch(a, ShinyForge.Services.HomeSorter.HomeVision.IconPrint(Box(shiny, 0), 0))) shinyTold++; else notTold.Add(plain);
+            var other = sample[(i + 1) % sample.Count].Plain;
+            if (!ShinyForge.Services.HomeSorter.HomeVision.IconsMatch(a, ShinyForge.Services.HomeSorter.HomeVision.IconPrint(Box(other, 0), 0))) otherTold++;
+        }
+        Console.WriteLine($"   icon prints: {sample.Count} species; shiny looks like regular for: {string.Join(", ", notTold.Take(15))}");
+        Check(same == sample.Count, $"icon prints: the same icon with capture noise always matches ({same}/{sample.Count})");
+        Check(otherTold == sample.Count, $"icon prints: another Pokémon never matches ({otherTold}/{sample.Count})");
+        Check(shinyTold == sample.Count, $"icon prints: the shiny is told from the regular one ({shinyTold}/{sample.Count})");
+        var empty = ShinyForge.Services.HomeSorter.HomeVision.IconPrint(Box(sample[0].Plain, 0), 1); // slot 1 is empty in that picture
+        Check(!ShinyForge.Services.HomeSorter.HomeVision.IconsMatch(empty, ShinyForge.Services.HomeSorter.HomeVision.IconPrint(Box(sample[0].Plain, 0), 0)), "icon prints: an empty slot doesn't match a Pokémon");
+
+        // game saves: a Pokémon in a real save is found for its spot (any shiny-ness / form it really has)
+        var saveDir = Path.Combine(devFiles, "RoCs-PC-master");
+        var saves = Directory.Exists(saveDir) ? ShinyForge.Services.SaveService.FindSaves(saveDir, null).Take(40).ToList() : new();
+        var withMon = saves.Select(s => (s, pk: ShinyForge.Services.SaveService.Boxes(s.Save).Select(b => b.Pk).FirstOrDefault(p => p.Form == 0)))
+            .FirstOrDefault(x => x.pk != null);
+        if (withMon.pk is { } spk)
+        {
+            var slug = PKHeX.Core.SpeciesName.GetSpeciesName(spk.Species, 2).ToLowerInvariant();
+            var entry = new ShinyForge.Services.HomeSorter.DexEntry(slug, "", spk.Species, "", "", slug, false) { Shiny = spk.IsShiny };
+            var hits = ShinyForge.Services.HomeSorter.HomeMissing.SearchSaves(new List<(int, ShinyForge.Services.HomeSorter.DexEntry)> { (0, entry) },
+                new ShinyForge.Services.HomeSorter.HomeSorterOptions(), new() { ("Test game", withMon.s.Save, withMon.s.Path) });
+            Check(hits[0].Count > 0, $"game saves: {slug} is found in {Path.GetFileName(withMon.s.Path)} -> {hits[0].FirstOrDefault()?.What}, {hits[0].FirstOrDefault()?.Where}");
+            var wrongShiny = entry with { Shiny = !spk.IsShiny };
+            var none = ShinyForge.Services.HomeSorter.HomeMissing.SearchSaves(new List<(int, ShinyForge.Services.HomeSorter.DexEntry)> { (0, wrongShiny) },
+                new ShinyForge.Services.HomeSorter.HomeSorterOptions(), new() { ("Test game", withMon.s.Save, withMon.s.Path) });
+            Check(none[0].All(h => h.What.Contains('★') != spk.IsShiny), "game saves: the shiny-ness must fit the spot");
+        }
+        else Console.WriteLine("   (no test saves with Pokémon found - game save search not checked)");
+
+        // the from-memory check on a copy of the real remembered boxes (if there are any)
+        var realMemory = Path.Combine(OsInfo.DocumentsDir, "ShinyForge", "HOME Sorter", "remembered_boxes.json");
+        if (File.Exists(realMemory))
+        {
+            var before = ShinyForge.Services.HomeSorter.HomeSorterRunner.OutputDirOverride;
+            ShinyForge.Services.HomeSorter.HomeSorterRunner.OutputDirOverride = Path.Combine(work, "HOME Sorter (memory test)");
+            File.Copy(realMemory, ShinyForge.Services.HomeSorter.HomeSorterRunner.CatalogFile, true);
+            ShinyForge.Services.HomeSorter.HomeVision.References.Folder = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64", "Resources");
+            AppSettings.Current.PokemonAutomationPath = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64", "SerialPrograms-Windows.cmd");
+            foreach (var mode in new[] { ShinyForge.Services.HomeSorter.SortMode.LivingDex, ShinyForge.Services.HomeSorter.SortMode.BoxSorter })
+            {
+                var mo = new ShinyForge.Services.HomeSorter.HomeSorterOptions { Mode = mode, LivingDexStartBox = 2, RejectBoxStart = 250, RejectBoxEnd = 300, SortStartBox = 2, BoxCount = 5 };
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var mc = ShinyForge.Services.HomeSorter.HomeMemoryCheck.Run(mo);
+                Console.WriteLine($"   --- from memory, {mode} ({clock.ElapsedMilliseconds} ms):\n   " + string.Join("\n   ", mc.Text.Split('\n').Take(25)));
+                Check(mc.Text.Length > 0 && !mc.Text.StartsWith("Fix these"), $"from memory ({mode}): {mc.Swaps} swaps, {mc.Missing} missing, already sorted = {mc.AlreadySorted}");
+            }
+            // the user's own settings: GO Pokémon excluded - a spot only GO ones could fill says they're in HOME but left out
+            var go = new ShinyForge.Services.HomeSorter.HomeSorterOptions { LivingDexStartBox = 2, RejectBoxStart = 104, RejectBoxEnd = 300, LivingDexStyle = "ajp_living_form", ShinyDex = true, ExcludeGo = true };
+            var gc = ShinyForge.Services.HomeSorter.HomeMemoryCheck.Run(go);
+            var lines = gc.Text.Split('\n').ToList();
+            var li = lines.FindIndex(l => l.Contains("in HOME but left out (from Pokémon GO"));
+            Check(li > 0 && lines[li - 1].StartsWith("• "), "from memory: a GO-only spot says it's in HOME but left out -> " + (li > 0 ? (lines[li - 1] + " |" + lines[li]).Trim() : "none"));
+            Console.WriteLine("   " + string.Join("\n   ", gc.Text.Split('\n').Take(6)));
+            ShinyForge.Services.HomeSorter.HomeSorterRunner.OutputDirOverride = before;
+        }
+    }
+
     // ---- CRC32C matches the board's (software table = SSE4.2 instruction; known value of "123456789" with ~0 seed and final ~)
     var crc = ~ShinyForge.Services.HomeSorter.PaBotBase2.Crc32C(0xFFFFFFFF, "123456789"u8);
     Check(crc == 0xE3069283, $"CRC32C check value {crc:X8}");

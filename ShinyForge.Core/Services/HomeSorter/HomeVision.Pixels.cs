@@ -92,6 +92,51 @@ public static partial class HomeVision
     public static RgbImage SlotIcon(RgbImage img, int row, int col) =>
         Crop(img, new Box(0.0734 + 0.0724 * col - 0.031, 0.2315 + 0.1056 * row - 0.053, 0.062, 0.106)); // measured on the user's HOME
 
+    /// <summary>
+    /// A small colour print of one slot's icon (16x16 cells, red/green/blue each), taken with the cursor on the box name.
+    /// Saved with each Pokémon, so a later run can see at a glance which slots changed since they were read.
+    /// </summary>
+    public static byte[] IconPrint(RgbImage boxPicture, int slotInBox)
+    {
+        const int cells = 16;
+        var icon = SlotIcon(boxPicture, slotInBox / 6, slotInBox % 6);
+        var f = new byte[cells * cells * 3];
+        for (var cy = 0; cy < cells; cy++)
+            for (var cx = 0; cx < cells; cx++)
+            {
+                long r = 0, g = 0, b = 0; var n = 0;
+                for (var y = cy * icon.Height / cells; y < (cy + 1) * icon.Height / cells; y++)
+                    for (var x = cx * icon.Width / cells; x < (cx + 1) * icon.Width / cells; x++)
+                    {
+                        var o = (y * icon.Width + x) * 3;
+                        r += icon.Pixels[o]; g += icon.Pixels[o + 1]; b += icon.Pixels[o + 2]; n++;
+                    }
+                var i = (cy * cells + cx) * 3;
+                if (n == 0) continue;
+                f[i] = (byte)(r / n); f[i + 1] = (byte)(g / n); f[i + 2] = (byte)(b / n);
+            }
+        return f;
+    }
+
+    /// <summary>
+    /// Is it the same icon? Capture noise moves a cell by a few steps; another Pokémon, or the same one shiny (often only a
+    /// few colours change), moves at least one cell a lot. Strict on purpose: when in doubt the slot is read again. Tuned on
+    /// Pokémon Automation's HOME sprites (SelfTest homeplan): every shiny told from its regular look, every other Pokémon
+    /// told apart, the same icon with heavy capture noise and a brightness shift still the same.
+    /// </summary>
+    public static bool IconsMatch(byte[] a, byte[] b)
+    {
+        if (a.Length != b.Length || a.Length == 0) return false;
+        double sum = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            var d = Math.Abs(a[i] - b[i]);
+            if (d > 18) return false;
+            sum += d;
+        }
+        return sum / a.Length < 5;
+    }
+
     /// <summary>The summary's Pokémon picture area, to see when the next Pokémon (R) finished sliding in.</summary>
     public static readonly Box SummaryChangeBox = new(0.388, 0.238, 0.109, 0.062);
 }

@@ -242,12 +242,14 @@ public sealed partial class HomeSorterRunner
                 _session.Save();
             }
             var toRead = boxes.Where(b => b == 0 || !_session.ReadBoxes.Contains(b)).ToList();
+            // fast re-scan: boxes that look exactly as when they were last read come from memory
+            var memory = _o.QuickRescan ? remembered ?? LoadCatalog() : null;
             var n = 0;
             foreach (var box in toRead)
             {
                 _ct.ThrowIfCancellationRequested();
                 Status($"Reading box {box + 1} ({++n}/{toRead.Count})...");
-                var read = ReadBox(box).ToList();
+                var read = ReadOrRecall(box, memory);
                 foreach (var (i, m) in read) slots[i] = m;
                 // remembered right away: a stopped run continues after this box
                 SaveCatalog(read.ToDictionary(r => r.Item1, r => r.Item2));
@@ -264,12 +266,43 @@ public sealed partial class HomeSorterRunner
             var cursor = _cursor.Box >= 0 ? new Slot(_cursor.Box, _cursor.Row, _cursor.Col).Index : 0;
             // box 1's Pokémon may fill dex slots, nothing is ever put into box 1
             var box1 = Enumerable.Range(0, Slot.PerBox).Where(i => slots.GetValueOrDefault(i) != null).ToList();
+            if (BoxesRecalled > 0)
+                _log($"Fast re-scan: {BoxesRecalled} box(es) unchanged or nearly so came from memory ({SlotsReread} changed slot(s) read), {BoxesRead} read in full.");
             var plan = _o.Mode == SortMode.BoxSorter ? HomeSortPlanner.PlanBoxSort(slots, _o, cursor) : HomeSortPlanner.PlanLivingDex(slots, template!, _o, cursor, box1);
-            if (_o.Mode == SortMode.LivingDex && _o.SearchAllBoxes && plan.Unfilled > 0)
+            AlreadySorted = plan.Steps.Count == 0;
+            if (_o.Mode == SortMode.BoxSorter && AlreadySorted)
+                Status($"Already sorted: boxes {_o.SortStartBox}-{_o.SortStartBox + _o.BoxCount - 1} are in order by your rules - nothing needs to move.");
+            if (_o.Mode == SortMode.LivingDex)
             {
-                var outside = SearchOtherBoxes(boxes, template!, plan.MissingEntries, slots);
-                cursor = _cursor.Box >= 0 && _cursor.Row >= 0 ? new Slot(_cursor.Box, _cursor.Row, _cursor.Col).Index : cursor;
-                plan = HomeSortPlanner.PlanLivingDex(slots, template!, _o, cursor, box1.Concat(outside).ToList());
+                var spots = template!.Count(e => !e.IsEmpty);
+                var searched = false;
+                if (plan.Unfilled > 0)
+                {
+                    bool search;
+                    if (AlreadySorted)
+                    {
+                        // the user's dex is sorted: say so, and let them decide whether HOME's other boxes are searched
+                        var open = plan.MissingEntries.Take(6).Select(i => HomeMissing.Name(template![i], _o)).ToList();
+                        Status($"Your living dex is already sorted: {spots - plan.Unfilled:N0} of {spots:N0} spots hold the right Pokémon. {plan.Unfilled:N0} spot(s) are open.");
+                        search = AskUser(
+                            $"Your living dex is already sorted: {spots - plan.Unfilled:N0} of {spots:N0} spots hold the right Pokémon and none of them needs to move.\n\n" +
+                            $"{plan.Unfilled:N0} spot(s) are still open - {string.Join(", ", open)}{(plan.Unfilled > open.Count ? ", ..." : "")}.\n\n" +
+                            "Search all of the other boxes in HOME for Pokémon that fill them, and move each one into its spot?" +
+                            (_o.DryRun ? "\n(Dry Run is on: they're found and planned, not moved.)" : ""),
+                            _o.SearchAllBoxes);
+                        if (!search) _log("You chose not to search the other boxes.");
+                    }
+                    else search = _o.SearchAllBoxes;
+                    if (search)
+                    {
+                        var outside = SearchOtherBoxes(boxes, template!, plan.MissingEntries, slots);
+                        searched = true;
+                        cursor = _cursor.Box >= 0 && _cursor.Row >= 0 ? new Slot(_cursor.Box, _cursor.Row, _cursor.Col).Index : cursor;
+                        plan = HomeSortPlanner.PlanLivingDex(slots, template!, _o, cursor, box1.Concat(outside).ToList());
+                    }
+                }
+                if (plan.Unfilled > 0) BuildMissingReport(plan, template!, searched, slots);
+                else if (AlreadySorted && plan.Steps.Count == 0) Status("Your living dex is complete and already sorted - every spot holds the right Pokémon. Nothing needs to move.");
             }
             // safety: the plan must never put a Pokémon into box 1 that wasn't already there
             foreach (var i in Enumerable.Range(0, Slot.PerBox))
@@ -282,6 +315,7 @@ public sealed partial class HomeSorterRunner
             _log($"Plan: {plan.Pokemon} Pokémon, {plan.Empty} empty slots, {plan.Excluded} excluded (markings / Pokémon GO), {plan.Steps.Count} swaps.");
             foreach (var note in plan.Notes) _log(note);
             Stats?.Invoke(plan.Pokemon, plan.Empty, 0);
+            Learn(null);
             if (_o.DryRun)
             {
                 _session.FromDryRun = true;
@@ -312,10 +346,12 @@ public sealed partial class HomeSorterRunner
                 _session.SwapsDone++;
                 _session.Save();
             }
+            if (Swaps >= 10) Learn(swapClock.Elapsed.TotalSeconds / Swaps);
             RenameAfterSort(boxes, slots, _o.Mode == SortMode.LivingDex ? template : null, dryRun: false);
             _session.Finished = true;
             _session.Save();
-            Status($"Done: {Swaps} swaps.");
+            Status(Swaps == 0 && AlreadySorted ? "Done: everything was already in its spot - nothing was moved."
+                : $"Done: {Swaps} swaps.{(MissingReport != null ? " Some living dex spots are still open - see the list of missing Pokémon." : "")}");
             return plan;
         }
         catch (OperationCanceledException) { _log($"Stopped by you after {Swaps} swaps."); PutBackCarried(); throw; }
@@ -329,6 +365,49 @@ public sealed partial class HomeSorterRunner
     }
 
     private void Status(string s) { _log(s); Progress?.Invoke(s); }
+
+    // ================================================================ smarter
+    /// <summary>The plan needed no swaps: everything was already where the settings want it.</summary>
+    public bool AlreadySorted { get; private set; }
+    /// <summary>The living dex spots that stayed open, what they are and where the user's game saves hold one (null = none open).</summary>
+    public string? MissingReport { get; private set; }
+    /// <summary>
+    /// Asks the user a yes / no question in the middle of a run (the UI shows it); null = nobody to ask, the default is taken.
+    /// </summary>
+    public Func<string, Task<bool>>? Ask { get; set; }
+
+    /// <summary>Asks and waits; the console gets a harmless right-stick nudge every 2 minutes meanwhile so it doesn't dim.</summary>
+    private bool AskUser(string question, bool fallback)
+    {
+        if (Ask == null) return fallback;
+        var answer = Ask(question);
+        while (!answer.Wait(TimeSpan.FromMinutes(2), _ct))
+            try { _pad.Hold(Btn.None, 60, 0x800 + 0x380, 0x800); } catch { }
+        return answer.Result;
+    }
+
+    /// <summary>Lists the open living dex spots, looks for them in the user's game saves, writes &lt;output&gt;-missing.txt.</summary>
+    private void BuildMissingReport(SortPlan plan, List<DexEntry> layout, bool searchedAllOfHome, Dictionary<int, HomeMon?> slots)
+    {
+        var missing = plan.MissingEntries.Select(i => (i, layout[i])).ToList();
+        Status($"{missing.Count} living dex spot(s) have no Pokémon in HOME - looking for them in your game saves...");
+        var saves = new List<(string Game, PKHeX.Core.SaveFile Save, string Path)>();
+        try { saves = HomeMissing.KnownSaves(_log); }
+        catch (Exception e) { _log("  couldn't look through the game saves: " + e.Message); }
+        var hits = HomeMissing.SearchSaves(missing, _o, saves);
+        MissingReport = HomeMissing.Report(missing, _o, searchedAllOfHome, hits, saves.Count, slots);
+        var file = Path.Combine(OutputDir, $"{_o.OutputFile}-missing.txt");
+        try { File.WriteAllText(file, MissingReport); } catch { }
+        _log(MissingReport);
+        _log($"(This list is saved as {Path.GetFileName(file)} in the HOME Sorter folder.)");
+    }
+
+    /// <summary>Remembers how fast this console reads summaries and swaps (for the time estimates).</summary>
+    private void Learn(double? secondsPerSwap)
+    {
+        if (_summaries >= 20) _o.SecondsPerSummary = Math.Round(_summarySeconds / _summaries, 2);
+        if (secondsPerSwap is { } s) _o.SecondsPerSwap = Math.Round(s, 1);
+    }
 
     // ================================================================ files
     private static void Save(string name, Dictionary<int, HomeMon?> slots)

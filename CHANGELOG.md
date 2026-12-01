@@ -28,6 +28,17 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
 - Excel trackers are always updated on a thread Excel's automation supports.
 - The HOME sorter's and event bot's "Files" buttons opened their folder in the web browser; they open the file manager now.
 - The log views keep the newest 3000 lines and stay fast through long HOME sorter runs.
+- **Smarter HOME Box Sorter:**
+  - knows when your boxes / living dex are already sorted and says so; if living dex spots are still open it asks whether to
+    search all of HOME's other boxes for Pokémon that fill them, and moves each one found into its spot;
+  - lists what's still missing (also saved as `<output file>-missing.txt`) and which of your game saves has it (game, box, slot),
+    so you can move it into HOME - the next run sorts it in from box 1 automatically;
+  - **What's missing?** button: in a second, without the console, from the remembered boxes - already sorted?, swaps and time
+    left, open spots other boxes can fill, what's missing from HOME and which saves have it;
+  - **fast re-scan**: every box icon is remembered; a box that hasn't changed comes from memory with one look (about 8 s
+    instead of ~2 minutes of summaries), only changed slots are read again. Strict comparison - tested to tell every shiny from
+    its regular look. The search for missing Pokémon uses it too;
+  - time estimates are measured on your console (summary reads and swaps).
 - Planned: a sys-botbase for the 3DS inside Luma3DS's Rosalina (`docs/3ds-botbase.md`).
 
 ### Added

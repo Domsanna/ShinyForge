@@ -72,9 +72,27 @@ public sealed partial class HomeSorterRunner
     /// <summary>B until the box view shows (Pokémon Automation's exit_menus; B only ever closes things in HOME's boxes).</summary>
     private void ExitMenus()
     {
+        var nudges = 0;
         for (var i = 0; i < 20; i++)
         {
-            if (Frame() is { } f && HomeVision.IsBoxView(f) && !HomeVision.IsSummary(f)) return;
+            var f = Frame();
+            if (f != null && HomeVision.IsBoxView(f) && !HomeVision.IsSummary(f)) return;
+            // the console's HOME Menu with Pokémon HOME suspended (after the console dimmed, verified live): A = Continue
+            if (f != null && HomeVision.IsConsoleMenu(f))
+            {
+                _log("The console is on its HOME Menu with Pokémon HOME suspended - pressing A (Continue) to go back into it.");
+                Press(Btn.A, 3000);
+                continue;
+            }
+            // a dimmed screen (no input for a while) can't be read: the keep-awake right-stick nudge wakes it and changes
+            // nothing in HOME. Only a few times - then the usual B presses
+            if (f != null && HomeVision.IsDimmed(f) && nudges < 3)
+            {
+                if (nudges++ == 0) _log("The console's screen is dimmed - waking it with a small right-stick nudge.");
+                _pad.Hold(Btn.None, 60, 0x800 + 0x380, 0x800);
+                Thread.Sleep(800);
+                continue;
+            }
             Press(Btn.B, 250);
         }
         throw Fail("HOME's box view wasn't found. Open Pokémon HOME, go to Pokémon (the boxes), and start again.");
@@ -83,11 +101,19 @@ public sealed partial class HomeSorterRunner
     /// <summary>Normal selection mode (red cursor). ZL cycles normal → relocate → multi, ZR the other way.</summary>
     private void NormalMode()
     {
-        for (var i = 0; i < 4; i++)
+        var misses = 0;
+        for (var i = 0; i < 10; i++)
         {
             var f = Frame();
             var c = f == null ? null : HomeVision.FindCursor(f);
-            if (c == null) { Press(Btn.Down); continue; } // the cursor may be on the box name: step into the grid
+            if (c == null)
+            {
+                // the cursor may be on the box name (Down steps into the grid), or HOME is in a mode whose cursor isn't the
+                // red arrow (the green multi-select one, verified live): ZL cycles to the next mode
+                if (misses++ % 2 == 0) Press(Btn.Down);
+                else { _log("The red box cursor isn't showing - switching HOME's selection mode (ZL)."); Press(Btn.ZL, 400); }
+                continue;
+            }
             if (c.Value.Mode == "normal") return;
             if (c.Value.Mode == "glove")
             {

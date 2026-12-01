@@ -232,7 +232,8 @@ public sealed partial class HomeSorterRunner
             if (missing.Count == 0) break;
             _ct.ThrowIfCancellationRequested();
             Status($"Searching box {box + 1} ({++n}/{others.Count}) for {missing.Count} missing Pokémon...");
-            foreach (var (i, m) in ReadBox(box))
+            // a box that hasn't changed since it was last read comes from memory (one look instead of every summary)
+            foreach (var (i, m) in ReadOrRecall(box, _o.QuickRescan ? remembered : null))
             {
                 searched[i] = m;
                 if (m == null) continue;

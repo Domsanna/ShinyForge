@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ShinyForge.Core;
 using ShinyForge.Services;
 using ShinyForge.Services.HomeSorter;
@@ -48,11 +49,13 @@ public sealed class HomeSorterWindow : Window
         BuildOptions();
 
         var test = new FancyButton("Check setup", Skin.GlyphInfo, Skin.PanelHi);
+        var memory = new FancyButton("What's missing?", Skin.GlyphSparkle, Skin.PanelHi);
         var rename = new FancyButton("Rename empty boxes", Skin.GlyphSync, Skin.PanelHi);
         var folder = new FancyButton("Files", Skin.GlyphFolder, Skin.PanelHi);
         _start.Click += async (_, _) => await StartRun();
         _stop.Click += async (_, _) => await AskStop();
         test.Click += async (_, _) => await CheckSetup();
+        memory.Click += async (_, _) => await CheckFromMemory();
         rename.Click += async (_, _) => await RenameEmptyRun();
         folder.Click += (_, _) => OsInfo.OpenFolder(HomeSorterRunner.OutputDir);
 
@@ -62,7 +65,7 @@ public sealed class HomeSorterWindow : Window
             Spacing = 8,
             Children =
             {
-                Skin.Wrap(_start, _stop, test, rename, folder),
+                Skin.Wrap(_start, _stop, memory, test, rename, folder),
                 new ConsoleScreenView(() => _o.Device.Length > 0 ? _o.Device : CaptureCard.HomeDevice()) { Height = 300 }, // what the console shows, live
                 _status, _past,
             },
@@ -128,7 +131,8 @@ public sealed class HomeSorterWindow : Window
             "(so it needs fewer boxes - see Where it goes); Pokémon with any other origin are moved to the reject boxes.",
             Combo(marks.Select(m => m.Label).ToArray(), Math.Max(0, Array.FindIndex(marks, m => m.Mark == _o.OriginMarkFilter)), i => { _o.OriginMarkFilter = marks[i].Mark; UpdateVisibility(); }), "dex");
         Row("Search all boxes for missing Pokémon:", "When a living dex slot has no fitting Pokémon in the dex and reject boxes, read every other box " +
-            "in HOME (all 300 if needed) for one before leaving it empty. Boxes it remembers holding a match go first; it stops when everything is found.",
+            "in HOME (all 300 if needed) for one before leaving it empty. Boxes it remembers holding a match go first; it stops when everything is found. " +
+            "When your living dex is already sorted, ShinyForge tells you and asks before searching. Anything not found anywhere is listed with the game saves that have it.",
             Check(_o.SearchAllBoxes, v => _o.SearchAllBoxes = v), "dex");
         Row("Where it goes:", "", _dexInfo, "dex");
         var otLangs = new[] { "None" }.Concat(Languages.Select(l => l.Name)).ToArray();
@@ -187,6 +191,10 @@ public sealed class HomeSorterWindow : Window
         // ---- ShinyForge: smarter
         Heading("Smarter sorting (ShinyForge)", null);
         Row("Check every move:", "After each swap, read HOME's info bar to make sure the right Pokémon landed. Stops at the first surprise.", Check(_o.VerifyMoves, v => _o.VerifyMoves = v), null);
+        Row("Fast re-scan:", "A box that looks exactly as when ShinyForge last read it (the same slots taken, every icon the same) is taken from " +
+            "memory with one look instead of opening every summary; only changed slots are read again. Turn it off for one run if you " +
+            "changed markings, nicknames or OT details in HOME since the last run (those don't show on the icons).",
+            Check(_o.QuickRescan, v => _o.QuickRescan = v), null);
         Row("Pick the best duplicate:", "Living dex: among several fitting Pokémon prefer your OT name, then the lowest level.", Check(_o.PickBestDuplicate, v => _o.PickBestDuplicate = v), "dex");
 
         // ---- hardware
@@ -342,6 +350,8 @@ public sealed class HomeSorterWindow : Window
 
     private static NumericUpDown Num(int value, int min, int max, Action<int> changed)
     {
+        // a saved value outside the range (an old "First Box to Sort: 1") would show as the limit but still be used: use the limit
+        if (value < min || value > max) changed(value = Math.Clamp(value, min, max));
         var n = Skin.Number(min, max, value);
         n.ValueChanged += (_, _) => { if (n.Value is { } v) changed((int)v); };
         return n;
@@ -416,6 +426,12 @@ public sealed class HomeSorterWindow : Window
         _log.Clear();
         var runner = new HomeSorterRunner(_o, Log, _cts.Token, resume);
         runner.Progress += s => Dialogs.Ui(() => _status.Text = s);
+        // a question in the middle of the run ("already sorted - search the other boxes?"): shown here, and sent to the phone
+        runner.Ask = q =>
+        {
+            if (_o.NotifyWhenFinished) NotifyService.Send("Pokémon HOME sorter", "The sorter is waiting for your answer: " + q.Split('\n')[0]);
+            return Dispatcher.UIThread.InvokeAsync(() => Dialogs.YesNo(this, q, Title!));
+        };
         int pokemon = 0, empty = 0, swaps = 0;
         runner.Stats += (p, e, s) => { pokemon = p; empty = e; swaps = s; Dialogs.Ui(() => _past.Text = $"This run - Pokémon: {p:N0} - Empty Slots: {e:N0} - Swaps: {s:N0}"); };
         string result;
@@ -447,6 +463,39 @@ public sealed class HomeSorterWindow : Window
         Log(result);
         ShowPast();
         if (_o.NotifyWhenFinished) NotifyService.Send("Pokémon HOME sorter", result);
+        if (runner.MissingReport is { } missing && IsVisible) await ShowMissing(missing);
+    }
+
+    /// <summary>The open living dex spots, where they go and which game saves hold them (the full list is in the file).</summary>
+    private async Task ShowMissing(string report)
+    {
+        var lines = report.Split('\n');
+        var shown = string.Join("\n", lines.Take(28)) + (lines.Length > 28 ? $"\n... ({lines.Length - 28} more lines in the list)" : "");
+        var file = Path.Combine(HomeSorterRunner.OutputDir, $"{_o.OutputFile}-missing.txt");
+        if (await Dialogs.Show(this, shown, "Pokémon HOME - missing Pokémon", "Open the full list", Dialogs.Ok) == "Open the full list" && File.Exists(file))
+            OsInfo.Open(file);
+    }
+
+    /// <summary>
+    /// From the remembered boxes, without the console: already sorted? how many swaps and how long? what's missing, which
+    /// other HOME boxes and which game saves hold it?
+    /// </summary>
+    private async Task CheckFromMemory()
+    {
+        Save();
+        _log.Clear();
+        _status.Text = "Checking the remembered boxes...";
+        try
+        {
+            var r = await Task.Run(() => HomeMemoryCheck.Run(_o, s => Dialogs.Ui(() => _status.Text = s)));
+            Log(r.Text);
+            _status.Text = r.AlreadySorted && r.Missing == 0 && r.FillableFromOtherBoxes == 0 ? "Already sorted - nothing to do."
+                : r.AlreadySorted ? "Already sorted" + (r.FillableFromOtherBoxes > 0 ? $" - {r.FillableFromOtherBoxes} open spot(s) can be filled from other boxes." : ".") + (r.Missing > 0 ? $" {r.Missing} Pokémon are missing from HOME." : "")
+                : $"{r.Swaps:N0} swap(s) to sort." + (r.Missing > 0 ? $" {r.Missing} Pokémon are missing from HOME." : "");
+            var lines = r.Text.Split('\n');
+            await Dialogs.Info(this, string.Join("\n", lines.Take(30)) + (lines.Length > 30 ? "\n... (the rest is in the log)" : ""), "Pokémon HOME - what's missing?");
+        }
+        catch (Exception e) { _status.Text = "Couldn't check: " + e.Message; Log(e.ToString()); }
     }
 
     /// <summary>Renames every empty box in HOME (all boxes) to "HOME n" - nothing is sorted or moved.</summary>

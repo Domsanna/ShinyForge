@@ -69,6 +69,8 @@ public sealed class HomeSorterOptions
         "Reading the boxes means opening every Pokémon's summary: about 3,500 Pokémon in 300 boxes took about 3½ hours. " +
         "Each swap then moves one Pokémon, and the farther apart its two boxes are, the longer it takes - a living dex built " +
         "from a full HOME can need thousands of swaps, which can take a day or more.\n\n" +
+        "Only the first full read is that slow: ShinyForge remembers every box, so later runs take unchanged boxes from memory " +
+        "with one look each (fast re-scan), and \"What's missing?\" answers in a second without the console.\n\n" +
         "Keep the Switch / Switch 2 on its dock or charger and leave HOME on the boxes. You can press Stop at any time and " +
         "continue later from where it stopped - everything read and moved so far is remembered.";
 
@@ -127,6 +129,14 @@ public sealed class HomeSorterOptions
     public bool VerifyMoves { get; set; } = true;
     /// <summary>Choose among duplicates: prefer the one that matches the OT name, then a shiny for a shiny dex, then the lowest level.</summary>
     public bool PickBestDuplicate { get; set; } = true;
+    /// <summary>
+    /// Fast re-scan: a box whose icons all look exactly as when ShinyForge last read it comes from memory (one look at the
+    /// box instead of opening every summary); only the slots that changed are read again.
+    /// </summary>
+    public bool QuickRescan { get; set; } = true;
+    /// <summary>Measured on this console (0 = not yet): how long one swap and one summary read take, for time estimates.</summary>
+    public double SecondsPerSwap { get; set; }
+    public double SecondsPerSummary { get; set; }
     public string ComPort { get; set; } = "";
     /// <summary>"Past Runs" counters, like Pokémon Automation's stats line.</summary>
     public long PastPokemon { get; set; }
@@ -250,6 +260,11 @@ public sealed class HomeMon
     public string Form { get; set; } = "";
     /// <summary>The form was identified clearly (the next best different form looked clearly less alike).</summary>
     public bool FormSure { get; set; }
+    /// <summary>
+    /// Its box icon as last seen (<see cref="HomeVision.IconPrint"/>, base64; "" = none yet): the fast re-scan compares it
+    /// with the box on screen to know the slot hasn't changed.
+    /// </summary>
+    public string IconPrint { get; set; } = "";
     /// <summary>
     /// Its summary couldn't be read: it's never moved and never used (it keeps its slot), and the run carries on.
     /// </summary>

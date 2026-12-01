@@ -72,7 +72,11 @@ public sealed partial class HomeSorterRunner
                 Unreadable++;
                 mon = new HomeMon { Unread = true, Species = "(unread)" };
             }
-            else IdentifyForm(mon, icons, mons[k]);
+            else
+            {
+                IdentifyForm(mon, icons, mons[k]);
+                mon.IconPrint = Convert.ToBase64String(HomeVision.IconPrint(icons, mons[k])); // the next run's fast re-scan
+            }
             // two Pokémon that look alike are still two: only when every detail (stats, nature, ability, moves, ID) is the same
             // as the last one could it be the same summary again - the end-of-box check settles that
             var prevMon = result.LastOrDefault(r => r.Item2 != null).Item2;

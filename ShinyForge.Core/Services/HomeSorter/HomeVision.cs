@@ -518,6 +518,14 @@ public static partial class HomeVision
         return avg is > 15 and < 170; // HOME itself averages ~220 (light green), dimmed about half
     }
 
+    /// <summary>
+    /// The console's own HOME Menu with Pokémon HOME suspended ("(A) Continue" under its icon, verified live on the Switch 2
+    /// after it dimmed): A goes back into HOME, to the boxes it was on.
+    /// </summary>
+    public static bool IsConsoleMenu(RgbImage img) =>
+        (Read(img, ConsoleContinue) ?? "").Contains("Continue", StringComparison.OrdinalIgnoreCase);
+    private static readonly Box ConsoleContinue = new(0.55, 0.84, 0.3, 0.12);
+
     /// <summary>"Quit" or "Back" in the bottom-left corner (HOME in English), for logs.</summary>
     public static string BottomLeft(RgbImage img) => Read(img, BottomLeftLabel) ?? "";
 
