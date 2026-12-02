@@ -38,8 +38,10 @@ if (tests.Contains("achievements"))
     // names and descriptions only mention their own game's region (no "Kalos" achievement in Scarlet & Violet)
     var regions = new Dictionary<string, string[]>
     {
-        ["Kanto"] = new[] { "frlg_switch", "lgpe", "xy" }, ["Kalos"] = new[] { "xy", "za" }, ["Hoenn"] = new[] { "oras" }, ["Alola"] = new[] { "sm", "usum", "lgpe" },
-        ["Galar"] = new[] { "swsh" }, ["Sinnoh"] = new[] { "bdsp" }, ["Hisui"] = new[] { "pla" }, ["Paldea"] = new[] { "sv" }, ["Lumiose"] = new[] { "za", "xy" },
+        ["Kanto"] = new[] { "fr_switch", "lg_switch", "lgp", "lge", "x", "y" }, ["Kalos"] = new[] { "x", "y", "za" }, ["Hoenn"] = new[] { "or", "as" },
+        ["Alola"] = new[] { "sun", "moon", "us", "um", "lgp", "lge" },
+        ["Galar"] = new[] { "sword", "shield" }, ["Sinnoh"] = new[] { "bd", "sp" }, ["Hisui"] = new[] { "pla" }, ["Paldea"] = new[] { "scarlet", "violet" },
+        ["Lumiose"] = new[] { "za", "x", "y" },
     };
     var wrong = sets.SelectMany(st => st.List.SelectMany(a => regions.Where(r => (a.Name + " " + a.Description).Contains(r.Key) && !r.Value.Contains(st.Id))
         .Select(r => $"{st.Id}/{a.Id} \"{a.Name}\" mentions {r.Key}"))).ToList();
@@ -47,7 +49,7 @@ if (tests.Contains("achievements"))
     // the checker itself: known shiny locks and missing Pokémon must be refused
     {
         ShinyForge.Services.Achievements.EncounterObtainable Ob(string set, GameVersion v) => ShinyForge.Services.Achievements.EncounterObtainable.For(sets.First(x => x.Id == set), v);
-        var x = Ob("xy", GameVersion.X); var sv = Ob("sv", GameVersion.SL); var la = Ob("pla", GameVersion.PLA); var fr = Ob("frlg_switch", GameVersion.FR);
+        var x = Ob("x", GameVersion.X); var sv = Ob("scarlet", GameVersion.SL); var la = Ob("pla", GameVersion.PLA); var fr = Ob("fr_switch", GameVersion.FR);
         Check(x.Has((ushort)Species.Xerneas, 0, false) && !x.Has((ushort)Species.Xerneas, 0, true), "checker: Xerneas in X yes, shiny Xerneas no (shiny-locked)");
         Check(sv.Has((ushort)Species.Koraidon, 0, false) && !sv.Has((ushort)Species.Koraidon, 0, true), "checker: Koraidon in Scarlet yes, shiny no");
         Check(la.Has((ushort)Species.Dialga, 1, false) && !la.Has((ushort)Species.Dialga, 1, true), "checker: Origin Dialga in Legends: Arceus yes, shiny no");
@@ -57,6 +59,30 @@ if (tests.Contains("achievements"))
         var za = Ob("za", GameVersion.ZA);
         Console.WriteLine("   Z-A Zygarde forms: " + string.Join(", ", Enumerable.Range(0, 6).Select(f => $"{f}:{(za.Has((ushort)Species.Zygarde, (byte)f, false) ? za.Has((ushort)Species.Zygarde, (byte)f, true) ? "shiny ok" : "shiny-locked" : "-")}")));
     }
+    // every game has a set of its own (no pair shares one), and a version's own Pokémon can't be had in the other version
+    Check(GameCatalog.All.All(g => ShinyForge.Services.Achievements.AchievementSets.All.Count(st => st.GameIds.Contains(g.Id)) <= 1)
+          && sets.All(st => st.GameIds.Length == 1 && st.Versions.Length == 1), $"every game has its own set ({sets.Count} sets)");
+    {
+        var partner = new Dictionary<string, (string Set, GameVersion V)>
+        {
+            ["fr_switch"] = ("lg_switch", GameVersion.LG), ["lg_switch"] = ("fr_switch", GameVersion.FR), ["x"] = ("y", GameVersion.Y), ["y"] = ("x", GameVersion.X),
+            ["or"] = ("as", GameVersion.AS), ["as"] = ("or", GameVersion.OR), ["sun"] = ("moon", GameVersion.MN), ["moon"] = ("sun", GameVersion.SN),
+            ["us"] = ("um", GameVersion.UM), ["um"] = ("us", GameVersion.US), ["lgp"] = ("lge", GameVersion.GE), ["lge"] = ("lgp", GameVersion.GP),
+            ["bd"] = ("sp", GameVersion.SP), ["sp"] = ("bd", GameVersion.BD),
+        };
+        // "exclusive" / "only <game> has" claims, checked against the other version's encounter data (Sword/Shield and Scarlet/Violet
+        // say "version exclusive": raids and the DLCs let PKHeX find almost everything in both, so those are left out)
+        var claims = new List<string>();
+        foreach (var own in sets.Where(o => partner.ContainsKey(o.Id) && (only.Count == 0 || only.Contains(o.Id))))
+        {
+            var other = ShinyForge.Services.Achievements.EncounterObtainable.For(sets.First(o => o.Id == partner[own.Id].Set), partner[own.Id].V);
+            foreach (var a in own.List.Where(a => a.Description.Contains("exclusive") || System.Text.RegularExpressions.Regex.IsMatch(a.Description, @"only [^.]+ ha(s|ve)|'s own Pokémon|'s Ultra Beasts|Wormhole legends|(is|are) (Brilliant Diamond|Shining Pearl)'s")))
+                if (!a.Req.Check(other).Any()) claims.Add($"{own.Id}/{a.Id} \"{a.Name}\" can be done in {partner[own.Id].V} too");
+        }
+        foreach (var c in claims) Console.WriteLine("   NOT EXCLUSIVE " + c);
+        Check(claims.Count == 0, "every \"exclusive\" achievement is impossible in the other version");
+    }
+
     // RetroAchievements games are the rest: every game has either a ShinyForge set or RetroAchievements
     var ra = GameCatalog.All.Where(g => ShinyForge.Services.Achievements.AchievementSets.ForGame(g.Id) == null).Select(g => g.Id).ToList();
     Check(ra.All(id => !id.StartsWith("3ds_") && !id.StartsWith("sw_")), "every 3DS / Switch game has a ShinyForge set; the rest (" + ra.Count + ") use RetroAchievements");
@@ -112,6 +138,21 @@ if (tests.Contains("achievements"))
     }
     ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, ShinyForge.Services.Achievements.AchievementTracker.FromSave(frlg, lg, "lg.sav"), "LeafGreen");
     Check(toasts.Count == 2 && toasts.All(t => t.Summary), $"hunter log first, then the save: {toasts.Count} summary pop-ups, no flood ({string.Join(" | ", toasts.Select(t => t.Name))})");
+    // progress from 2.1.2 and older (one shared FireRed & LeafGreen set): kept with its dates, no pop-ups again
+    var store3 = Path.Combine(work, "achievements-test3.json");
+    var earned = new DateTime(2026, 11, 30, 12, 0, 0);
+    File.WriteAllText(store3, System.Text.Json.JsonSerializer.Serialize(new ShinyForge.Services.Achievements.AchievementTracker.Store
+    {
+        Unlocked = { ["frlg_switch/hunt100"] = earned, ["frlg_switch/hunt1000"] = earned, ["frlg_switch/first_catch"] = earned },
+        Synced = { "frlg_switch" },
+    }));
+    ShinyForge.Services.Achievements.AchievementTracker.FileOverride = store3;
+    typeof(ShinyForge.Services.Achievements.AchievementTracker).GetField("_store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, null);
+    toasts.Clear();
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 }, "LeafGreen");
+    var kept = ShinyForge.Services.Achievements.AchievementTracker.WhenUnlocked(frlg.List.First(a => a.Id == "hunt1000"));
+    Check(kept == earned && toasts.Count == 1 && !toasts[0].Summary && toasts[0].Name == frlg.List.First(a => a.Id == "hunt_shiny").Name,
+        $"older shared-set progress carried over: date kept ({kept:g}), only the new one pops up ({string.Join(" | ", toasts.Select(t => t.Name))})");
     ShinyForge.Services.Achievements.AchievementTracker.FileOverride = null;
 }
 
@@ -123,7 +164,7 @@ if (tests.Contains("achoverlay"))
     WebServer.Apply();
     Console.WriteLine("   serving " + WebServer.AchievementsUrl);
     // real achievements, each with its own game's name
-    var picks = new[] { ("sv", "spiritomb108"), ("xy", "shiny1"), ("frlg_switch", "first_catch"), ("lgpe", "lucky_star") }
+    var picks = new[] { ("scarlet", "spiritomb108"), ("x", "shiny1"), ("lg_switch", "first_catch"), ("lgp", "lucky_star") }
         .Select(x => ShinyForge.Services.Achievements.AchievementSets.All.First(s2 => s2.Id == x.Item1) is var set
             ? (Set: set, A: set.List.First(a2 => a2.Id == x.Item2)) : default).ToList();
     for (var i = 0; i < 8; i++)

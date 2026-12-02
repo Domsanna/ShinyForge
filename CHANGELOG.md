@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.1.3
+
+### Changed
+- **Every game has its own achievements.** Paired versions no longer share one set: FireRed and LeafGreen (Switch), X and Y, Omega Ruby and Alpha Sapphire, Sun and Moon, Ultra Sun and Ultra Moon, Let's Go, Pikachu! and Let's Go, Eevee!, Sword and Shield, Brilliant Diamond and Shining Pearl, and Scarlet and Violet each have their own Bronze to Platinum set - 20 sets, 1,152 achievements. Every achievement has its own name, and each version has achievements of its own: its version-exclusive Pokémon, its box legendary, its Ultra Beasts and Mirage Spot / Ultra Wormhole / Ramanas Park legends, its gym leader's type for the Hall of Fame (Sword: Bea's Fighting types, Shield: Allister's Ghost types...), Scarlet's ancient and Violet's future Paradox Pokémon, and its own Master Platinum.
+- **Achievements you already earned are kept.** Progress from the shared sets moves to your game's own set the next time it's checked, with the date you earned it and no second pop-up.
+
+### Fixed
+- Sun / Moon achievements had the version exclusives the wrong way round (Alolan Vulpix and Buzzwole / Kartana are Sun's; Alolan Sandshrew and Pheromosa / Celesteela are Moon's), and X / Y counted Pokémon the Friend Safari has in both versions as exclusives. The self-test now checks every "exclusive" achievement against the other version's encounter data (breeding included).
+
 ## 2.1.2
 
 ### Changed

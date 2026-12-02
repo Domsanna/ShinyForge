@@ -21,8 +21,8 @@ public sealed class Achievement
 }
 
 /// <summary>
-/// The achievements of one game (or one pair: X and Y share a set). Only games RetroAchievements doesn't cover get one -
-/// the 3DS and Switch games, and FireRed / LeafGreen on the Switch.
+/// The achievements of one game (every version has its own: X and Y don't share a set). Only games RetroAchievements
+/// doesn't cover get one - the 3DS and Switch games, and FireRed / LeafGreen on the Switch.
 /// </summary>
 public sealed class AchievementSet
 {

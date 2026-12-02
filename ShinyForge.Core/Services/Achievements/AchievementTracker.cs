@@ -211,7 +211,8 @@ public static class AchievementTracker
         bool firstSync;
         lock (Gate)
         {
-            firstSync = !store.Synced.Contains(set.Id);
+            var legacy = AchievementSets.LegacyId(set.Id);
+            firstSync = !store.Synced.Contains(set.Id) && (legacy == null || !store.Synced.Contains(legacy));
             state.Unlocked.Clear();
             foreach (var k in store.Unlocked.Keys) state.Unlocked.Add(k);
             // twice: "earn every other achievement" sees the ones earned in the first pass
@@ -221,8 +222,10 @@ public static class AchievementTracker
                     var (have, need) = a.Req.Progress(state);
                     store.Progress[a.Key] = new[] { have, need };
                     if (have < need || store.Unlocked.ContainsKey(a.Key)) continue;
-                    store.Unlocked[a.Key] = DateTime.Now;
                     state.Unlocked.Add(a.Key);
+                    // earned before both versions got their own sets: keep its date, no second pop-up
+                    if (legacy != null && store.Unlocked.TryGetValue(legacy + "/" + a.Id, out var before)) { store.Unlocked[a.Key] = before; continue; }
+                    store.Unlocked[a.Key] = DateTime.Now;
                     fresh.Add(a);
                 }
             // "seen" only once Pokémon were read (a save or the live game): the hunter's log alone doesn't count
