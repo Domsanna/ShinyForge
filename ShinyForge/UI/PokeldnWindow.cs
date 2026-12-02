@@ -76,12 +76,12 @@ public sealed class PokeldnWindow : Window
         {
             if (!await Dialogs.YesNo(this,
                     "This part of ShinyForge needs an ESP32-S3 board.\n\n" +
-                    "The ESP32-S3 is a small, inexpensive microcontroller board (for example the Seeed XIAO ESP32S3 or an ESP32-S3 DevKit). It acts as the wireless radio that talks to your Switch. " +
+                    "The ESP32-S3 is a small, inexpensive microcontroller board (for example this one on Amazon: amazon.com/dp/B0BYSB66S5, the Seeed XIAO ESP32S3 or another ESP32-S3 DevKit). It acts as the wireless radio that talks to your Switch. " +
                     "It connects to this computer with a USB DATA cable (charge-only cables don't work); use the board's native USB socket.\n\nDo you have an ESP32-S3 board?",
                     "ShinyForge - ESP32-S3 needed"))
             {
-                await Dialogs.Info(this, "No problem - come back here once you have an ESP32-S3 board. Everything else in ShinyForge works without it.\n\npokeldn's list of supported boards opens in your browser.");
-                try { Browser.Open("https://github.com/Decryptu/pokeldn/blob/main/docs/hardware_esp32.md#supported-boards"); } catch { }
+                await Dialogs.Info(this, "No problem - come back here once you have an ESP32-S3 board. Everything else in ShinyForge works without it.\n\nAn ESP32-S3 board that works opens on Amazon in your browser.");
+                try { Browser.Open("https://www.amazon.com/dp/B0BYSB66S5?th=1"); } catch { }
                 Close();
                 return;
             }
