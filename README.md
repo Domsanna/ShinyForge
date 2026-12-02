@@ -88,7 +88,8 @@ Your browser may also warn about the download. Choose **Keep** (in Edge: **...**
 ## Requirements
 
 - Windows 10 or 11 (64-bit). The .NET runtime is included.
-- **Switch hunting:** a Switch running [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) with [sys-botbase](https://github.com/olliz0r/sys-botbase), on the same network as the PC.
+- **Switch hunting (modded):** a Switch running [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) with [sys-botbase](https://github.com/olliz0r/sys-botbase), on the same network as the PC.
+- **Switch hunting on an unmodded Switch or Switch 2:** no hacks needed. Shiny hunts run through [Pokémon Automation](https://pokemonautomation.github.io/)'s Computer Control, which ShinyForge starts for each game. You need an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) flashed with their firmware (it acts as a wired controller) and a capture card.
 - **3DS hunting:** a 3DS running [Luma3DS](https://github.com/LumaTeam/Luma3DS). Turn on InputRedirection and the debugger in the Rosalina menu.
 - **Wireless trades:** an [ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1) on a USB data cable, and the `prod.keys` from your own Switch.
 - **Optional:** FFmpeg (recording), Python 3 (the FRLG hunter), Microsoft Excel (spreadsheets), PKHeX, pokeldn and esptool. ShinyForge offers to install whatever is missing.
