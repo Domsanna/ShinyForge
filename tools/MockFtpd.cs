@@ -1,4 +1,4 @@
-// Shared by tools/SelfTest (Windows) and tools/XTest (macOS / Linux).
+// The fake FTP server tools/SelfTest uses.
 /// <summary>
 /// A stand-in for a console running Checkpoint's FTP server: serves a folder as the SD card root with ftpd's exact replies
 /// ("220 Hello!", "230 OK" without a password, "227 Entering Passive Mode (h,h,h,h,p,p).", "150 Ready", "226 OK",

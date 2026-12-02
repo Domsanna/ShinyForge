@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- ShinyForge: one Avalonia interface on Windows, macOS and Linux over ShinyForge.Core. Windows builds use the
-       net10.0-windows target (it adds Windows' text recognition for the HOME sorter); macOS / Linux builds use net10.0. -->
+  <!-- ShinyForge: the Avalonia interface over ShinyForge.Core. Windows only since 2.1.0 (2.0.2 was the last macOS / Linux build). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ShinyForge</AssemblyName>

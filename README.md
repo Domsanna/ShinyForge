@@ -5,7 +5,7 @@
 <h1 align="center">ShinyForge</h1>
 
 <p align="center">
-  All-in-one Pokémon companion for Windows, macOS and Linux: automatic shiny hunting, gameplay recording,<br>
+  All-in-one Pokémon companion for Windows: automatic shiny hunting, gameplay recording, achievements,<br>
   Pokédex tracking and save management for the <b>Nintendo Switch</b> and <b>Nintendo 3DS</b>.
 </p>
 
@@ -14,7 +14,7 @@
   <a href="https://github.com/Domsanna/ShinyForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Domsanna/ShinyForge?label=download&color=6d5dfc"></a>
   <a href="https://github.com/Domsanna/ShinyForge/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Domsanna/ShinyForge/total?color=12b5cb"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/github/license/Domsanna/ShinyForge?color=1f9d55"></a>
-  <img alt="Windows | macOS | Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational">
+  <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-informational">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4">
 </p>
 
@@ -37,6 +37,7 @@
 | 🧬 **DexTracker** | [TheNinjask's DexTracker](https://github.com/TheNinjask/DexTracker) is built in as the Living Dex and Pokédex: HOME-style boxes, Shiny and Form Dexes, each Switch game's Pokédex, OT Registry and Hall of Fame. Your dex is kept in a file on your PC and filled in from your saves. |
 | ⏱️ **Hunt profiles & timer** | Several hunts side by side, each with its own timer (time spent hunting, start and finish date) and encounters. Switch to another hunt and come back later; a shiny of the target finishes the hunt. |
 | 🎮 **3DS controller** | Press 3DS buttons and tap the touch screen from the PC over Luma3DS InputRedirection. |
+| 🏆 **Achievements** | Bronze, Silver, Gold and Platinum achievements (50+ per game) for every 3DS and Switch game, tracked from your saves and hunts, with Steam-style pop-ups in ShinyForge and on your Streamlabs stream. Your RetroAchievements progress for the Game Boy to DS games. |
 | 📈 **Hunt statistics** | Odds, the chance you'd have found a shiny by now, encounters per hour, ETA and a 24-hour chart, per log or per hunt profile. |
 | 🔔 **Alerts, overlay & remote** | Discord / ntfy phone alerts, a stream overlay for OBS / Streamlabs, and a PIN-protected phone remote. |
 | 🛡️ **Safety** | A system check every minute, a same-Pokémon guard, IP-change detection, keep-awake, automatic backups, and automatic updates from this page. |
@@ -58,17 +59,7 @@ Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/
 
 ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (~150 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
 
-**macOS** (13 or newer)
-- **`ShinyForge-macOS-arm64.zip`** (Apple silicon) or **`ShinyForge-macOS-x64.zip`** (Intel): unzip and drag ShinyForge.app to Applications. The app isn't from a registered Apple developer, so the first time open **System Settings → Privacy & Security → Open Anyway**.
-- **`ShinyForge-macOS-…-Portable.zip`**: the app with a `portable.flag`, for a USB drive.
-
-**Linux** (x64)
-- **`shinyforge_…_amd64.deb`**: Ubuntu / Debian / Mint (`sudo apt install ./shinyforge_…_amd64.deb`). Adds a menu entry and the `shinyforge` command.
-- **`ShinyForge-Linux-x64-Portable.tar.gz`**: any distribution. Unpack and run `./ShinyForge`.
-
-On macOS and Linux everything works except the Windows-only parts:
-- **Spreadsheet sync** drives Microsoft Excel on Windows.
-- **SysBot.exe**, the **PKHeX** program, **3DS Capture** and **Streamlabs** are Windows programs.
+ShinyForge is Windows-only from 2.1.0 on. Version 2.0.2 was the last macOS / Linux build (still on the releases page, without updates).
 
 See the user guide for details.
 
@@ -112,14 +103,13 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Inno Setup 6
 git clone --recurse-submodules https://github.com/Domsanna/ShinyForge.git
 cd ShinyForge
 .\build.ps1        # → dist\ShinyForge-Setup.exe, dist\ShinyForge-Portable.zip, dist\SHA256SUMS.txt
-.\build-unix.ps1   # → dist-unix\ macOS .app zips, Linux .deb and .tar.gz (WSL with Ubuntu on Windows; runs directly on Linux)
 ```
 
-**Releases are built by GitHub Actions** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) with the same two
-scripts: every push and pull request is built on Windows and Linux, and a version tag (`v1.X.Z`, matching `version.txt`)
+**Releases are built by GitHub Actions** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) with the same
+script: every push and pull request is built, and a version tag (`v1.X.Z`, matching `version.txt`)
 also creates a draft release with all downloads, checksums and build-provenance attestations, which is published by hand.
 
-ShinyForge is one [Avalonia](https://avaloniaui.net) app on Windows, macOS and Linux (`ShinyForge/`) over one library with everything it does (`ShinyForge.Core/`). The Windows build adds what only Windows has (text recognition for the HOME Box Sorter, Excel trackers, Streamlabs). `tools/SelfTest` tests it on Windows (`SelfTest <workdir> ui` draws every page and window), `tools/XTest` on macOS / Linux.
+ShinyForge is an [Avalonia](https://avaloniaui.net) app (`ShinyForge/`) over one library with everything it does (`ShinyForge.Core/`). `tools/SelfTest` tests it (`SelfTest <workdir> ui` draws every page and window, `SelfTest <workdir> achievements` proves every achievement can be done).
 
 Or double-click `Install tools and build.bat`, which installs the SDK and Inno Setup with winget and then builds.
 
@@ -165,7 +155,6 @@ ShinyForge is built on the work of many people. Thank you!
 - **[pokeldn](https://github.com/Decryptu/pokeldn)**: Decryptu and contributors, built on MercuryEnigma's and tornadus' frlg-ldn-trade and kinnay's LDN library. Wireless trades and Mystery Gift.
 - **[esptool](https://github.com/espressif/esptool)** and **ESP-IDF**: Espressif Systems. Firmware installation.
 - **[Avalonia](https://github.com/AvaloniaUI/Avalonia)**: AvaloniaUI OÜ and contributors. ShinyForge's interface on every system. **SkiaSharp** and **HarfBuzzSharp** (Microsoft / Mono) for drawing, text and pictures.
-- **[rcodesign](https://github.com/indygreg/apple-platform-rs)**: Gregory Szorc. Signs the macOS app.
 - **[Checkpoint](https://github.com/BernardoGiordano/Checkpoint)**: Bernardo Giordano (FlagBrew). The save backups ShinyForge reads, on the SD card or over WiFi.
 - **[ftpd](https://github.com/mtheall/ftpd)**: Michael Theall. The FTP server (inside Checkpoint and as its own app) ShinyForge reads the console's SD card through.
 - **[DexTracker](https://github.com/TheNinjask/DexTracker)**: TheNinjask (Tiago Bica), MIT. The Living Dex and Pokédex. Built with [Vite](https://vitejs.dev), [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa), [PeerJS](https://peerjs.com) and [node-qrcode](https://github.com/soldair/node-qrcode).

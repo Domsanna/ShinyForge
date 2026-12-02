@@ -156,6 +156,16 @@ public sealed class AppSettings
     public bool RemoteEnabled { get; set; }
     public int WebPort { get; set; } = 8765;
     public string RemotePin { get; set; } = "";
+
+    // ---- achievements
+    /// <summary>Track ShinyForge's achievements (3DS / Switch games) from the saves, the live game and the hunters.</summary>
+    public bool AchievementsEnabled { get; set; } = true;
+    /// <summary>Show a pop-up (in ShinyForge and on the stream overlay) when one is earned.</summary>
+    public bool AchievementPopups { get; set; } = true;
+    public bool AchievementSound { get; set; } = true;
+    /// <summary>RetroAchievements account (Game Boy to DS games): user name and its Web API key (retroachievements.org/settings).</summary>
+    public string RaUser { get; set; } = "";
+    public string RaApiKey { get; set; } = "";
     /// <summary>The game each bot last hunted ("python" / "sysbot" -> game id): a hunt still running after a restart gets its hunt profile.</summary>
     public Dictionary<string, string> LastHuntGames { get; set; } = new();
     public Dictionary<string, GameSettings> Games { get; set; } = new();

@@ -16,11 +16,10 @@ Every download is built from the source code in this repository by GitHub Action
 2. The Windows installer and portable ZIP are built on a GitHub-hosted Windows machine with [`build.ps1`](build.ps1)
    (Inno Setup for the installer). Third-party web code that ships inside ShinyForge (DexTracker, MIT) is rebuilt from
    its source in [`external/`](external) in the same run.
-3. The macOS and Linux downloads are built on a GitHub-hosted Linux machine with [`build-unix.ps1`](build-unix.ps1).
-4. Each file gets a SHA-256 checksum (`SHA256SUMS.txt`, `SHA256SUMS-unix.txt`) and a signed
+3. Each file gets a SHA-256 checksum (`SHA256SUMS.txt`) and a signed
    [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
    that records the commit and workflow that produced it.
-5. The result is a **draft** release. A maintainer checks it and publishes it by hand.
+4. The result is a **draft** release. A maintainer checks it and publishes it by hand.
 
 Check that a download came from this process:
 

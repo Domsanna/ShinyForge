@@ -61,17 +61,21 @@ public sealed class MainWindow : Window
             if (CurrentPage is GamePage gp) await gp.OpenDexTrackerForGame();
             else await OpenDexTracker(this, null);
         };
+        var trophies = new FancyButton("Achievements", Skin.GlyphStar, Skin.PanelHi);
+        trophies.Click += (_, _) => Navigate(() => new AchievementsView(), "Achievements");
         var tools = new FancyButton("Tools & Updates", Skin.GlyphTools, Skin.PanelHi);
         tools.Click += async (_, _) => { await new ToolsWindow(_isSwitch).ShowDialog(this); RefreshUpdateBanner(); };
         var settings = new FancyButton("Settings", Skin.GlyphSettings, Skin.PanelHi);
         settings.Click += async (_, _) => await new SettingsWindow().ShowDialog(this);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { guide, stats, living, tools, settings } };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { guide, stats, living, trophies, tools, settings } };
         var header = new Border
         {
             Background = Skin.B(Skin.Panel), Padding = new Thickness(16, 10), BorderBrush = Skin.B(Skin.Accent), BorderThickness = new Thickness(0, 0, 0, 3),
             Child = new DockPanel { Children = { right, left } },
         };
         DockPanel.SetDock(right, Dock.Right);
+        // a narrow window has no room for the name beside the logo (the buttons on the right need it)
+        header.LayoutUpdated += (_, _) => { var show = header.Bounds.Width >= 1180; if (name.IsVisible != show) name.IsVisible = show; };
 
         // ---- status bar
         _health.Cursor = new Cursor(StandardCursorType.Hand);
@@ -126,6 +130,16 @@ public sealed class MainWindow : Window
         Closed += (_, _) => HuntProfiles.AutoStarted -= autoHunt;
         Closed += (_, _) => { HuntService.Found -= found; huntClock.Stop(); HuntProfiles.Flush(); };
 
+        // ---- achievements: pop-ups (in ShinyForge; the stream gets them from the overlay page) and the tracker itself
+        Action<Services.Achievements.Toast> toast = t => Dialogs.Ui(() => AchievementToast.Show(t));
+        Services.Achievements.AchievementTracker.Unlocked += toast;
+        Closed += (_, _) =>
+        {
+            Services.Achievements.AchievementTracker.Unlocked -= toast;
+            Services.Achievements.AchievementTracker.Stop();
+            Services.Achievements.RetroAchievements.StopWatching();
+        };
+
         Navigate(BuildPlatformPage, "", root: true);
         Opened += async (_, _) =>
         {
@@ -133,6 +147,8 @@ public sealed class MainWindow : Window
             await ShowBackupFolderNoticeOnce();
             await StartupChecks();
             StartRecheckTimer();
+            Services.Achievements.AchievementTracker.Start();
+            Services.Achievements.RetroAchievements.StartWatching();
         };
         // Closing ShinyForge stops everything it runs (the hunter used to keep pressing buttons on the Switch on its own) -
         // after asking, when something is running.

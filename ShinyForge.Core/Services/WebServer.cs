@@ -44,6 +44,8 @@ public static class WebServer
         Dns.GetHostAddresses(Dns.GetHostName()).Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a)).Select(a => a.ToString());
 
     public static string OverlayUrl => $"http://localhost:{AppSettings.Current.WebPort}/overlay";
+    /// <summary>The achievement pop-ups for a Streamlabs / OBS Browser source.</summary>
+    public static string AchievementsUrl => $"http://localhost:{AppSettings.Current.WebPort}/achievements";
     public static string RemoteUrl => $"http://{LanAddresses().FirstOrDefault() ?? "localhost"}:{AppSettings.Current.WebPort}/remote?pin={Pin}";
 
     /// <summary>Starts/stops the server to match the settings (call after changing them).</summary>
@@ -139,6 +141,21 @@ public static class WebServer
             {
                 case "/overlay" when s.OverlayEnabled:
                     await Send(stream, "text/html", OverlayHtml); break;
+                case "/achievements" when s.OverlayEnabled:
+                    await Send(stream, "text/html", AchievementsHtml); break;
+                case "/api/achievements" when isLocal:
+                    var after = long.TryParse(q["after"], out var a) ? a : -1;
+                    var last = Achievements.AchievementTracker.LastSeq;
+                    var toasts = after < 0 ? new List<Achievements.Toast>() : Achievements.AchievementTracker.ToastsAfter(after);
+                    await Send(stream, "application/json", JsonSerializer.Serialize(new
+                    {
+                        last,
+                        toasts = toasts.Select(t => new
+                        {
+                            seq = t.Seq, name = t.Name, description = t.Description, tier = t.Tier.ToString(), game = t.Game, icon = t.IconUrl,
+                            retro = t.Retro, points = t.Points, summary = t.Summary,
+                        }),
+                    })); break;
                 case "/api/stats":
                     if (!isLocal && !(s.RemoteEnabled && PinOk())) { await Send(stream, "text/plain", "forbidden", 403); break; }
                     await Send(stream, "application/json", StatsJson()); break;
@@ -219,6 +236,58 @@ public static class WebServer
     }
 
     // ------------------------------------------------------------------ pages
+    /// <summary>
+    /// Steam-style achievement pop-ups: transparent page, one card at a time sliding in at the bottom right (6 s each), the
+    /// tier's medal (Bronze / Silver / Gold / Platinum) or the RetroAchievements badge. Polls ShinyForge every second.
+    /// </summary>
+    private const string AchievementsHtml = """
+<!doctype html><html><head><meta charset="utf-8"><title>ShinyForge achievements</title>
+<style>
+ html,body{margin:0;background:transparent;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif}
+ #wrap{position:fixed;inset:0;display:flex;align-items:flex-end;justify-content:flex-end;padding:8px;box-sizing:border-box}
+ .card{display:flex;align-items:center;gap:16px;width:540px;height:128px;box-sizing:border-box;padding:14px 18px;border-radius:14px;
+   background:linear-gradient(135deg,rgba(24,22,38,.96),rgba(40,34,66,.96));border:1px solid rgba(255,255,255,.12);
+   box-shadow:0 10px 30px rgba(0,0,0,.55);color:#fff;transform:translateX(120%);opacity:0;transition:transform .55s cubic-bezier(.2,.9,.3,1.2),opacity .4s}
+ .card.show{transform:translateX(0);opacity:1}
+ .medal{flex:0 0 92px;height:92px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:46px;position:relative;
+   box-shadow:inset 0 -6px 12px rgba(0,0,0,.35),0 0 18px var(--glow)}
+ .medal img{width:92px;height:92px;border-radius:12px}
+ .Bronze{background:radial-gradient(circle at 35% 30%,#f3c08a,#b4703a 55%,#6e3c16);--glow:rgba(205,127,50,.6)}
+ .Silver{background:radial-gradient(circle at 35% 30%,#ffffff,#b9c2cf 55%,#6f7a89);--glow:rgba(200,210,230,.6)}
+ .Gold{background:radial-gradient(circle at 35% 30%,#fff2a8,#f0b72f 55%,#9a6a00);--glow:rgba(255,200,60,.7)}
+ .Platinum{background:radial-gradient(circle at 35% 30%,#ffffff,#a8e6ff 45%,#7c5cff 80%);--glow:rgba(150,180,255,.85)}
+ .retro{background:none;box-shadow:none}
+ .text{min-width:0}
+ .top{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#cfc8ff;font-weight:600}
+ .name{font-size:23px;font-weight:700;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .desc{font-size:14px;color:#d6d3ea;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .game{font-size:12px;color:#9f99c7;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style></head><body><div id="wrap"></div>
+<script>
+let last=null, queue=[], busy=false;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function poll(){
+  try{
+    const r=await fetch('/api/achievements?after='+(last===null?-1:last));const j=await r.json();
+    if(last!==null) queue.push(...j.toasts);
+    last=j.last; next();
+  }catch(e){}
+  setTimeout(poll,1000);
+}
+function next(){
+  if(busy||!queue.length) return; busy=true;
+  const t=queue.shift(), w=document.getElementById('wrap');
+  const medal=t.icon?`<div class="medal retro"><img src="${esc(t.icon)}"></div>`:`<div class="medal ${esc(t.tier)}">${t.summary?'🏆':'★'}</div>`;
+  const top=t.summary?'Achievements synced':(t.retro?'RetroAchievements unlocked':'Achievement unlocked · '+esc(t.tier));
+  w.innerHTML=`<div class="card">${medal}<div class="text"><div class="top">${top}${t.points?' · '+t.points+' pts':''}</div>
+    <div class="name">${esc(t.name)}</div><div class="desc">${esc(t.description)}</div><div class="game">${esc(t.game)}</div></div></div>`;
+  const c=w.firstElementChild; requestAnimationFrame(()=>requestAnimationFrame(()=>c.classList.add('show')));
+  setTimeout(()=>{c.classList.remove('show');setTimeout(()=>{busy=false;next();},650);},6000);
+}
+poll();
+</script></body></html>
+""";
+
     private const string OverlayHtml = """
 <!doctype html><html><head><meta charset="utf-8"><title>ShinyForge overlay</title>
 <style>

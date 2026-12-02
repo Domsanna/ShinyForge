@@ -154,6 +154,8 @@ public sealed class HomeSorterWindow : Window
         addRule.Click += (_, _) => AddRule(new SortRule(SortCriterion.DexNumber, false));
         foreach (var r in _o.Rules) AddRule(r);
         Row("Sort Order Rules:", "Sort order rules will be applied top to bottom.", Skin.Column(6, _rules, addRule), "sort");
+        Row("Shiny Pokémon only:", "Sort only the shiny Pokémon (ShinyForge): they go first, in the order of the rules above. Every Pokémon that isn't shiny goes after them, in the order it was in.",
+            Check(_o.ShinyOnly, v => _o.ShinyOnly = v), "sort");
 
         // ---- shared setup (Pokémon Automation's)
         Heading("Setup", null);

@@ -220,6 +220,75 @@ public sealed class StreamlabsService : IDisposable
         return report;
     }
 
+    // ------------------------------------------------------------------ achievement pop-ups
+    public const string AchievementSourceName = "ShinyForge Achievements";
+    public const int AchievementW = 560, AchievementH = 150;
+
+    /// <summary>
+    /// Puts ShinyForge's achievement pop-ups on stream: one Browser source (the overlay page of ShinyForge's web server) in
+    /// every scene, in the bottom-right corner of each canvas, above everything else. Existing ones are kept (and moved back
+    /// to the corner only when they were never placed). Returns a report.
+    /// </summary>
+    public List<string> AddAchievementOverlay(string url)
+    {
+        var report = new List<string>();
+        var canvases = new List<(string Display, int W, int H)>();
+        JsonNode? both = null;
+        try { both = Call("VideoSettingsService", "baseResolutions"); } catch { /* older Streamlabs */ }
+        foreach (var d in new[] { "horizontal", "vertical" })
+            if (both?[d] is { } r) canvases.Add((d, (int?)r["baseWidth"] ?? CanvasFallbackW, (int?)r["baseHeight"] ?? CanvasFallbackH));
+        if (canvases.Count == 0)
+        {
+            var res = Call("VideoSettingsService", "baseResolution");
+            canvases.Add(("horizontal", (int?)res?["baseWidth"] ?? CanvasFallbackW, (int?)res?["baseHeight"] ?? CanvasFallbackH));
+        }
+        var settings = new
+        {
+            url, width = AchievementW, height = AchievementH, fps = 30, shutdown = false, restart_when_active = false,
+            css = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
+        };
+        var sources = Call("SourcesService", "getSources")!.AsArray().Select(n => n!).ToList();
+        var src = sources.FirstOrDefault(x => (string?)x["name"] == AchievementSourceName && (string?)x["type"] == "browser_source");
+        if (src == null)
+        {
+            src = Call("SourcesService", "createSource", AchievementSourceName, "browser_source", settings, new { })!;
+            report.Add($"\"{AchievementSourceName}\" browser source created ({url})");
+        }
+        else
+        {
+            Call($"Source[\"{(string)src["sourceId"]!}\"]", "updateSettings", settings);
+            report.Add($"\"{AchievementSourceName}\" browser source updated ({url})");
+        }
+        var srcId = (string)src["sourceId"]!;
+        foreach (var scene in Call("ScenesService", "getScenes")!.AsArray().Select(n => n!))
+        {
+            var sceneId = (string)scene["id"]!;
+            var sceneRes = $"Scene[\"{sceneId}\"]";
+            var had = Items(sceneRes).Any(i => (string?)i["sourceId"] == srcId);
+            if (!had) Call(sceneRes, "addSource", srcId);
+            foreach (var (display, cw, ch) in canvases)
+                foreach (var it in Items(sceneRes).Where(i => (string?)i["sourceId"] == srcId && Display(i) == display))
+                {
+                    if (!had)
+                    {
+                        // the vertical canvas is narrow: the pop-up shrinks to fit its width
+                        var scale = Math.Min(1.0, (cw - 32.0) / AchievementW);
+                        Call(ItemRes(sceneId, it), "setTransform", new
+                        {
+                            position = new { x = cw - AchievementW * scale - 16, y = ch - AchievementH * scale - 16 },
+                            scale = new { x = scale, y = scale }, crop = new { left = 0, top = 0, right = 0, bottom = 0 }, rotation = 0,
+                        });
+                    }
+                    Call(ItemRes(sceneId, it), "setVisibility", true);
+                    // on top of the scene (nodes are top layer first)
+                    var first = Call(sceneRes, "getNodes")!.AsArray().Select(n => (string)n!["id"]!).FirstOrDefault();
+                    if (first != null && first != (string)it["sceneItemId"]!) Call(ItemRes(sceneId, it), "placeBefore", first);
+                }
+            report.Add($"{(string?)scene["name"]}: {(had ? "already had the pop-ups" : "pop-ups added (bottom-right)")}");
+        }
+        return report;
+    }
+
     /// <summary>
     /// The picture size of a capture source: what Streamlabs captures right now, else the 3DS Capture window's size,
     /// else the console's normal size (3DS top 400x240, bottom 320x240, capture card 1920x1080).

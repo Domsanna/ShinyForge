@@ -37,6 +37,14 @@ public static class Screenshots
             main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "3_game_home.png"), log);
+            main.Navigate(() => new AchievementsView(), "Achievements");
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "4_achievements.png"), log);
+            main.Navigate(() => new AchievementsView(selectGame: "nds_black"), "Achievements");
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "4_achievements_retro.png"), log);
+            await Window(AchievementToast.Preview(new Services.Achievements.Toast(1, "Masuda's Method", "Own a shiny Pokémon you hatched from an Egg.",
+                Services.Achievements.Tier.Gold, "Sword & Shield", DateTime.Now, Points: 90)), Path.Combine(dir, "4_achievement_popup.png"), log);
             // the same pages at the smallest window size, where text and buttons have the least room
             var (w0, h0) = (main.Width, main.Height);
             (main.Width, main.Height) = (main.MinWidth, main.MinHeight);
@@ -47,6 +55,9 @@ public static class Screenshots
                 await Settle(2500);
                 await Snap(main, Path.Combine(dir, $"3_game_{id}_smallest.png"), log);
             }
+            main.Navigate(() => new AchievementsView(), "Achievements");
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "4_achievements_smallest.png"), log);
             main.Navigate(() => new GamesPage(false), "Nintendo 3DS");
             await Settle(1500);
             await Snap(main, Path.Combine(dir, "2_games_3ds_smallest.png"), log);

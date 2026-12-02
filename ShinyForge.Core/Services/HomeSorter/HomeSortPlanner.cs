@@ -28,7 +28,11 @@ public static class HomeSortPlanner
         var plan = new SortPlan();
         foreach (var m in slots.Values.OfType<HomeMon>()) m.Excluded = o.IsExcluded(m);
         var positions = slots.Keys.OrderBy(k => k).ToList();
+        // marked (and GO) Pokémon may stay put; Pokémon left out because they aren't shiny always go after the shinies
         var fixedPos = positions.Where(p => slots[p] is { Unread: true } || o.Marked == MarkedBehaviour.StayPut && slots[p] is { Excluded: true }).ToHashSet();
+        var notShiny = 0;
+        foreach (var m in slots.Values.OfType<HomeMon>())
+            if (!m.Excluded && o.LeftOutNotShiny(m)) { m.Excluded = true; notShiny++; }
         var free = positions.Where(p => !fixedPos.Contains(p)).ToList();
         var cmp = Comparer(o.Rules);
 
@@ -58,6 +62,7 @@ public static class HomeSortPlanner
         Finish(plan, slots, desired, cursor);
         plan.Excluded = slots.Values.Count(m => m is { Excluded: true });
         if (fixedPos.Count > 0) plan.Notes.Add($"{fixedPos.Count} marked Pokémon stay where they are; the rest is sorted around them.");
+        if (notShiny > 0) plan.Notes.Add($"Shiny only: {slots.Values.Count(m => m is { Shiny: true, Excluded: false })} shiny Pokémon sorted first; {notShiny} that aren't shiny go after them, in the order they were.");
         return plan;
     }
 

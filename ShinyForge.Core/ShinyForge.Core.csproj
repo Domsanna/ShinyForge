@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Everything ShinyForge does, without its interface: settings, games, hunts, recording, saves, the HOME sorter, tools and
-       updates. The app (../ShinyForge) and the test harnesses use it. The Windows build adds what only Windows has (text
-       recognition for the HOME sorter); the rest runs on Windows, macOS and Linux. -->
+       updates. The app (../ShinyForge) and the self-test use it. Windows only since 2.1.0. -->
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ShinyForge</RootNamespace>
@@ -24,6 +23,5 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ShinyForge" />
     <InternalsVisibleTo Include="SelfTest" />
-    <InternalsVisibleTo Include="XTest" />
   </ItemGroup>
 </Project>

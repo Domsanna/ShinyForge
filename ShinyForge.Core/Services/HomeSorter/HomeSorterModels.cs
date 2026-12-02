@@ -121,6 +121,14 @@ public sealed class HomeSorterOptions
     public bool MarksMustAllMatch { get; set; }
     /// <summary>Leave out Pokémon that came from Pokémon GO (GO origin mark, or "first met in Pokémon GO").</summary>
     public bool ExcludeGo { get; set; }
+    /// <summary>
+    /// Box Sorter: sort only the shiny Pokémon. They go first, in the order of the sort rules; every other Pokémon goes after
+    /// them in the order it was in (never between shinies). The Living Dex has its own "Shiny only" (Shiny Dex).
+    /// </summary>
+    public bool ShinyOnly { get; set; }
+
+    /// <summary>Box Sorter with <see cref="ShinyOnly"/>: a Pokémon that isn't shiny is left out of the sort (it goes after the shinies).</summary>
+    public bool LeftOutNotShiny(HomeMon m) => ShinyOnly && Mode == SortMode.BoxSorter && !m.Unread && !m.Shiny;
     /// <summary>Keep the console awake: the board gives a harmless input every few minutes while ShinyForge runs.</summary>
     public bool KeepAwake { get; set; }
     public int KeepAwakeMinutes { get; set; } = 4;
@@ -470,7 +478,7 @@ public sealed class HomeSession
     public static string KeyFor(HomeSorterOptions o) => JsonSerializer.Serialize(new object[]
     {
         o.Mode, o.SortStartBox, o.BoxCount, o.Rules, o.LivingDexStartBox, o.RejectBoxStart, o.RejectBoxEnd, o.LivingDexStyle, o.CustomDexFile,
-        o.ShinyDex, o.ShinyAfterRegular, o.OriginMarkFilter, o.OtNameLanguage, o.OtName, o.MarkRules, o.MarksMustAllMatch, o.Marked, o.ExcludeGo,
+        o.ShinyDex, o.ShinyAfterRegular, o.OriginMarkFilter, o.OtNameLanguage, o.OtName, o.MarkRules, o.MarksMustAllMatch, o.Marked, o.ExcludeGo, o.ShinyOnly,
     }, HomeCatalog.Json);
 
     public static HomeSession? Load()

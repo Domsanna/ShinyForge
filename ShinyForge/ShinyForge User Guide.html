@@ -119,6 +119,7 @@
     <li><a href="#livingdex">11. DexTracker (Living Dex &amp; Pokédex)</a></li>
     <li class="sub"><a href="#homesorter">HOME Box Sorter</a></li>
     <li><a href="#stats">12. Hunt profiles, timer &amp; statistics</a></li>
+    <li class="sub"><a href="#achievements">Achievements</a></li>
     <li><a href="#notify">13. Phone &amp; Discord alerts</a></li>
     <li><a href="#overlay">14. Stream overlay &amp; phone remote</a></li>
     <li><a href="#safety">15. Safety features</a></li>
@@ -138,7 +139,7 @@
 <header class="hero">
   <h1>ShinyForge User Guide</h1>
   <p>Your all-in-one companion for shiny hunting, recording, collection tracking and save management on the Nintendo Switch and Nintendo 3DS.</p>
-  <div class="meta">Version 1.0 · For Windows 10 / 11, macOS 13+ (Apple silicon and Intel) and Linux (x64) · <a style="color:#fff" href="https://github.com/Domsanna/ShinyForge">github.com/Domsanna/ShinyForge</a></div>
+  <div class="meta">Version 1.0 · For Windows 10 / 11 · <a style="color:#fff" href="https://github.com/Domsanna/ShinyForge">github.com/Domsanna/ShinyForge</a></div>
 </header>
 
 <!-- ============================================================ 1 -->
@@ -183,29 +184,8 @@
     <li>Run <code>ShinyForge.exe</code>. The <code>portable.flag</code> file tells it to keep everything inside its own folder.</li>
     <li>To move to another PC, copy the whole folder. Your settings, hunt logs and backups go with it.</li>
   </ol>
-  <h3 id="mac">macOS</h3>
-  <ol class="steps">
-    <li>Download <code>ShinyForge-macOS-arm64.zip</code> for an Apple silicon Mac (M1 and newer), or <code>ShinyForge-macOS-x64.zip</code> for an Intel Mac. Double-click it to unzip, then drag <b>ShinyForge.app</b> into <b>Applications</b>.</li>
-    <li>The first time, macOS says it can't check the app, because ShinyForge isn't from a registered Apple developer. Close the message, open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. You only do this once.</li>
-    <li>Recording from a capture card asks for camera (and microphone) permission the first time. Allow it.</li>
-    <li>Portable: <code>ShinyForge-macOS-…-Portable.zip</code> holds the app and a <code>portable.flag</code>. Keep them together, for example on a USB drive.</li>
-  </ol>
-  <h3 id="linux">Linux</h3>
-  <ol class="steps">
-    <li>Ubuntu, Debian, Mint and others: download <code>shinyforge_…_amd64.deb</code> and install it with the software installer, or with <code>sudo apt install ./shinyforge_…_amd64.deb</code>. ShinyForge appears in the app menu, and the <code>shinyforge</code> command starts it.</li>
-    <li>Any distribution: unpack <code>ShinyForge-Linux-x64-Portable.tar.gz</code> and run <code>./ShinyForge</code> in the <i>ShinyForge Portable</i> folder.</li>
-    <li>For recording and the hunter: <code>sudo apt install ffmpeg python3 python3-opencv python3-numpy python3-yaml</code>, and <code>python3 -m pip install mss</code>.</li>
-    <li>For the ESP32-S3 board (wireless trades), add yourself to the <code>dialout</code> group once (<code>sudo usermod -aG dialout $USER</code>), then log out and back in.</li>
-  </ol>
-  <h3 id="platforms">What's different on macOS and Linux</h3>
-  <p>The same ShinyForge, with the same pages and features, plus these differences:</p>
-  <ul>
-    <li><b>Pokédex tracker sync</b> uses Microsoft Excel on Windows, which keeps the trackers' macros and pictures intact, so <b>Sync</b> is Windows-only. On macOS and Linux you can still find, download and open the trackers, and use the Pokédex window.</li>
-    <li><b>SysBot.exe</b> (hunting in Let's Go, Sword/Shield and BD/SP), the <b>PKHeX</b> program, <b>3DS Capture</b> and <b>Streamlabs</b> are Windows programs, so they're left out there. The FireRed/LeafGreen hunter, the 3DS bot, Checkpoint saves, saves and Game Info, wireless trades, statistics, alerts, overlay and remote all work.</li>
-    <li><b>Recording</b> uses AVFoundation on macOS (capture cards, cameras and the screen) and V4L2 capture devices, the X11 screen and PulseAudio on Linux.</li>
-    <li><b>Keep the computer awake</b> uses <code>caffeinate</code> on macOS and <code>systemd-inhibit</code> on Linux.</li>
-    <li><b>Updates:</b> when a new version comes out, ShinyForge opens its release page, where you download the macOS or Linux build.</li>
-  </ul>
+  <h3 id="mac">macOS and Linux</h3>
+  <p>ShinyForge is a Windows program from version 2.1.0 on. Version 2.0.2 was the last macOS and Linux build: it's still on the releases page, but it doesn't get updates or new features.</p>
   <h3>What else you might need</h3>
   <p>ShinyForge checks for these at start-up and offers to install anything missing. You only need the ones for the features you use.</p>
   <div class="table-wrap"><table>
@@ -242,6 +222,7 @@
     <tr><td><b>Guide</b></td><td>Opens this user guide in your default web browser.</td></tr>
     <tr><td><b>Hunts</b></td><td>Your hunt profiles with their timers and statistics (see <a href="#stats">Hunt profiles</a>).</td></tr>
     <tr><td><b>DexTracker</b></td><td>Your Living Dex and Pokédexes (see <a href="#livingdex">DexTracker</a>).</td></tr>
+    <tr><td><b>Achievements</b></td><td>Your Bronze, Silver, Gold and Platinum achievements in every game, and your RetroAchievements (see <a href="#achievements">Achievements</a>).</td></tr>
     <tr><td><b>Tools &amp; Updates</b></td><td>Installs and updates the helper programs (see <a href="#tools">Tools &amp; updates</a>).</td></tr>
     <tr><td><b>Settings</b></td><td>Console IP addresses, folders, notifications, safety, clips, overlay and remote.</td></tr>
   </table></div>
@@ -599,6 +580,7 @@
     <li><b>Setup:</b> capture card delay, HOME app delay, output file name, dry run, and a phone / Discord notification when it's done.</li>
     <li><b>Origin mark:</b> build the living dex from Pokémon with one origin mark only - Pokémon GO, Galar, Let's Go, BDSP, Legends: Arceus, Scarlet/Violet, Z-A, Alola, Kalos, Game Boy or Game Boy Advance. Only Pokémon that can have that mark get a slot (from PKHeX's game data, regional and Gigantamax forms included only where they exist), so the dex needs fewer boxes; <b>Where it goes</b> shows how many and warns, with the setting to change, when the range doesn't fit. Pokémon with any other origin mark are moved to your reject boxes.</li>
     <li><b>Box names:</b> after sorting, every empty box is renamed "HOME n" (its box number - an empty box 10 becomes "HOME 10"), and with <i>Name living dex boxes</i> each dex box gets the dex numbers in it ("1-30", "Shiny 31-60"). <b>Rename empty boxes</b> does it for all of HOME without sorting anything. The name is typed on the Switch keyboard and only confirmed when the keyboard shows exactly that name; otherwise it's cancelled and the old name stays. A dry run only lists the names in the plan file.</li>
+    <li><b>Shiny Pokémon only</b> (Box Sorter): sorts only your shiny Pokémon. They go to the front of the boxes in the order of your sort rules, and every Pokémon that isn't shiny goes after them in the order it was in, never between the shinies. (The Living Dex has its own <i>Shiny Dex → Shiny only</i>.)</li>
     <li><b>Exclude Pokémon GO Pokémon:</b> leaves out every Pokémon that came from Pokémon GO (read from the GO origin mark on its summary, or the "first met in Pokémon GO" line). They're handled like excluded marked Pokémon: they stay in their slot, or aren't used.</li>
     <li><b>Keep the console awake</b> (on the HOME page and in the sorter's Hardware section): every few minutes (4 by default) the board tilts the right stick a little for a split second, so the Switch / Switch 2 doesn't dim its screen or go to sleep. It changes nothing in HOME; in a game the camera may move a tiny bit. It runs while ShinyForge is open, pauses while the sorter uses the board, and skips a turn when Pokémon Automation has the board's port.</li>
     <li><b>Exclude by markings:</b> for each of the six markings (● ▲ ■ ♥ ★ ◆) choose <i>not used</i>, <i>blue</i>, <i>red</i> or <i>either colour</i>. Pokémon with a matching marking are left alone: they <b>stay in their slot</b> (everything else is sorted around them), or they're <b>not used</b> for the sort / living dex and may be moved to the reject boxes. Turn on <i>Must have all of them</i> to exclude only Pokémon with every marking you set.</li>
@@ -649,6 +631,18 @@
     <li>A <b>24-hour chart</b> of encounters per hour, which makes it easy to spot when a hunt stopped.</li>
   </ul>
   <p>The window refreshes itself every 10 seconds. <b>Open log</b> opens the raw CSV file.</p>
+
+  <h3 id="achievements">Achievements</h3>
+  <p>Click <b>Achievements</b> at the top of the window (or <b>Pop out</b> for a window of its own you can keep next to the game). Every game has achievements in four tiers: <b>Bronze</b> (easy, 15 points), <b>Silver</b> (30), <b>Gold</b> (90) and <b>Platinum</b> (the hardest, 180).</p>
+  <ul>
+    <li><b>3DS and Switch games</b> (X/Y to Legends: Z-A, plus FireRed / LeafGreen on the Switch) have ShinyForge's own sets: at least 50 achievements each, from your first catch to six-perfect-IV Pokémon, champion challenges (only your starter, a team of one type, no legendaries...), alphas, marks, Tera Types, shinies and long hunts. Each game's last Platinum is for earning all the others.</li>
+    <li><b>They're all possible.</b> ShinyForge checks every achievement against PKHeX's encounter data for each version: nothing asks for a shiny-locked Pokémon (such as shiny Zygarde in Legends: Z-A), an event-only Pokémon or a version exclusive you can't get in that version.</li>
+    <li><b>Tracked by itself while you play.</b> ShinyForge reads each game's save whenever a newer one appears in its game folder (set it on the game's page, Pokémon HOME card, or choose the save in the Collection Tracker), the live game for FireRed / LeafGreen on the Switch, and its hunters' logs for the hunt achievements. Switch saves come from your Checkpoint / JKSV backups. The first time it reads a game, what you've already done is recorded quietly with one summary pop-up.</li>
+    <li><b>Pop-ups</b> like Steam's appear at the bottom right of your screen for each new achievement (with a sound - both can be turned off on the Achievements page).</li>
+    <li><b>On stream:</b> press <b>Stream pop-ups</b> with Streamlabs Desktop open. ShinyForge adds a <i>ShinyForge Achievements</i> Browser source to every scene, at the bottom right, and the same pop-ups show on your stream. <b>Test pop-up</b> shows one. For OBS, add a Browser source with the address the button copies.</li>
+    <li>Filter each game's list by <b>still to do</b> or <b>completed</b> and by tier. Achievements with a count (catch 100, 10 shinies) show a progress bar.</li>
+  </ul>
+  <p><b>RetroAchievements</b> (Game Boy to DS games): these games already have achievement sets on <a href="https://retroachievements.org">retroachievements.org</a>, so ShinyForge shows those instead. They only register while you're <b>logged in to RetroAchievements</b> in an emulator that supports it (such as RetroArch); FullDex, mGBA and cartridges don't count them. Press <b>Link my account</b> on one of those games (or <b>RetroAchievements account</b>) and enter your user name and Web API key (retroachievements.org → Settings → Authentication). ShinyForge then shows your progress in each game and a pop-up for every new unlock while it runs. Not signed up yet? <b>Open RetroAchievements</b> takes you to the site.</p>
 </section>
 
 <!-- ============================================================ 12 -->
@@ -720,7 +714,7 @@
     <li><b>Check for updates</b> compares your versions with the latest ones. It runs at every start and again every hour while ShinyForge is open, and Tools &amp; Updates checks again by itself when its last answer is more than 10 minutes old (turn the automatic checks on or off in <b>Settings → Updates</b>). A new update shows a banner once. If a tool can't be checked (offline), the window says which one. What it checks:
       <ul>
         <li><b>ShinyForge</b> itself, and the PKHeX library inside it.</li>
-        <li><b>FFmpeg, Streamlabs Desktop, Python</b>: winget on Windows (one-click update), Homebrew on macOS (one-click), apt on Linux (shows the command, since it needs your password).</li>
+        <li><b>FFmpeg, Streamlabs Desktop, Python</b>: one-click updates through winget.</li>
         <li><b>PKHeX</b>, <b>pokeldn</b> and <b>esptool</b>: against their latest releases, with one-click updates (pokeldn and esptool also when Wireless trades isn't set up).</li>
         <li><b>3DS Capture</b>: against the download on 3dscapture.com. The update unzips the new version next to the old one (which is kept) and ShinyForge uses it.</li>
         <li><b>SysBot.exe</b>: a copy ShinyForge downloaded updates with one click. A copy you built from source (with your own routines, such as FRLG) is only reported, because the download wouldn't have your routines.</li>
@@ -813,7 +807,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
 <!-- ============================================================ 18 -->
 <section id="files">
   <h2><span class="num">19</span> Where your files live</h2>
-  <p>"Data folder" means <code>%AppData%\ShinyForge</code> on Windows, <code>~/Library/Application Support/ShinyForge</code> on macOS, <code>~/.local/share/ShinyForge</code> on Linux, or <code>Data</code> next to the program (portable). "Documents" is your Documents folder on each system.</p>
+  <p>"Data folder" means <code>%AppData%\ShinyForge</code>, or <code>Data</code> next to the program (portable). "Documents" is your Documents folder.</p>
   <div class="table-wrap"><table>
     <tr><th>What</th><th>Where</th></tr>
     <tr><td>Settings</td><td><code>Data folder\settings.json</code></td></tr>
@@ -864,12 +858,11 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <h2><span class="num">21</span> Credits &amp; thanks</h2>
   <p>ShinyForge stands on the shoulders of a generous community. A huge thank-you to everyone below. Each project stays the property of its authors and is used under its own license. Please support them!</p>
 
-  <h3>macOS and Linux version</h3>
+  <h3>Interface</h3>
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
-    <tr><td>Avalonia</td><td>AvaloniaUI OÜ and contributors. MIT</td><td>ShinyForge's interface on Windows, macOS and Linux</td></tr>
-    <tr><td>SkiaSharp &amp; HarfBuzzSharp</td><td>Microsoft and the Mono project (Skia by Google, HarfBuzz by its authors). MIT</td><td>Drawing, text and pictures on every system</td></tr>
-    <tr><td>rcodesign (apple-codesign)</td><td>Gregory Szorc. MPL-2.0</td><td>Signing the macOS app (ad-hoc) while building it on Linux</td></tr>
+    <tr><td>Avalonia</td><td>AvaloniaUI OÜ and contributors. MIT</td><td>ShinyForge's interface</td></tr>
+    <tr><td>SkiaSharp &amp; HarfBuzzSharp</td><td>Microsoft and the Mono project (Skia by Google, HarfBuzz by its authors). MIT</td><td>Drawing, text and pictures</td></tr>
   </table></div>
 
   <h3>Built into ShinyForge</h3>

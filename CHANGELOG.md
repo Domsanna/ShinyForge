@@ -2,6 +2,20 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.1.0
+
+### Added
+- **Achievements** (the new **Achievements** button at the top, or **Pop out** for a window of its own). Bronze, Silver, Gold and Platinum achievements for every Pokémon game RetroAchievements doesn't cover: X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon, Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl, Legends: Arceus, Scarlet/Violet, Legends: Z-A and FireRed/LeafGreen on the Switch - 50 to 53 per game, 568 in all, from a first catch to champion challenges ("I Have the Best One Already", "The Ultimate Hipster", "Celestica Cultural Appropriation", "Malevolence Squared"...), alphas, marks, Tera Types, ribbons, shinies and long hunts. Each game's last Platinum is for earning all the others.
+  - **All of them are possible**: the self-test checks every achievement against PKHeX's encounter data for each version - no shiny-locked Pokémon (shiny Zygarde in Legends: Z-A, shiny Xerneas, Origin Dialga...), no event-only Pokémon, no version exclusive the other version can't get.
+  - **Tracked while you play**: ShinyForge watches each game's save folder (and reads the live FireRed / LeafGreen game on the Switch, and its hunters' logs) and checks the achievements whenever something changes. The first look at a game records what's already done quietly, with one summary pop-up. Progress bars for counts (catch 100, 10 shinies...).
+  - **Steam-style pop-ups** at the bottom right of the screen, with a sound (both can be turned off), and **on stream**: *Stream pop-ups* adds a "ShinyForge Achievements" Browser source to every Streamlabs scene (bottom right; ShinyForge's web server serves the animated pop-up page). *Test pop-up* shows one.
+- **RetroAchievements** for the Game Boy to DS games: your progress in each game from retroachievements.org (link your account with your user name and Web API key), and a pop-up for every new unlock while ShinyForge runs. When you're not signed in, ShinyForge says you need to log in to RetroAchievements (on the site and in your emulator) for unlocks to register, and opens the site for you.
+- **HOME Box Sorter: Shiny Pokémon only** (Box Sorter). Sorts only your shiny Pokémon: they go first in the order of your sort rules, every other Pokémon goes after them in the order it was in.
+
+### Changed
+- **Windows only.** The macOS and Linux builds are discontinued: 2.0.2 was the last one (still on the releases page). Releases now have the Windows installer and portable ZIP only.
+- On a narrow window the "ShinyForge" name beside the logo is hidden, so the buttons at the top never run into Back.
+
 ## 2.0.2
 
 ### Fixed

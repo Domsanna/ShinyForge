@@ -15,6 +15,147 @@ var devFiles = Environment.GetEnvironmentVariable("SHINYFORGE_FILES") is { Lengt
 var uiReady = false;
 void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiReady = true; } // WinForms: once per process
 
+if (tests.Contains("achievements"))
+{
+    // ShinyForge's achievement sets: at least 50 per game, unique names, and every one possible in every version of its set
+    // (PKHeX encounter data: no shiny-locked or event-only Pokémon). ACH_SETS=xy,sv limits the obtainability check.
+    var sets = ShinyForge.Services.Achievements.AchievementSets.All;
+    var only = (Environment.GetEnvironmentVariable("ACH_SETS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+    var names = sets.SelectMany(s => s.List).GroupBy(a => a.Name.ToLowerInvariant()).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+    Check(names.Count == 0, "achievement names are unique across all games" + (names.Count > 0 ? ": " + string.Join(", ", names) : ""));
+    foreach (var s in sets)
+    {
+        var tiers = string.Join(" ", Enum.GetValues<ShinyForge.Services.Achievements.Tier>().Select(t => $"{t}={s.List.Count(a => a.Tier == t)}"));
+        Check(s.List.Count >= 50, $"{s.Title}: {s.List.Count} achievements ({tiers}, {s.MaxPoints} points)");
+        var ids = s.List.GroupBy(a => a.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+        Check(ids.Count == 0 && s.List.All(a => a.Description.Length > 10), $"{s.Title}: ids unique, every achievement described" + (ids.Count > 0 ? ": " + string.Join(", ", ids) : ""));
+        Check(s.GameIds.All(id => GameCatalog.All.Any(g => g.Id == id)), $"{s.Title}: its games exist");
+        if (only.Count > 0 && !only.Contains(s.Id)) continue;
+        var problems = ShinyForge.Services.Achievements.EncounterObtainable.Problems(s, Console.WriteLine);
+        foreach (var p in problems) Console.WriteLine("   IMPOSSIBLE " + p);
+        Check(problems.Count == 0, $"{s.Title}: every achievement can be done in {string.Join(" and ", s.Versions)}");
+    }
+    // the checker itself: known shiny locks and missing Pokémon must be refused
+    {
+        ShinyForge.Services.Achievements.EncounterObtainable Ob(string set, GameVersion v) => ShinyForge.Services.Achievements.EncounterObtainable.For(sets.First(x => x.Id == set), v);
+        var x = Ob("xy", GameVersion.X); var sv = Ob("sv", GameVersion.SL); var la = Ob("pla", GameVersion.PLA); var fr = Ob("frlg_switch", GameVersion.FR);
+        Check(x.Has((ushort)Species.Xerneas, 0, false) && !x.Has((ushort)Species.Xerneas, 0, true), "checker: Xerneas in X yes, shiny Xerneas no (shiny-locked)");
+        Check(sv.Has((ushort)Species.Koraidon, 0, false) && !sv.Has((ushort)Species.Koraidon, 0, true), "checker: Koraidon in Scarlet yes, shiny no");
+        Check(la.Has((ushort)Species.Dialga, 1, false) && !la.Has((ushort)Species.Dialga, 1, true), "checker: Origin Dialga in Legends: Arceus yes, shiny no");
+        Check(!fr.Has((ushort)Species.Treecko, 0, false) && fr.Has((ushort)Species.Charizard, 0, true), "checker: no Treecko in FireRed; shiny Charizard yes");
+        var bad = new ShinyForge.Services.Achievements.Own(new ShinyForge.Services.Achievements.F { Species = new[] { (ushort)Species.Xerneas }, Shiny = true });
+        Check(bad.Check(x).Any(), "checker: a \"shiny Xerneas\" achievement would be refused");
+        var za = Ob("za", GameVersion.ZA);
+        Console.WriteLine("   Z-A Zygarde forms: " + string.Join(", ", Enumerable.Range(0, 6).Select(f => $"{f}:{(za.Has((ushort)Species.Zygarde, (byte)f, false) ? za.Has((ushort)Species.Zygarde, (byte)f, true) ? "shiny ok" : "shiny-locked" : "-")}")));
+    }
+    // RetroAchievements games are the rest: every game has either a ShinyForge set or RetroAchievements
+    var ra = GameCatalog.All.Where(g => ShinyForge.Services.Achievements.AchievementSets.ForGame(g.Id) == null).Select(g => g.Id).ToList();
+    Check(ra.All(id => !id.StartsWith("3ds_") && !id.StartsWith("sw_")), "every 3DS / Switch game has a ShinyForge set; the rest (" + ra.Count + ") use RetroAchievements");
+
+    // the tracker on a made-up Sword save: first look = quiet sync + one summary, later catches = their own pop-ups
+    var store = Path.Combine(work, "achievements-test.json");
+    if (File.Exists(store)) File.Delete(store);
+    ShinyForge.Services.Achievements.AchievementTracker.FileOverride = store;
+    var toasts = new List<ShinyForge.Services.Achievements.Toast>();
+    ShinyForge.Services.Achievements.AchievementTracker.Unlocked += t => toasts.Add(t);
+    var swsh = ShinyForge.Services.Achievements.AchievementSets.ForGame("sw_sword")!;
+    var sav = BlankSaveFile.Get(GameVersion.SW, "Ach");
+    PKM Mk(ushort sp, int lv, bool shiny = false)
+    {
+        var pk = EntityBlank.GetBlank(sav);
+        pk.Species = sp; pk.CurrentLevel = (byte)lv; pk.OriginalTrainerName = sav.OT; pk.TID16 = sav.TID16; pk.SID16 = sav.SID16;
+        pk.Version = GameVersion.SW; pk.Language = 2; pk.Ball = 4;
+        pk.PID = 0x12345678; pk.EncryptionConstant = 0x1234;
+        if (shiny) pk.SetShiny();
+        pk.RefreshChecksum();
+        return pk;
+    }
+    for (var i = 0; i < 5; i++) sav.SetBoxSlotAtIndex(Mk((ushort)Species.Wooloo, 10 + i), i);
+    sav.SetBoxSlotAtIndex(Mk((ushort)Species.Grookey, 12), 5);
+    var st = ShinyForge.Services.Achievements.AchievementTracker.FromSave(swsh, sav, "test.sav");
+    var r1 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st, "Sword");
+    Console.WriteLine("   " + r1);
+    var got = ShinyForge.Services.Achievements.AchievementTracker.Count(swsh);
+    Check(got >= 3 && toasts.Count == 1 && toasts[0].Summary, $"first look: {got} earned quietly (first catch, Wooloo, starter), one summary pop-up ({toasts.Count})");
+    sav.SetBoxSlotAtIndex(Mk((ushort)Species.Corviknight, 40, shiny: true), 6);
+    st = ShinyForge.Services.Achievements.AchievementTracker.FromSave(swsh, sav, "test.sav");
+    var r2 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st, "Sword");
+    Console.WriteLine("   " + r2);
+    Check(toasts.Count(t => !t.Summary) >= 2 && toasts.Any(t => t.Name == "Galarian Glimmer") && toasts.Any(t => t.Name == "Flying Taxi"),
+        "a new shiny Corviknight: its own pop-ups (" + string.Join(", ", toasts.Skip(1).Select(t => t.Name)) + ")");
+    var corv = swsh.List.First(a => a.Id == "shiny10");
+    Check(ShinyForge.Services.Achievements.AchievementTracker.LastProgress(corv) is { Have: 1, Need: 10 }, "progress is kept (1 of 10 shinies)");
+    // the hunter's log first (no Pokémon read yet), then the save: the save's many achievements still come as one summary
+    var store2 = Path.Combine(work, "achievements-test2.json");
+    if (File.Exists(store2)) File.Delete(store2);
+    ShinyForge.Services.Achievements.AchievementTracker.FileOverride = store2;
+    typeof(ShinyForge.Services.Achievements.AchievementTracker).GetField("_store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, null);
+    toasts.Clear();
+    var frlg = ShinyForge.Services.Achievements.AchievementSets.ForGame("sw_frlg_lg")!;
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 }, "LeafGreen");
+    var lg = BlankSaveFile.Get(GameVersion.LG, "Ach");
+    for (var i = 0; i < 12; i++)
+    {
+        var pk = EntityBlank.GetBlank(lg);
+        pk.Species = (ushort)(1 + i * 3); pk.CurrentLevel = (byte)(20 + i * 3); pk.OriginalTrainerName = lg.OT; pk.TID16 = lg.TID16; pk.SID16 = lg.SID16; pk.Language = 2; pk.Ball = 4;
+        pk.RefreshChecksum();
+        lg.SetBoxSlotAtIndex(pk, i);
+    }
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, ShinyForge.Services.Achievements.AchievementTracker.FromSave(frlg, lg, "lg.sav"), "LeafGreen");
+    Check(toasts.Count == 2 && toasts.All(t => t.Summary), $"hunter log first, then the save: {toasts.Count} summary pop-ups, no flood ({string.Join(" | ", toasts.Select(t => t.Name))})");
+    ShinyForge.Services.Achievements.AchievementTracker.FileOverride = null;
+}
+
+if (tests.Contains("achoverlay"))
+{
+    // the stream pop-up page, served on port 8799 for 60 s with a pop-up every 8 s (look at it in a browser)
+    var s = AppSettings.Current;
+    s.WebPort = 8799; s.OverlayEnabled = true; s.RemoteEnabled = false;
+    WebServer.Apply();
+    Console.WriteLine("   serving " + WebServer.AchievementsUrl);
+    var samples = new (string, string, ShinyForge.Services.Achievements.Tier)[]
+    {
+        ("Malevolence Squared", "Own 108 Spiritomb.", ShinyForge.Services.Achievements.Tier.Platinum),
+        ("Kalos Sparkle", "Own a shiny Pokémon.", ShinyForge.Services.Achievements.Tier.Silver),
+        ("Pallet Town Prodigy", "Catch your first Pokémon.", ShinyForge.Services.Achievements.Tier.Bronze),
+        ("Lucky Star", "Own a shiny Staryu or Starmie.", ShinyForge.Services.Achievements.Tier.Gold),
+    };
+    for (var i = 0; i < 8; i++)
+    {
+        Thread.Sleep(i == 0 ? 6000 : 8000);
+        var (n, d, t) = samples[i % samples.Length];
+        ShinyForge.Services.Achievements.AchievementTracker.Push(n, d, t, "Scarlet & Violet", points: ShinyForge.Services.Achievements.Achievement.Points(t));
+    }
+    Thread.Sleep(4000);
+    WebServer.Stop();
+    Check(true, "overlay served");
+}
+
+if (tests.Contains("achreal"))
+{
+    // the achievements on real saves (read-only): RoCs' living dex collections and the user's own saves in the PKHeX folder
+    var roots = new[] { Path.Combine(devFiles, "RoCs-PC-master"), Path.Combine(devFiles, "PKHeX (26.10.18)") };
+    var seen = 0;
+    foreach (var file in roots.Where(Directory.Exists).SelectMany(r => Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
+                 .Where(f => (Path.GetFileName(f) is "main" or "SaveData.bin") && new FileInfo(f).Length < 8_000_000))
+    {
+        if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav == null) continue;
+        var set = ShinyForge.Services.Achievements.AchievementSets.All.FirstOrDefault(s => s.Versions.Contains(sav.Version));
+        if (set == null) continue;
+        seen++;
+        try
+        {
+            var st = ShinyForge.Services.Achievements.AchievementTracker.FromSave(set, sav, file);
+            var met = set.List.Where(a => a.Req is not ShinyForge.Services.Achievements.EveryOther && a.Req.Met(st)).ToList();
+            Console.WriteLine($"   {set.Id,-12} {sav.Version,-4} {st.Mons.Count,5} mons, dex {st.Dex,4}, badges {st.Badges?.ToString() ?? "-"}, ₽{st.Money}, {st.Hours}h: " +
+                              $"{met.Count}/{set.List.Count} met  ({Path.GetRelativePath(devFiles, file)})");
+            Console.WriteLine("      " + string.Join(", ", met.Take(14).Select(a => a.Name)) + (met.Count > 14 ? ", ..." : ""));
+        }
+        catch (Exception e) { Check(false, $"{file}: {e.GetType().Name}: {e.Message}"); }
+    }
+    Check(seen >= 5, $"achievements checked on {seen} real saves without an error");
+}
+
 if (tests.Contains("saves"))
 {
     foreach (var (ver, id, species) in new[] { (GameVersion.SL, "sw_scarlet", (ushort)1007), (GameVersion.X, "3ds_x", (ushort)716), (GameVersion.SW, "sw_sword", (ushort)888) })
@@ -2695,6 +2836,21 @@ if (tests.Contains("homeplan"))
     for (var i = 3; i < 30; i++) tie[i] = null;
     var tplan = ShinyForge.Services.HomeSorter.HomeSortPlanner.PlanBoxSort(tie, new() { Mode = ShinyForge.Services.HomeSorter.SortMode.BoxSorter, BoxCount = 1 }, 0);
     Check(tplan.Steps.Count == 1, $"box sort: equal Pokémon only move as far as needed ({tplan.Steps.Count} swap, the 5 already in a 5-slot stays)");
+    // shiny only: shinies first in dex order, the rest after them in the order they were (never between shinies)
+    {
+        var so = new ShinyForge.Services.HomeSorter.HomeSorterOptions { Mode = ShinyForge.Services.HomeSorter.SortMode.BoxSorter, SortStartBox = 1, BoxCount = 1, ShinyOnly = true };
+        var mix = new Dictionary<int, ShinyForge.Services.HomeSorter.HomeMon?>();
+        var dexOrder = new[] { 9, 3, 7, 1, 5, 2, 8, 4, 6, 10 };
+        for (var i = 0; i < 30; i++) mix[i] = i < 10 ? Mon(dexOrder[i], "M" + dexOrder[i], shiny: i % 2 == 0) : null;
+        var before = mix.OrderBy(kv => kv.Key).Select(kv => kv.Value).Where(m => m is { Shiny: false }).ToList();
+        var splan = ShinyForge.Services.HomeSorter.HomeSortPlanner.PlanBoxSort(mix, so, 0);
+        var sEnd = Apply(mix, splan).OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+        var shinyPart = sEnd.Take(5).ToList();
+        Check(shinyPart.All(m => m is { Shiny: true }) && shinyPart.Select(m => m!.Dex).SequenceEqual(new[] { 5, 6, 7, 8, 9 }),
+            "box sort, shiny only: the 5 shinies come first in dex order (" + string.Join(",", shinyPart.Select(m => m?.Dex)) + ")");
+        Check(sEnd.Skip(5).Take(5).SequenceEqual(before) && sEnd.Skip(10).All(m => m == null), "box sort, shiny only: the others follow in the order they were, then the empties");
+        Check(splan.Notes.Any(n => n.StartsWith("Shiny only")), "box sort, shiny only: the plan says so (" + string.Join(" ", splan.Notes) + ")");
+    }
 
     // ---- Living dex: template of 5 entries in box 1, reject boxes 3-3
     var template = new List<ShinyForge.Services.HomeSorter.DexEntry>
