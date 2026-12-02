@@ -31,7 +31,7 @@
 | 🧪 **Optional extras** | Auto-catch and shiny RNG manipulation (FRLG). Both are **off by default** and only run when you turn them on. |
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
 | 📋 **Collection tracker** | Marks every Pokémon in your save in DexTracker (National, Shiny, Form and the game's own Pokédex), and in your Excel Pokédex spreadsheet if you already have one. |
-| 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **ESP32-S3** board, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, and asks for your `prod.keys`. |
+| 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **[ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1)**, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, and asks for your `prod.keys`. |
 | 🗂️ **Checkpoint saves** | Finds your Checkpoint backups on the SD card by title ID, or reads them over WiFi from the SD card inside the Switch / 3DS (Checkpoint's FTP server or ftpd; on the Switch ShinyForge starts the FTP app itself through sys-botbase, then finds your game on the HOME menu / All Software by its icon, opens it and starts the hunt). Lets you pick a backup and copies it to the PC before using it. |
 | 💾 **Saves & Game Info** | Reads saves from Red/Blue to Legends: Z-A and exports every Pokémon into a Pokémon HOME-ready folder. Also writes a readable Game Info report. |
 | 🧬 **DexTracker** | [TheNinjask's DexTracker](https://github.com/TheNinjask/DexTracker) is built in as the Living Dex and Pokédex: HOME-style boxes, Shiny and Form Dexes, each Switch game's Pokédex, OT Registry and Hall of Fame. Your dex is kept in a file on your PC and filled in from your saves. |
@@ -90,7 +90,7 @@ Your browser may also warn about the download. Choose **Keep** (in Edge: **...**
 - Windows 10 or 11 (64-bit). The .NET runtime is included.
 - **Switch hunting:** a Switch running [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) with [sys-botbase](https://github.com/olliz0r/sys-botbase), on the same network as the PC.
 - **3DS hunting:** a 3DS running [Luma3DS](https://github.com/LumaTeam/Luma3DS). Turn on InputRedirection and the debugger in the Rosalina menu.
-- **Wireless trades:** an ESP32-S3 board on a USB data cable, and the `prod.keys` from your own Switch.
+- **Wireless trades:** an [ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1) on a USB data cable, and the `prod.keys` from your own Switch.
 - **Optional:** FFmpeg (recording), Python 3 (the FRLG hunter), Microsoft Excel (spreadsheets), PKHeX, pokeldn and esptool. ShinyForge offers to install whatever is missing.
 
 The full **User Guide** ships with the program: click **Guide** in the app, or see [`ShinyForge/ShinyForge User Guide.html`](ShinyForge/ShinyForge%20User%20Guide.html).
