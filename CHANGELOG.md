@@ -2,9 +2,9 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 2.0.0
 
-### 2.0.0 - the rebuild
+### The rebuild
 - **One app on every system.** Windows now uses the same interface as macOS and Linux (Avalonia); the Windows Forms version is
   gone. Everything the Windows version had is in it - HOME Box Sorter, event trade bot, FullDex, hunter output, Streamlabs scenes,
   3DS controller, tracker reset, sys-botbase WiFi / USB, recording with Streamlabs scenes - and Mac / Linux get the parts that
