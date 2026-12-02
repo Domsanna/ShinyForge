@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.1.1
+
+### Changed
+- **User Guide brought up to date.** Achievements now has its own section with step-by-step setup (point ShinyForge at your save, Check now, play), the Achievements page, how achievements are checked, stream pop-ups (Streamlabs and OBS) and numbered RetroAchievements steps. The quick start has a step to point ShinyForge at your save.
+- Fixed outdated parts of the guide: the version and X.Y.Z numbering, the update size, the installer (it no longer downloads tracker spreadsheets), the BOT tag on game tiles, the cards on a game's page, the "All of the above must match" option, the system check's diagnosis and fixes, and leftover Windows-only notes. Added the achievements pop-up address, where achievements and the HOME Box Sorter's files are kept, and troubleshooting for achievements, stream pop-ups and RetroAchievements.
+
 ## 2.1.0
 
 ### Added
