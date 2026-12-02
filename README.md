@@ -26,11 +26,12 @@
 
 | | |
 |---|---|
-| ✨ **Automatic shiny hunting** | Soft resets, wild encounters and fishing on the Switch (FireRed/LeafGreen hunter, SysBot routines for Let's Go, Sword/Shield, BD/SP) and the 3DS (X/Y, ORAS, Sun/Moon, USUM, plus the Red/Blue/Yellow/Gold/Silver/Crystal Virtual Console games, over Luma3DS). Stops the moment a shiny appears. |
+| ✨ **Automatic shiny hunting** | Soft resets, wild encounters and fishing on the Switch (FireRed/LeafGreen hunter, SysBot routines for Let's Go, Sword/Shield, BD/SP) and the 3DS (X/Y, ORAS, Sun/Moon, USUM, plus the Red/Blue/Yellow/Gold/Silver/Crystal Virtual Console games, over Luma3DS). Stops the moment a shiny appears. No custom firmware? Switch games can still be hunted on an unmodded Switch or Switch 2 through [Pokémon Automation](https://pokemonautomation.github.io/), which ShinyForge starts for you, with an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1). |
 | 🎯 **Stop rules** | Also stop on chosen species, natures or IVs. |
 | 🧪 **Optional extras** | Auto-catch and shiny RNG manipulation (FRLG). Both are **off by default** and only run when you turn them on. |
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
 | 📋 **Collection tracker** | Marks every Pokémon in your save in DexTracker (National, Shiny, Form and the game's own Pokédex), and in your Excel Pokédex spreadsheet if you already have one. |
+| 📦 **HOME Box Sorter** | Sorts your Pokémon HOME boxes (or only your shinies) and builds a living dex on an unmodded Switch or Switch 2, through an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) with Pokémon Automation's firmware and your capture card. Names empty boxes too. |
 | 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **[ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1)**, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, and asks for your `prod.keys`. |
 | 🗂️ **Checkpoint saves** | Finds your Checkpoint backups on the SD card by title ID, or reads them over WiFi from the SD card inside the Switch / 3DS (Checkpoint's FTP server or ftpd; on the Switch ShinyForge starts the FTP app itself through sys-botbase, then finds your game on the HOME menu / All Software by its icon, opens it and starts the hunt). Lets you pick a backup and copies it to the PC before using it. |
 | 💾 **Saves & Game Info** | Reads saves from Red/Blue to Legends: Z-A and exports every Pokémon into a Pokémon HOME-ready folder. Also writes a readable Game Info report. |
@@ -54,7 +55,7 @@
 Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/releases/latest)**:
 
 **Windows**
-- **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed. While installing, it downloads the Pokédex tracker spreadsheets you don't have yet from this page (about 2.2 GB in total, each file checksum-verified). You can skip that step.
+- **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed.
 - **`ShinyForge-Portable.zip`**: unzip and run. Everything stays in its folder, so it works from a USB drive.
 
 ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (~150 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
@@ -107,14 +108,14 @@ cd ShinyForge
 ```
 
 **Releases are built by GitHub Actions** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) with the same
-script: every push and pull request is built, and a version tag (`v1.X.Z`, matching `version.txt`)
+script: every push and pull request is built, and a version tag (`vX.Y.Z`, matching `version.txt`)
 also creates a draft release with all downloads, checksums and build-provenance attestations, which is published by hand.
 
 ShinyForge is an [Avalonia](https://avaloniaui.net) app (`ShinyForge/`) over one library with everything it does (`ShinyForge.Core/`). `tools/SelfTest` tests it (`SelfTest <workdir> ui` draws every page and window, `SelfTest <workdir> achievements` proves every achievement can be done).
 
 Or double-click `Install tools and build.bat`, which installs the SDK and Inno Setup with winget and then builds.
 
-**Version numbers:** versions are `X.Y.Z`. `X` goes up for a rebuild (2.0.0: one app on every system), `Y` for big updates (and `Z` starts again at 0), `Z` for patches and small fixes, such as fixes for error reports. The version is set in `version.txt`, which both build scripts read. Releases are tagged `vX.Y.Z`, and the in-app updater compares against the latest tag. Versions up to 1.0.15 were numbered by commit count.
+**Version numbers:** versions are `X.Y.Z`. `X` goes up for a rebuild (2.0.0: one app on every system), `Y` for big updates (and `Z` starts again at 0), `Z` for patches and small fixes, such as fixes for error reports. The version is set in `version.txt`, which the build script reads. Releases are tagged `vX.Y.Z`, and the in-app updater compares against the latest tag. Versions up to 1.0.15 were numbered by commit count.
 
 | Folder | Contents |
 |---|---|
@@ -154,8 +155,10 @@ ShinyForge is built on the work of many people. Thank you!
 - **[pret](https://github.com/pret)** (pokered, pokeyellow, pokegold, pokecrystal disassemblies): the Game Boy RAM addresses of the Virtual Console games.
 - **[NXBT](https://github.com/Brikwerk/nxbt)**: Brikwerk. Optional Raspberry Pi controller bridge.
 - **[pokeldn](https://github.com/Decryptu/pokeldn)**: Decryptu and contributors, built on MercuryEnigma's and tornadus' frlg-ldn-trade and kinnay's LDN library. Wireless trades and Mystery Gift.
+- **[Pokémon Automation](https://github.com/PokemonAutomation)**: Mysticial and contributors. Computer Control for unmodded Switches, sys-botbase-cpp, and the HOME programs and PABotBase2 firmware the HOME Box Sorter talks to.
+- **[RetroAchievements](https://retroachievements.org)**: your Game Boy to DS achievement progress, through their Web API.
 - **[esptool](https://github.com/espressif/esptool)** and **ESP-IDF**: Espressif Systems. Firmware installation.
-- **[Avalonia](https://github.com/AvaloniaUI/Avalonia)**: AvaloniaUI OÜ and contributors. ShinyForge's interface on every system. **SkiaSharp** and **HarfBuzzSharp** (Microsoft / Mono) for drawing, text and pictures.
+- **[Avalonia](https://github.com/AvaloniaUI/Avalonia)**: AvaloniaUI OÜ and contributors. ShinyForge's interface. **SkiaSharp** and **HarfBuzzSharp** (Microsoft / Mono) for drawing, text and pictures.
 - **[Checkpoint](https://github.com/BernardoGiordano/Checkpoint)**: Bernardo Giordano (FlagBrew). The save backups ShinyForge reads, on the SD card or over WiFi.
 - **[ftpd](https://github.com/mtheall/ftpd)**: Michael Theall. The FTP server (inside Checkpoint and as its own app) ShinyForge reads the console's SD card through.
 - **[DexTracker](https://github.com/TheNinjask/DexTracker)**: TheNinjask (Tiago Bica), MIT. The Living Dex and Pokédex. Built with [Vite](https://vitejs.dev), [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa), [PeerJS](https://peerjs.com) and [node-qrcode](https://github.com/soldair/node-qrcode).
@@ -178,4 +181,4 @@ ShinyForge is free software under the **[GNU General Public License v3.0](LICENS
 
 Pokémon and all related names, characters and images are © Nintendo, Creatures Inc. and GAME FREAK inc. Nintendo Switch and Nintendo 3DS are trademarks of Nintendo. ShinyForge is a free, non-commercial fan project. It is not affiliated with, endorsed or sponsored by Nintendo, The Pokémon Company, Creatures Inc. or GAME FREAK inc.
 
-Automatic hunting needs custom firmware. Use it only on consoles you own, back up your saves, and play offline when using homebrew. You use ShinyForge at your own risk.
+ShinyForge's own Switch and 3DS hunts need custom firmware (Pokémon Automation doesn't). Use custom firmware only on consoles you own, back up your saves, and play offline when using homebrew. You use ShinyForge at your own risk.

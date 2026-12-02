@@ -11,7 +11,8 @@ namespace ShinyForge.UI;
 /// <summary>A simple list with column headers and selectable rows (the Windows version's ListView in details mode).</summary>
 public sealed class Table : Border
 {
-    private readonly StackPanel _rows = new();
+    /// <summary>The right margin keeps the last column clear of the vertical scrollbar.</summary>
+    private readonly StackPanel _rows = new() { Margin = new Thickness(0, 0, 14, 0) };
     private readonly double[] _widths;
     private Border? _selected;
     public object? SelectedTag { get; private set; }
@@ -199,7 +200,7 @@ public sealed class HealthWindow : Window
 /// <summary>The automatic backups of saves and spreadsheets; restores one.</summary>
 public sealed class BackupsWindow : Window
 {
-    private readonly Table _list = new(("When", 150), ("Type", 100), ("File", 250), ("Size", 90), ("Original location", 380));
+    private readonly Table _list = new(("When", 150), ("Type", 100), ("File", 250), ("Size", 90), ("Original location", 360));
     private readonly TextBlock _info = Skin.Small("");
 
     public BackupsWindow()

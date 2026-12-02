@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.1.2
+
+### Changed
+- **Shiny hunting without custom firmware is now explained everywhere.** The README, the User Guide and the setup section say you can shiny hunt on a standard, non-hacked Switch or Switch 2 through Pokémon Automation, with an ESP32-S3 board (linked: [this one on Amazon](https://www.amazon.com/dp/B0BVVGNBB3?th=1)) and a capture card. The guide's homebrew notice no longer says every hunt needs custom firmware.
+- **ESP32-S3 board links.** Wireless trades and the event trade bot link a board that works ([on Amazon](https://www.amazon.com/dp/B0BYSB66S5?th=1)) in the README and the User Guide. In the app, the "Do you have an ESP32-S3 board?" question names it, and answering No opens it in your browser.
+- Documentation check: the README lists the HOME Box Sorter, credits Pokémon Automation and RetroAchievements, and no longer says the installer downloads spreadsheets. PRIVACY.md lists what RetroAchievements receives. Fixed a sentence in the guide's Pokémon Automation section.
+
+### Fixed
+- Backups window (and other lists): with enough entries to scroll, the last column ran under the scrollbar. Rows now leave room for it.
+
 ## 2.1.1
 
 ### Changed

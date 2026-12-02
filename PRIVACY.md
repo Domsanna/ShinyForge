@@ -16,6 +16,7 @@ Below is everything ShinyForge connects to, and why.
 | Stream overlay / phone remote (Settings) | A small web server on your PC that phones on your own network can open (PIN protected) | Hunt statistics and a picture of the game. Off until you turn it on. |
 | Error reports | GitHub, in your web browser | Only when you click to report a problem. The report opens as a new GitHub issue that you can read and edit before you send it. Your user name, PC name, folders, IP and e-mail addresses are removed from it first. |
 | Installing tools ShinyForge needs | The tool's official download page (for example FFmpeg, Python, PKHeX, sys-botbase, 3DS Capture, Streamlabs) | A normal download request. Only when you click to install that tool. |
+| RetroAchievements (Achievements → RetroAchievements) | [retroachievements.org](https://retroachievements.org) | Your RetroAchievements user name and Web API key, to read your progress. Only after you link your account; the key is kept in your settings on this PC. |
 | Pokémon pictures and data | GitHub (PokeAPI sprites), NuGet (PKHeX.Core) | A normal download request, when you open a feature that needs them. |
 
 ## Automatic

@@ -12,7 +12,7 @@
 Every download is built from the source code in this repository by GitHub Actions
 ([`.github/workflows/build.yml`](.github/workflows/build.yml)), not on a personal computer:
 
-1. A version tag (for example `v1.6.0`) starts the build. The tag must match `version.txt`.
+1. A version tag (for example `v2.1.2`) starts the build. The tag must match `version.txt`.
 2. The Windows installer and portable ZIP are built on a GitHub-hosted Windows machine with [`build.ps1`](build.ps1)
    (Inno Setup for the installer). Third-party web code that ships inside ShinyForge (DexTracker, MIT) is rebuilt from
    its source in [`external/`](external) in the same run.

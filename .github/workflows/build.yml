@@ -2,7 +2,7 @@
 #
 # - Every push to main and every pull request: build the Windows downloads and keep the files as workflow artifacts
 #   (a check that the source builds).
-# - A version tag (v1.6.0): the same build, then a DRAFT release with all downloads, SHA256SUMS files and a signed
+# - A version tag (v2.1.2): the same build, then a DRAFT release with all downloads, SHA256SUMS files and a signed
 #   build-provenance attestation (who built each file, from which commit, with which workflow). The draft is published by
 #   hand after checking it - nothing is released without that approval.
 #

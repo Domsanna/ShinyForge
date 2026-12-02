@@ -147,13 +147,13 @@
   <h2><span class="num">1</span> Welcome</h2>
   <p>Welcome! ShinyForge puts all the tools a Pokémon collector uses into one friendly window. Pick your console, pick your game, and everything for that game is on one page.</p>
   <div class="grid">
-    <div class="card"><b>✨ Automatic shiny hunting</b><p>Soft resets, wild encounters and fishing on the Switch and 3DS. It stops the moment a shiny (or anything you asked for) appears.</p></div>
+    <div class="card"><b>✨ Automatic shiny hunting</b><p>Soft resets, wild encounters and fishing on the Switch and 3DS. It stops the moment a shiny (or anything you asked for) appears. No custom firmware? Hunt on an unmodded Switch or Switch 2 through <a href="#pa">Pokémon Automation</a>.</p></div>
     <div class="card"><b>🎥 Recording &amp; clips</b><p>Gap-free recordings split into numbered files, plus an automatic clip of every shiny.</p></div>
     <div class="card"><b>📋 Collection tracker</b><p>Marks every Pokémon in your save in DexTracker (and in your Excel Pokédex spreadsheet, if you have one).</p></div>
     <div class="card"><b>💾 Saves &amp; Game Info</b><p>Exports every Pokémon from a save into a folder ready for Pokémon HOME tools, with a readable Game Info report.</p></div>
     <div class="card"><b>🧬 DexTracker</b><p>Your Living Dex, Shiny Dex, Form Dex and each Switch game's Pokédex in one place, filled in from your saves.</p></div>
     <div class="card"><b>🏆 Achievements</b><p>Bronze to Platinum achievements for every 3DS and Switch game, tracked from your saves, with pop-ups on screen and on stream - plus your RetroAchievements.</p></div>
-    <div class="card"><b>📦 HOME Box Sorter</b><p>Sorts your Pokémon HOME boxes or builds a living dex on an unmodded Switch, with a controller board and your capture card.</p></div>
+    <div class="card"><b>📦 HOME Box Sorter</b><p>Sorts your Pokémon HOME boxes or builds a living dex on an unmodded Switch or Switch 2, with an ESP32-S3 board and your capture card.</p></div>
     <div class="card"><b>📈 Hunts, statistics &amp; alerts</b><p>Hunt profiles with a hunt timer, odds, encounter rate and time estimates, plus phone and Discord alerts, a stream overlay and a phone remote.</p></div>
   </div>
   <div class="callout tip"><strong>Good to know</strong>Nothing risky happens unless you turn it on. Shiny RNG manipulation and auto-catch are <b>off</b> until you switch them on yourself. ShinyForge never changes your save files: it reads copies and makes backups before touching a spreadsheet.</div>
@@ -231,7 +231,7 @@
   <h3>Game list</h3>
   <p>Games are grouped by console (Game Boy through Switch). A yellow <b>BOT</b> tag on a tile means automatic shiny hunting is available for that game.</p>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v2.1.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to see details (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v2.1.2</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to see details (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner under the top bar tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -757,7 +757,7 @@
       Each row says what the check found: <b>Up to date</b> with the newest version it compared against, <b>Update available</b>, or why it couldn't check. Microsoft Excel publishes no version to compare with; it's updated by Office itself (in Excel: File → Account → Update Options → Update Now).</li>
   </ul>
   <h3 id="updates">Updating ShinyForge</h3>
-  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v2.1.0</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
+  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v2.1.2</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
   <ul>
     <li>When ShinyForge starts, it checks the <a href="https://github.com/Domsanna/ShinyForge/releases">ShinyForge GitHub page</a> for a newer release. If there is one, a window shows <b>what's new</b> with these options:
       <ul>
@@ -795,7 +795,7 @@
     <li>If the Switch keeps dropping off the network (Switch error <b>2124-4508</b>), that's its WiFi connection: move it closer to the router or use a wired LAN adapter in the dock.</li>
   </ul>
   <h3 id="pa">Unmodified Switch / Switch 2: Pokémon Automation</h3>
-  <p><a href="https://pokemonautomation.github.io/">Pokémon Automation</a>'s <b>Computer Control</b> has tested programs for every Switch Pokémon game (shiny hunts, eggs, raids, auto-saving). It runs on an <b>unmodified (non-hacked) Switch or Switch 2</b>, so you can shiny hunt without custom firmware. You need an <b><a href="https://www.amazon.com/dp/B0BVVGNBB3?th=1">ESP32-S3 board</a></b> (this one on Amazon works; a Raspberry Pi Pico W and others do too) flashed with their firmware, which acts as a wired controller, plus your capture card. It also runs or on a modded Switch through sys-botbase. ShinyForge doesn't include any of it. Download it from <a href="https://github.com/PokemonAutomation/ComputerControl/releases/latest">their GitHub</a> and unzip it into Downloads, Desktop or Documents (not OneDrive). The <b>Pokémon Automation</b> button on each Switch game page then starts it and opens that game's program list. <b>Pokémon HOME</b> has its own tile at the end of the Switch games with only this button, for their Box Sorter, Box Sorter Living Dex and Page Swap programs. An ESP32-S3 can't run pokeldn and Pokémon Automation's firmware at the same time. Their programs are for personal, non-profit use. Ask their Discord admins about anything else.</p>
+  <p><a href="https://pokemonautomation.github.io/">Pokémon Automation</a>'s <b>Computer Control</b> has tested programs for every Switch Pokémon game (shiny hunts, eggs, raids, auto-saving). It runs on an <b>unmodified (non-hacked) Switch or Switch 2</b>, so you can shiny hunt without custom firmware. You need an <b><a href="https://www.amazon.com/dp/B0BVVGNBB3?th=1">ESP32-S3 board</a></b> (this one on Amazon works; a Raspberry Pi Pico W and others do too) flashed with their firmware, which acts as a wired controller, plus your capture card. It also runs on a modded Switch through sys-botbase. ShinyForge doesn't include any of it. Download it from <a href="https://github.com/PokemonAutomation/ComputerControl/releases/latest">their GitHub</a> and unzip it into Downloads, Desktop or Documents (not OneDrive). The <b>Pokémon Automation</b> button on each Switch game page then starts it and opens that game's program list. <b>Pokémon HOME</b> has its own tile at the end of the Switch games with only this button, for their Box Sorter, Box Sorter Living Dex and Page Swap programs. An ESP32-S3 can't run pokeldn and Pokémon Automation's firmware at the same time. Their programs are for personal, non-profit use. Ask their Discord admins about anything else.</p>
   <h3>Nintendo 3DS (Luma3DS / Rosalina)</h3>
   <ol class="steps">
     <li>Your 3DS needs <b>Luma3DS</b> custom firmware, on the same WiFi as your PC.</li>
