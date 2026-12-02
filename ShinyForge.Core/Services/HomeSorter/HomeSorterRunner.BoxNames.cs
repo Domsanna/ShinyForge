@@ -107,6 +107,8 @@ public sealed partial class HomeSorterRunner
         if (current == name) return true;
         for (var attempt = 0; attempt < 2; attempt++)
         {
+            // after a cancel the cursor is left on the box name: Up + A from there doesn't open the keyboard (seen live)
+            if (attempt > 0) GoToSlot(0, 0);
             Status($"Box {box + 1}: renaming \"{current}\" to \"{name}\"...");
             Press(Btn.Up);                       // the box name above the grid
             Press(Btn.A, _o.GameDelayMs + 600);  // opens the keyboard
@@ -138,8 +140,10 @@ public sealed partial class HomeSorterRunner
                 Press(Btn.A, fast);
             }
             var typed = "";
-            for (var i = 0; i < 3 && typed != name; i++) if (Frame(i * 100) is { } ft) typed = HomeVision.KeyboardText(ft);
-            if (typed == name)
+            int? count = null;
+            for (var i = 0; i < 4 && !HomeVision.KeyboardShows(typed, count, name); i++)
+                if (Frame(i * 150) is { } ft) { typed = HomeVision.KeyboardText(ft); count = HomeVision.KeyboardLength(ft); }
+            if (HomeVision.KeyboardShows(typed, count, name))
             {
                 LeaveKeyboard(cancel: false);
                 var now = Frame() is { } fn ? HomeVision.ReadBoxName(fn) : "";

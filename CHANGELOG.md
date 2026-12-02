@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Fixed
+- HOME Box Sorter, renaming empty boxes: from box 51 on every rename was cancelled ("the keyboard shows \"HOME 511\"") - the keyboard's blinking text cursor was read as an extra "1". It's now forgiven when the keyboard's own N/16 counter shows the right length. The second try also failed every time ("the keyboard didn't open") because the cursor was left on the box name; it now steps back into the box first.
+
 ## 2.0.1
 
 ### Changed

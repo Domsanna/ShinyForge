@@ -2652,6 +2652,14 @@ if (tests.Contains("ui"))
 
 if (tests.Contains("homeplan"))
 {
+    {
+        // box rename: the keyboard's blinking text cursor is read as an extra "1" / "i" (live 2026-12-01: "i HOME 511")
+        bool KS(string t, int? n, string name) => ShinyForge.Services.HomeSorter.HomeVision.KeyboardShows(t, n, name);
+        Check(KS("HOME 51", 7, "HOME 51") && KS("HOME 511", 7, "HOME 51") && KS("i HOME 521", 7, "HOME 52") && KS("HOME 58|", 7, "HOME 58")
+              && KS("HOME 49", null, "HOME 49"), "box rename: the text cursor read as 1 / i / | is forgiven when the N/16 count is right");
+        Check(!KS("HOME 511", 8, "HOME 51") && !KS("HOME 511", null, "HOME 51") && !KS("HOME 5", 6, "HOME 51") && !KS("HOME 52", 7, "HOME 51")
+              && !KS("i HOME 5", 7, "HOME 51"), "box rename: a real extra / missing / wrong character is still refused");
+    }
     var rnd = new Random(7);
     ShinyForge.Services.HomeSorter.HomeMon Mon(int dex, string sp, bool shiny = false, string g = "male", string t1 = "normal", string t2 = "") =>
         new() { Dex = dex, Species = sp, Shiny = shiny, Gender = g, PrimaryType = t1, SecondaryType = t2, Level = rnd.Next(1, 100) };

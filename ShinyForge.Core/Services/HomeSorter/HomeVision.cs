@@ -496,6 +496,23 @@ public static partial class HomeVision
     /// <summary>The name typed so far on the Switch keyboard.</summary>
     public static string KeyboardText(RgbImage img) => Regex.Replace(Read(img, KeyboardTextBox) ?? "", @"\s+", " ").Trim(' ', '|');
 
+    /// <summary>
+    /// Does the keyboard show exactly <paramref name="name"/>? OCR reads the blinking text cursor after the last character as
+    /// "1" / "|" / "l" (live: "HOME 511" for "HOME 51", sometimes with an "i" in front), so one such character at either end is
+    /// forgiven - but only when the keyboard's own "N/16" counter says the name has exactly the right length.
+    /// </summary>
+    public static bool KeyboardShows(string typed, int? count, string name)
+    {
+        if (typed == name) return true;
+        if (count != name.Length) return false;
+        const string caret = "1|lIi!";
+        var t = typed.Trim();
+        if (t.Length > 0 && caret.Contains(t[^1]) && t[..^1].TrimEnd() == name) return true;
+        if (t.Length > 0 && caret.Contains(t[0]) && t[1..].TrimStart() is var s)
+            return s == name || (s.Length > 0 && caret.Contains(s[^1]) && s[..^1].TrimEnd() == name);
+        return false;
+    }
+
     /// <summary>The box counter's picture, to see that an L / R press changed the box even when its number can't be read.</summary>
     public static byte[] CounterPrint(RgbImage img) => Fingerprint(img, CounterBox, 40)
         .Concat(Fingerprint(img, BoxNameBox, 40)).ToArray();
