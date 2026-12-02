@@ -2740,7 +2740,7 @@ if (tests.Contains("homelive"))
         }
         if (step == "rename")
         {
-            var renamed = new ShinyForge.Services.HomeSorter.HomeSorterRunner(o, Console.WriteLine, cts.Token).RenameEmptyBoxes(box - 1, box - 1).GetAwaiter().GetResult();
+            var renamed = new ShinyForge.Services.HomeSorter.HomeSorterRunner(o, Console.WriteLine, cts.Token).RenameEmptyBoxes(box - 1, (int.TryParse(Environment.GetEnvironmentVariable("HS_BOX_END"), out var endBox) ? endBox : box) - 1).GetAwaiter().GetResult();
             Check(renamed >= 0, $"rename: {renamed} box(es) renamed");
         }
         if (step == "explore")
