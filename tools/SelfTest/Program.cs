@@ -2406,6 +2406,14 @@ if (tests.Contains("slverify"))
 // HOME sorter: screen reading on real HOME screenshots (Pokémon Automation's error reports in its folder), planner on made-up boxes
 if (tests.Contains("homevision"))
 {
+    // screens around the boxes (HS_SCREENS = "file|expected;..." : menu = HOME's Main Menu, other = anything else)
+    foreach (var part in (Environment.GetEnvironmentVariable("HS_SCREENS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var bits = part.Split('|');
+        var img = Images.Decode(File.ReadAllBytes(bits[0]))!;
+        var menu = ShinyForge.Services.HomeSorter.HomeVision.IsHomeMainMenu(img);
+        Check(menu == (bits[1] == "menu"), $"{Path.GetFileName(bits[0])}: HOME Main Menu = {menu}, box view = {ShinyForge.Services.HomeSorter.HomeVision.IsBoxView(img)}");
+    }
     var pa = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64");
     ShinyForge.Services.HomeSorter.HomeVision.References.Folder = Path.Combine(pa, "Resources");
     Check(ShinyForge.Services.HomeSorter.HomeVision.References.Available, "Pokémon Automation's ball pictures load");

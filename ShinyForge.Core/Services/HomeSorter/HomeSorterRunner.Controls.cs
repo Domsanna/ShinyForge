@@ -84,6 +84,10 @@ public sealed partial class HomeSorterRunner
                 Press(Btn.A, 3000);
                 continue;
             }
+            // HOME's Main Menu: POKÉMON leads to "Select a game to connect" (verified live), so no button press gets safely
+            // to the boxes from here - and more B presses would only back out of HOME. Stop with what to do.
+            if (f != null && HomeVision.IsHomeMainMenu(f))
+                throw Fail("Pokémon HOME is on its Main Menu, not the boxes. Open the HOME boxes (the screen with \"1/300\" under the box), then press Start again.");
             // a dimmed screen (no input for a while) can't be read: the keep-awake right-stick nudge wakes it and changes
             // nothing in HOME. Only a few times - then the usual B presses
             if (f != null && HomeVision.IsDimmed(f) && nudges < 3)

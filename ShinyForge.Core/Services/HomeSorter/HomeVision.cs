@@ -526,6 +526,11 @@ public static partial class HomeVision
         (Read(img, ConsoleContinue) ?? "").Contains("Continue", StringComparison.OrdinalIgnoreCase);
     private static readonly Box ConsoleContinue = new(0.55, 0.84, 0.3, 0.12);
 
+    /// <summary>Pokémon HOME's Main Menu ("MAIN MENU" top left, verified live) - not the boxes.</summary>
+    public static bool IsHomeMainMenu(RgbImage img) =>
+        (Read(img, MainMenuTitle) ?? "").Contains("MAIN MENU", StringComparison.OrdinalIgnoreCase);
+    private static readonly Box MainMenuTitle = new(0.06, 0.0, 0.2, 0.08);
+
     /// <summary>"Quit" or "Back" in the bottom-left corner (HOME in English), for logs.</summary>
     public static string BottomLeft(RgbImage img) => Read(img, BottomLeftLabel) ?? "";
 
