@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 2.0.1
 
 ### Changed
 - Updated the libraries ShinyForge is built on: Avalonia 12.2.1 (was 12.1.6) and the .NET 10 serial-port / system packages 10.0.15 (were 10.0.0). The bundled pokeldn source is now v0.69.8.
