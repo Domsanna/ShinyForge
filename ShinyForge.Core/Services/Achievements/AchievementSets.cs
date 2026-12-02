@@ -104,7 +104,7 @@ public static partial class AchievementSets
         m.G("lady_luck", "Lady Luck", "Own a shiny female Pokémon of the Human-Like egg group.", new Own(new F { Shiny = true, Gender = 1, EggGroup = 8 }));
         m.G("top_rattata", "Top Percentage", "Own a level 100 Rattata with maxed-out EVs.", new Own(new F { Species = new[] { (ushort)S.Rattata }, MinLevel = 100, MaxEvs = true }));
         m.G("legends5", "Legend Collector", "Own 5 different legendary Pokémon.", new Own(new F { Legendary = true }, 5, distinct: true));
-        m.G("splash", "Splash Zone", "Enter the Hall of Fame with a team of at least three Pokémon that all share one type.", new ChampionMonotype(3));
+        m.G("splash", "Monotype Master", "Enter the Hall of Fame with a team of at least three Pokémon that all share one type.", new ChampionMonotype(3));
         m.G("shiny5", "Shiny Shelf", "Own 5 shiny Pokémon.", Shinies(5));
         m.P("solo_starter", "I Have the Best One Already", "Enter the Hall of Fame with only your starter Pokémon.", new ChampionWith(new F { Starter = true }, 1, 1));
         m.P("ultimate_hipster", "The Ultimate Hipster", "Enter the Hall of Fame with a team where no Pokémon has a base stat total over 300.", new ChampionWith(new F { MaxBst = 300 }, 1));
@@ -230,7 +230,7 @@ public static partial class AchievementSets
         m.P("team100", "Hoenn Elite", "Have a party of six level 100 Pokémon.", new Team(new F { MinLevel = 100 }, 6));
         m.P("iv6", "Flawless Hoenner", "Own a Pokémon with six perfect IVs.", new Own(new F { PerfectIvs = 6 }));
         m.P("legends20", "Mirage Master", "Own 20 different legendary Pokémon.", new Own(new F { Legendary = true }, 20, distinct: true));
-        m.P("species400", "Pokémon Professor", "Own 400 different species.", SpeciesN(400));
+        m.P("species400", "Hoenn Professor", "Own 400 different species.", SpeciesN(400));
         m.P("hunt20000", "Hoenn Marathon", "Let ShinyForge's 3DS hunter log 20,000 encounters.", new Hunt(20000));
         m.P("bst_champ", "Underdog Story", "Enter the Hall of Fame with a team where no Pokémon has a base stat total over 400.", new ChampionWith(new F { MaxBst = 400 }, 3));
         return m.Done("Hoenn Master");
@@ -282,7 +282,7 @@ public static partial class AchievementSets
         m.G("money1m", "Hano Grand Resort", "Have ₽1,000,000.", new Money(1_000_000));
         m.G("ev", "Alolan Iron Will", "Own a level 100 Pokémon with maxed-out EVs.", new Own(new F { MinLevel = 100, MaxEvs = true }));
         m.G("ghost_champ", "Haunted Hall", "Enter the Hall of Fame with a team of only Ghost types.", new ChampionWith(new F { Types = new[] { T.Ghost } }, 3));
-        m.G("top_rattata", "Rattata Royalty", "Own a level 100 Rattata (any form) with maxed-out EVs.", new Own(new F { Species = new[] { (ushort)S.Rattata }, MinLevel = 100, MaxEvs = true }));
+        m.G("shiny_mimikyu", "Shiny Disguise", "Own a shiny Mimikyu.", new Own(ShinyOf(S.Mimikyu)));
         m.P("battle_tree_master", "Battle Tree Master", "Own a Pokémon with the Battle Tree Master Ribbon.", new Own(new F { Ribbon = "RibbonBattleTreeMaster" }));
         m.P("ubs", "Ultra Expedition", "Own 5 different Ultra Beasts.", new Own(new F { UltraBeast = true }, 5, distinct: true));
         m.P("shiny25", "Sunshine Vault", "Own 25 shiny Pokémon.", Shinies(25));

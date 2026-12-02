@@ -35,6 +35,15 @@ if (tests.Contains("achievements"))
         foreach (var p in problems) Console.WriteLine("   IMPOSSIBLE " + p);
         Check(problems.Count == 0, $"{s.Title}: every achievement can be done in {string.Join(" and ", s.Versions)}");
     }
+    // names and descriptions only mention their own game's region (no "Kalos" achievement in Scarlet & Violet)
+    var regions = new Dictionary<string, string[]>
+    {
+        ["Kanto"] = new[] { "frlg_switch", "lgpe", "xy" }, ["Kalos"] = new[] { "xy", "za" }, ["Hoenn"] = new[] { "oras" }, ["Alola"] = new[] { "sm", "usum", "lgpe" },
+        ["Galar"] = new[] { "swsh" }, ["Sinnoh"] = new[] { "bdsp" }, ["Hisui"] = new[] { "pla" }, ["Paldea"] = new[] { "sv" }, ["Lumiose"] = new[] { "za", "xy" },
+    };
+    var wrong = sets.SelectMany(st => st.List.SelectMany(a => regions.Where(r => (a.Name + " " + a.Description).Contains(r.Key) && !r.Value.Contains(st.Id))
+        .Select(r => $"{st.Id}/{a.Id} \"{a.Name}\" mentions {r.Key}"))).ToList();
+    Check(wrong.Count == 0, "every achievement only names its own game's region" + (wrong.Count > 0 ? ": " + string.Join("; ", wrong) : ""));
     // the checker itself: known shiny locks and missing Pokémon must be refused
     {
         ShinyForge.Services.Achievements.EncounterObtainable Ob(string set, GameVersion v) => ShinyForge.Services.Achievements.EncounterObtainable.For(sets.First(x => x.Id == set), v);
@@ -113,18 +122,15 @@ if (tests.Contains("achoverlay"))
     s.WebPort = 8799; s.OverlayEnabled = true; s.RemoteEnabled = false;
     WebServer.Apply();
     Console.WriteLine("   serving " + WebServer.AchievementsUrl);
-    var samples = new (string, string, ShinyForge.Services.Achievements.Tier)[]
-    {
-        ("Malevolence Squared", "Own 108 Spiritomb.", ShinyForge.Services.Achievements.Tier.Platinum),
-        ("Kalos Sparkle", "Own a shiny Pokémon.", ShinyForge.Services.Achievements.Tier.Silver),
-        ("Pallet Town Prodigy", "Catch your first Pokémon.", ShinyForge.Services.Achievements.Tier.Bronze),
-        ("Lucky Star", "Own a shiny Staryu or Starmie.", ShinyForge.Services.Achievements.Tier.Gold),
-    };
+    // real achievements, each with its own game's name
+    var picks = new[] { ("sv", "spiritomb108"), ("xy", "shiny1"), ("frlg_switch", "first_catch"), ("lgpe", "lucky_star") }
+        .Select(x => ShinyForge.Services.Achievements.AchievementSets.All.First(s2 => s2.Id == x.Item1) is var set
+            ? (Set: set, A: set.List.First(a2 => a2.Id == x.Item2)) : default).ToList();
     for (var i = 0; i < 8; i++)
     {
         Thread.Sleep(i == 0 ? 6000 : 8000);
-        var (n, d, t) = samples[i % samples.Length];
-        ShinyForge.Services.Achievements.AchievementTracker.Push(n, d, t, "Scarlet & Violet", points: ShinyForge.Services.Achievements.Achievement.Points(t));
+        var (set, ach) = picks[i % picks.Count];
+        ShinyForge.Services.Achievements.AchievementTracker.Push(ach.Name, ach.Description, ach.Tier, set.Title, points: ShinyForge.Services.Achievements.Achievement.Points(ach.Tier));
     }
     Thread.Sleep(4000);
     WebServer.Stop();

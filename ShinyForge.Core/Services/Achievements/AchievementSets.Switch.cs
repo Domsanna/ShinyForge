@@ -21,7 +21,7 @@ public static partial class AchievementSets
         m.B("bulbasaur", "Cerulean Gift", "Own a Bulbasaur (or its evolutions).", Have(S.Bulbasaur, S.Ivysaur, S.Venusaur));
         m.B("charmander", "Route 24 Flame", "Own a Charmander (or its evolutions).", Have(S.Charmander, S.Charmeleon, S.Charizard));
         m.B("squirtle", "Squad Leader", "Own a Squirtle (or its evolutions).", Have(S.Squirtle, S.Wartortle, S.Blastoise));
-        m.B("fossil", "Pewter Museum Visitor", "Own a fossil Pokémon.", new Own(new F { Fossil = true }));
+        m.B("fossil", "Cinnabar Lab Revival", "Own a fossil Pokémon.", new Own(new F { Fossil = true }));
         m.B("premier", "Premier Treatment", "Own a Pokémon caught in a Premier Ball.", new Own(new F { Ball = Ball.Premier }));
         m.B("lv30", "Partner Power", "Raise a Pokémon to level 30.", Level(30));
         m.B("money", "Celadon Department Store", "Have ₽100,000.", new Money(100_000));
@@ -32,7 +32,7 @@ public static partial class AchievementSets
         m.S("lv50", "Kanto Veteran", "Raise a Pokémon to level 50.", Level(50));
         m.S("snorlax", "Snorlax Is Blocking the Way", "Own a Snorlax.", Have(S.Snorlax));
         m.S("lapras", "Lapras Lift", "Own a Lapras.", Have(S.Lapras));
-        m.S("shiny1", "Go Sparkle", "Own a shiny Pokémon.", Shinies(1));
+        m.S("shiny1", "Let's Glow!", "Own a shiny Pokémon.", Shinies(1));
         m.S("alolan3", "Alolan Exchange", "Own 3 different Alolan-form Pokémon.", new Own(new F { Regional = true }, 3, distinct: true));
         m.S("av", "Candy Crusher", "Own a Pokémon with all its Awakening Values maxed out.", new Own(new F { MaxAvs = true }));
         m.S("friend", "Best Buds", "Max out a Pokémon's friendship.", new Own(new F { MaxFriendship = true }));
@@ -40,7 +40,7 @@ public static partial class AchievementSets
         m.S("money1m", "Game Corner Fortune", "Have ₽1,000,000.", new Money(1_000_000));
         m.S("hours50", "Kanto Resident", "Play for 50 hours.", new Hours(50));
         m.S("dragon", "Dragon Dancer", "Own a Dragonite.", Have(S.Dragonite));
-        m.G("species130", "Kanto Dex Done", "Own 130 different species.", SpeciesN(130));
+        m.G("species130", "Kanto Catalogue", "Own 130 different species.", SpeciesN(130));
         m.B("pikachu5", "Pika Pals", "Own 5 Pikachu.", new Own(Sp(S.Pikachu), 5));
         m.B("ponyta", "Galloping Kanto", "Own a Ponyta or Rapidash.", Have(S.Ponyta, S.Rapidash));
         m.S("ditto", "Copy That", "Own a Ditto.", Have(S.Ditto));
@@ -57,7 +57,7 @@ public static partial class AchievementSets
         m.G("shiny_master", "Master Ball Moment", "Own a shiny Pokémon caught in a Master Ball.", new Own(new F { Shiny = true, Ball = Ball.Master }));
         m.G("shiny_dragonite", "Dragon Glow", "Own a shiny Dratini, Dragonair or Dragonite.", new Own(ShinyOf(S.Dratini, S.Dragonair, S.Dragonite)));
         m.G("hours150", "Kanto Lifer", "Play for 150 hours.", new Hours(150));
-        m.G("lucky_seven_lgpe", "Shell Shock", "Own a shiny Squirtle, Wartortle or Blastoise.", new Own(ShinyOf(S.Squirtle, S.Wartortle, S.Blastoise)));
+        m.G("shiny_eevee", "Shiny Fluff", "Own a shiny Eevee, Vaporeon, Jolteon or Flareon.", new Own(ShinyOf(S.Eevee, S.Vaporeon, S.Jolteon, S.Flareon)));
         m.G("legends", "Kanto Legend Keeper", "Own Articuno, Zapdos, Moltres and Mewtwo, all caught by you.", new OwnEach(
             new F { Species = new[] { (ushort)S.Articuno }, OwnOT = true }, new F { Species = new[] { (ushort)S.Zapdos }, OwnOT = true },
             new F { Species = new[] { (ushort)S.Moltres }, OwnOT = true }, new F { Species = new[] { (ushort)S.Mewtwo }, OwnOT = true }));
@@ -66,7 +66,7 @@ public static partial class AchievementSets
         m.P("av_team", "Sweet Tooth Squad", "Have a party of six Pokémon with every Awakening Value maxed out.", new Team(new F { MaxAvs = true }, 6));
         m.P("shiny_birds", "Bird Brilliance", "Own a shiny Articuno, Zapdos or Moltres.", new Own(ShinyOf(S.Articuno, S.Zapdos, S.Moltres)));
         m.P("iv6", "Flawless Kantonian", "Own a Pokémon with six perfect IVs.", new Own(new F { PerfectIvs = 6 }));
-        m.P("same100", "Malevolent Multitude", "Own 100 Pokémon of the same species.", new SameSpecies(F.Any, 100));
+        m.P("same100", "Clone Army", "Own 100 Pokémon of the same species.", new SameSpecies(F.Any, 100));
         m.P("shiny_species50", "Shiny Kanto", "Own shiny Pokémon of 50 different species.", new Own(AnyShiny, 50, distinct: true));
         return m.Done("Let's Go Master");
     }
@@ -145,9 +145,9 @@ public static partial class AchievementSets
         m.B("species25", "Sinnoh Tourist", "Own 25 different species.", SpeciesN(25));
         m.B("catch50", "Underground Explorer", "Catch 50 Pokémon.", CatchN(50));
         m.B("lv30", "Veilstone Vanguard", "Raise a Pokémon to level 30.", Level(30));
-        m.B("shellos", "East Sea, West Sea", "Own Shellos or Gastrodon.", Have(S.Shellos, S.Gastrodon));
+        m.B("shellos", "Sea Slug Spotter", "Own Shellos or Gastrodon.", Have(S.Shellos, S.Gastrodon));
         m.B("burmy", "Cloak Room", "Own a Burmy.", Have(S.Burmy));
-        m.B("luxury", "Fancy Footwork", "Own a Pokémon caught in a Luxury Ball.", new Own(new F { Ball = Ball.Luxury }));
+        m.B("luxury", "Living Large", "Own a Pokémon caught in a Luxury Ball.", new Own(new F { Ball = Ball.Luxury }));
         m.B("money", "Jubilife Savings", "Have ₽100,000.", new Money(100_000));
         m.B("hours10", "A Weekend in Sinnoh", "Play for 10 hours.", new Hours(10));
         m.B("fossil", "Fossil Digger", "Own a Pokémon revived from a fossil.", new Own(new F { Fossil = true }));
@@ -248,7 +248,7 @@ public static partial class AchievementSets
         m.P("shiny25", "Hisui Starlight", "Own 25 shiny Pokémon.", Shinies(25));
         m.P("team100", "Galaxy Elite", "Have a party of six level 100 Pokémon.", new Team(new F { MinLevel = 100 }, 6));
         m.P("alpha_team", "Pack of Alphas", "Have a party of six alpha Pokémon.", new Team(new F { Alpha = true }, 6));
-        m.P("unown_all", "Unown Stones", "Own all 28 forms of Unown.", new OwnBy(Sp(S.Unown), 28, ByForm));
+        m.P("iv6", "Flawless Hisuian", "Own a Pokémon with six perfect IVs.", new Own(new F { PerfectIvs = 6 }));
         m.P("shiny_alpha5", "Crimson Constellation", "Own 5 shiny alpha Pokémon.", new Own(new F { Alpha = true, Shiny = true }, 5));
         return m.Done("Hisui Master");
     }
@@ -265,7 +265,7 @@ public static partial class AchievementSets
         m.B("paldea_starter", "Nemona's Rival", "Own Sprigatito, Fuecoco or Quaxly (or an evolution).", Have(S.Sprigatito, S.Floragato, S.Meowscarada, S.Fuecoco, S.Crocalor, S.Skeledirge, S.Quaxly, S.Quaxwell, S.Quaquaval));
         m.B("lechonk", "Pork Chop", "Own a Lechonk.", Have(S.Lechonk));
         m.B("species25", "Paldea Tourist", "Own 25 different species.", SpeciesN(25));
-        m.B("catch50", "Picnic Pro", "Catch 50 Pokémon.", CatchN(50));
+        m.B("catch50", "Ball Juggler", "Catch 50 Pokémon.", CatchN(50));
         m.B("tera", "Terastal Debut", "Own a Pokémon whose Tera Type differs from its own types.", new Own(new F { Extra = pk => pk is ITeraType t && Achievements.Personal(SvSet!).GetFormEntry(pk.Species, pk.Form) is var p && (byte)t.TeraType != p.Type1 && (byte)t.TeraType != p.Type2 && (byte)t.TeraType < 18 }));
         m.B("mark", "Marked Paldean", "Own a Pokémon with a mark.", new Own(new F { AnyMark = true }));
         m.B("lv30", "Treasure Hunt Underway", "Raise a Pokémon to level 30.", Level(30));
@@ -275,11 +275,11 @@ public static partial class AchievementSets
         m.B("tandemaus", "Family of Three", "Own a Maushold.", Have(S.Maushold));
         m.S("species100", "Paldea Researcher", "Own 100 different species.", SpeciesN(100));
         m.S("titan", "Path of Legends", "Own a Pokémon with the Titan Mark.", new Own(new F { Ribbon = "RibbonMarkTitan" }));
-        m.S("gourmand", "Sandwich Artist", "Own a Pokémon with the Gourmand Mark.", new Own(new F { Ribbon = "RibbonMarkGourmand" }));
+        m.S("dawn", "Early Riser", "Own a Pokémon with the Dawn Mark (caught at dawn).", new Own(new F { Ribbon = "RibbonMarkDawn" }));
         m.S("tera6", "Kaleidoscope", "Own Pokémon with 6 different Tera Types.", new OwnBy(F.Any, 6, pk => pk is ITeraType t ? (int)t.TeraType : -1));
         m.S("shiny1", "Paldean Sparkle", "Own a shiny Pokémon.", Shinies(1));
         m.S("paradox", "Out of Time", "Own a Paradox Pokémon.", new Own(new F { Paradox = true }));
-        m.S("lv60", "Victory Road Veteran (Paldea)", "Raise a Pokémon to level 60.", Level(60));
+        m.S("lv60", "Area Zero Ready", "Raise a Pokémon to level 60.", Level(60));
         m.S("catch200", "Outbreak Opportunist", "Catch 200 Pokémon.", CatchN(200));
         m.S("tauros", "Bull Market", "Own Paldean Tauros in 2 different breeds.", new OwnBy(new F { Species = new[] { (ushort)S.Tauros }, Extra = pk => pk.Form != 0 }, 2, ByForm));
         m.S("marks5", "Paldean Marks", "Own Pokémon with 5 different marks.", new Marks(5));
@@ -305,7 +305,7 @@ public static partial class AchievementSets
         m.P("shiny25", "Paldean Starlight", "Own 25 shiny Pokémon.", Shinies(25));
         m.P("team100", "Paldean Elite", "Have a party of six level 100 Pokémon.", new Team(new F { MinLevel = 100 }, 6));
         m.P("iv6", "Flawless Paldean", "Own a Pokémon with six perfect IVs.", new Own(new F { PerfectIvs = 6 }));
-        m.P("shiny_titan", "Titanic Shine", "Own a shiny Pokémon with a mark.", new Own(new F { Shiny = true, AnyMark = true }));
+        m.P("shiny_paradox", "Shiny from Another Time", "Own a shiny Paradox Pokémon.", new Own(new F { Paradox = true, Shiny = true }));
         m.P("paradox_all", "Time Paradox", "Own 14 different Paradox Pokémon.", new Own(new F { Paradox = true }, 14, distinct: true));
         m.P("species400", "Paldea Professor", "Own 400 different species (The Teal Mask and The Indigo Disk help).", SpeciesN(400));
         m.B("species50", "Paldea Sightseer", "Own 50 different species.", SpeciesN(50));
@@ -360,7 +360,7 @@ public static partial class AchievementSets
         m.G("money1m", "Lumiose Real Estate", "Have ₽1,000,000.", new Money(1_000_000));
         m.G("dragon", "Dragon of the Boulevard", "Own a Garchomp or Dragonite.", Have(S.Garchomp, S.Dragonite));
         m.G("alpha_species", "Alpha Catalogue", "Own alpha Pokémon of 20 different species.", new Own(new F { Alpha = true }, 20, distinct: true));
-        m.G("starters3", "Hotel Z Reunion", "Own Meganium, Emboar and Feraligatr.", Each(S.Meganium, S.Emboar, S.Feraligatr));
+        m.S("starter_final", "Fully Grown Partner", "Own Meganium, Emboar or Feraligatr.", Have(S.Meganium, S.Emboar, S.Feraligatr));
         m.G("jumbo", "Lumiose-Sized", "Own a Pokémon of the largest possible size.", new Own(new F { Jumbo = true }));
         m.G("mini", "Pocket Lumiose", "Own a Pokémon of the smallest possible size.", new Own(new F { Mini = true }));
         m.P("shiny_alpha", "Alpha Supernova", "Own a shiny alpha Pokémon.", new Own(new F { Alpha = true, Shiny = true }));
