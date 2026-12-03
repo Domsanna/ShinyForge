@@ -2,6 +2,14 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.1.4
+
+### Added
+- **The PKHeX library inside ShinyForge follows your PKHeX.** When ShinyForge sees a newer PKHeX installed, it downloads the same version of PKHeX.Core (the library that reads your saves) from NuGet by itself, checks it in the background (every part of ShinyForge must still fit it, and every save ShinyForge knows must read the same with the old and the new library), and switches to it the next time it starts. A version that doesn't fit is never used and is reported in Tools & Updates; if one still fails while ShinyForge runs, the library ShinyForge came with is put back at the next start.
+
+### Fixed
+- **A program folder you replace by hand is found again.** Deleting `PKHeX (26.10.18)` and putting `PKHeX (26.12.02)` next to it left ShinyForge looking for the old path, so a re-check said PKHeX was missing. When a saved path is gone, ShinyForge now looks for the same program in the folders beside the old one, picks the newest and remembers it (PKHeX, SysBot.exe and 3DS Capture).
+
 ## 2.1.3
 
 ### Changed

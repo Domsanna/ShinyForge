@@ -9,6 +9,9 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // a second ShinyForge started only to check a newer PKHeX library (no window)
+        if (Services.PkhexLibrary.IsCheckRun(args)) return Services.PkhexLibrary.RunCheckProcess(args);
+
         var i = Array.IndexOf(args, "--screenshot");
         if (i >= 0 && i + 1 < args.Length) UI.App.ScreenshotDir = args[i + 1];
 
@@ -23,6 +26,8 @@ internal static class Program
             SingleInstance.WakeOther(key);
             return 0;
         }
+        // a checked newer PKHeX library is switched on now, before anything loads PKHeX (only the copy that owns the data folder)
+        if (single != null) Services.PkhexLibrary.ApplyAtStart();
         single?.OnWake(() => Dispatcher.UIThread.Post(() => UI.App.MainWindow?.BringForward()));
 
         Services.SwitchGameLauncher.ChooseUser = UI.SwitchUserPrompt.Ask; // "Who is using the software?" -> ask which user

@@ -69,7 +69,7 @@ public static class DependencyService
                 ManualUrl = "https://streamlabs.com/streamlabs-live-streaming-software", For3DS = false,
                 Locate = () => File.Exists(AppSettings.Current.StreamlabsPath) ? AppSettings.Current.StreamlabsPath : null },
         new() { Name = "3DS Capture", Purpose = "Shows the USB-connected 3DS on the PC", ForSwitch = false, ExeNames = new[] { "3ds_capture.exe" },
-                ManualUrl = "https://3dscapture.com/", Locate = () => File.Exists(AppSettings.Current.Capture3DSPath) ? AppSettings.Current.Capture3DSPath : null },
+                ManualUrl = "https://3dscapture.com/", Locate = () => SavedOrMoved(AppSettings.Current.Capture3DSPath, p => AppSettings.Current.Capture3DSPath = p) },
         new() { Name = "PKHeX", Purpose = "Opens exported saves for viewing/editing (ShinyForge reads saves on its own)", ExeNames = new[] { "PKHeX.exe" },
                 ManualUrl = "https://projectpokemon.org/home/files/file/1-pkhex/", Locate = FindPKHeX },
         new() { Name = "Microsoft Excel", Purpose = "Updates your Pokédex tracker spreadsheets (.xlsm) safely",
@@ -81,7 +81,7 @@ public static class DependencyService
                 ExeNames = new[] { "SerialPrograms-Windows.cmd" }, Optional = true, ManualUrl = PokemonAutomation.Releases, Locate = PokemonAutomation.Find },
         new() { Name = "SysBot.exe", Purpose = "Sys-EncounterBot with the Switch bots (FRLG, Let's Go, SwSh, BDSP)", For3DS = false, ExeNames = new[] { "SysBot.exe" },
                 ManualUrl = "https://github.com/Manu098vm/Sys-EncounterBot.NET/releases/latest",
-                Locate = () => File.Exists(AppSettings.Current.SysBotPath) ? AppSettings.Current.SysBotPath : null },
+                Locate = () => SavedOrMoved(AppSettings.Current.SysBotPath, p => AppSettings.Current.SysBotPath = p) },
         new() { Name = "pokeldn", Purpose = "Wireless trades and Mystery Gift with Switch games through an ESP32-S3 board (Decryptu/pokeldn)", For3DS = false,
                 ExeNames = new[] { "pokeldn.exe" }, OnlyAfterSetup = true, ManualUrl = "https://github.com/Decryptu/pokeldn/releases/latest",
                 Locate = PokeldnService.FindApp },
@@ -90,10 +90,64 @@ public static class DependencyService
                 Locate = () => Directory.Exists(PokeldnService.EsptoolDir) ? Directory.EnumerateFiles(PokeldnService.EsptoolDir, "esptool.exe", SearchOption.AllDirectories).FirstOrDefault() : null },
     };
 
+    /// <summary>
+    /// The program at a saved path, or - when that file is gone because the user replaced its folder by hand
+    /// (e.g. "PKHeX (26.10.18)" deleted, "PKHeX (26.12.02)" added next to it) - the same program in a folder beside
+    /// the old one (newest copy wins). A copy found that way is saved as the new path, so every later check uses it.
+    /// </summary>
+    public static string? SavedOrMoved(string saved, Action<string> store)
+    {
+        if (string.IsNullOrWhiteSpace(saved)) return null;
+        if (File.Exists(saved)) return saved;
+        try
+        {
+            var exeName = Path.GetFileName(saved);
+            // Walk up from the old folder to the first one that still exists, then look one and two folders below it.
+            var root = Path.GetDirectoryName(saved);
+            for (int up = 0; up < 3 && root != null && !Directory.Exists(root); up++)
+                root = Path.GetDirectoryName(root);
+            if (root == null || !Directory.Exists(root) || Path.GetPathRoot(root) == root) return null;
+            if (Directory.Exists(Path.GetDirectoryName(saved)))
+                root = Path.GetDirectoryName(root); // the old folder is still there (program removed from it): search its neighbours too
+            if (root == null || Path.GetPathRoot(root) == root) return null;
+
+            static IEnumerable<string> Dirs(string dir)
+            {
+                try
+                {
+                    return new DirectoryInfo(dir).EnumerateDirectories()
+                        .Where(d => (d.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0)
+                        .Select(d => d.FullName).ToList();
+                }
+                catch { return Enumerable.Empty<string>(); }
+            }
+            static IEnumerable<string> Files(string dir, string name)
+            {
+                try { return Directory.EnumerateFiles(dir, name).ToList(); }
+                catch { return Enumerable.Empty<string>(); }
+            }
+            var level1 = Dirs(root).ToList();
+            var hit = Files(root, exeName)
+                .Concat(level1.SelectMany(d => Files(d, exeName)))
+                .Concat(level1.SelectMany(Dirs).SelectMany(d => Files(d, exeName)))
+                .OrderByDescending(File.GetLastWriteTime).FirstOrDefault();
+            if (hit == null) return null;
+            AppPaths.Log($"{exeName} moved: {saved} -> {hit}");
+            store(hit);
+            AppSettings.Current.Save();
+            return hit;
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log($"Looking for a moved {saved}: {e.Message}");
+            return null;
+        }
+    }
+
     public static string? FindPKHeX()
     {
-        if (File.Exists(AppSettings.Current.PKHeXPath))
-            return AppSettings.Current.PKHeXPath;
+        if (SavedOrMoved(AppSettings.Current.PKHeXPath, p => AppSettings.Current.PKHeXPath = p) is { } saved)
+            return saved;
         var local = Path.Combine(AppPaths.ToolsDir, "PKHeX", "PKHeX.exe");
         if (File.Exists(local))
             return local;
@@ -494,9 +548,30 @@ public static class DependencyService
             CheckFailures = _failing.Distinct().ToList();
             LastChecked = DateTime.Now;
             UpdatesChanged?.Invoke();
+            if (_libraryAuto is { } lib) UpdateLibraryInBackground(lib);
             return list;
         }
         finally { CheckGate.Release(); }
+    }
+
+    private const string LibraryItem = "PKHeX library";
+    /// <summary>The PKHeX.Core version the last check wants installed by itself (= the user's PKHeX), or null.</summary>
+    private static Version? _libraryAuto;
+    private static Task? _libraryTask;
+
+    /// <summary>Downloads and checks the library without asking (it's only used after it passed), then updates its row.</summary>
+    private static void UpdateLibraryInBackground(Version v)
+    {
+        if (_libraryTask is { IsCompleted: false }) return;
+        _libraryTask = Task.Run(async () =>
+        {
+            string msg;
+            try { msg = await PkhexLibrary.Install(v, s => AppPaths.Log("PKHeX library: " + s)); }
+            catch (Exception e) { msg = $"Couldn't update the PKHeX library to {v}: {e.GetBaseException().Message} (tried again at the next check)."; }
+            AppPaths.Log(msg);
+            Updates = Updates.Where(u => u.Item != LibraryItem).Append(new UpdateInfo(LibraryItem, msg, null)).ToList();
+            UpdatesChanged?.Invoke();
+        });
     }
 
     private static async Task<List<UpdateInfo>> CheckUpdatesNow()
@@ -555,16 +630,34 @@ public static class DependencyService
             catch (Exception e) { CheckFailed("pokeldn", e); }
         }
 
-        // PKHeX library bundled inside ShinyForge (new games / save formats).
+        // PKHeX library inside ShinyForge (reads the saves): follows the PKHeX the user installed. When NuGet has the same
+        // version as their PKHeX it's downloaded, checked and switched on by itself (PkhexLibrary); otherwise the newest
+        // version is offered on the row.
+        _libraryAuto = null;
         try
         {
             var idx = await Http.GetFromJsonAsync<JsonObject>("https://api.nuget.org/v3-flatcontainer/pkhex.core/index.json");
-            var newest = (idx?["versions"] as JsonArray)?.LastOrDefault()?.ToString();
-            var bundled = typeof(PKHeX.Core.SaveFile).Assembly.GetName().Version;
-            if (newest != null && bundled != null && IsNewer(newest, bundled.ToString()))
-                list.Add(new("PKHeX library", $"ShinyForge uses PKHeX.Core {bundled.ToString(3)}; {newest} is available (needed only for brand-new games).", null));
+            var versions = (idx?["versions"] as JsonArray)?.Select(x => ParseVersion(x?.ToString())).OfType<Version>().ToList() ?? new();
+            var loaded = PkhexLibrary.Norm(typeof(PKHeX.Core.SaveFile).Assembly.GetName().Version!);
+            var app = ParseVersion(All.FirstOrDefault(x => x.Name == "PKHeX")?.Version) is { } a ? PkhexLibrary.Norm(a) : null;
+            var follow = app != null && versions.Contains(app) ? app : null;
+            var target = follow ?? versions.Max();
+            if (target != null && target > loaded)
+            {
+                if (PkhexLibrary.IsReady(target))
+                    list.Add(new(LibraryItem, PkhexLibrary.ReadyText(target), null));
+                else if (PkhexLibrary.IsRejected(target))
+                    list.Add(new(LibraryItem, PkhexLibrary.RejectedText(target), null));
+                else
+                {
+                    list.Add(new(LibraryItem, $"ShinyForge reads saves with PKHeX.Core {loaded}; {target} is available" +
+                        (follow != null ? " (the same version as your PKHeX - it's being downloaded and checked now)." : "."),
+                        p => PkhexLibrary.Install(target, p)));
+                    if (follow != null) _libraryAuto = target;
+                }
+            }
         }
-        catch (Exception e) { CheckFailed("PKHeX library", e); }
+        catch (Exception e) { CheckFailed(LibraryItem, e); }
 
         // The other tools, all at once (each check is independent and logs its own failure).
         foreach (var found in await Task.WhenAll(CheckSysBot(), CheckEsptool(), CheckPokemonAutomation(), Check3DSCapture(), CheckSwitchSysBotBase(), CheckUnixPackages()))

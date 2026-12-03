@@ -746,7 +746,8 @@
     <li><b>Install</b> or <b>Install all missing</b> downloads programs from their official sources where that's allowed. PKHeX is only offered on Project Pokémon's site, so that page opens for you instead.</li>
     <li><b>Check for updates</b> compares your versions with the latest ones. It runs at every start and again every hour while ShinyForge is open, and Tools &amp; Updates checks again by itself when its last answer is more than 10 minutes old (turn the automatic checks on or off in <b>Settings → Updates</b>). A new update shows a banner once. If a tool can't be checked (offline), the window says which one. What it checks:
       <ul>
-        <li><b>ShinyForge</b> itself, and the PKHeX library inside it.</li>
+        <li><b>ShinyForge</b> itself, and the PKHeX library inside it (what reads your saves). The library follows the PKHeX you have installed: when you install a newer PKHeX, ShinyForge downloads the same version of the library on its own, checks that all of its features and every save it knows still work with it, and switches to it the next time it starts. If it ever doesn't fit, ShinyForge keeps (or goes back to) the library it came with, and a ShinyForge update brings the new one later.</li>
+        <li><b>A program folder you replaced by hand</b> (for example <i>PKHeX (26.10.18)</i> deleted and <i>PKHeX (26.12.02)</i> put next to it, or a new SysBot or 3DS Capture folder): the next check finds the program in the new folder and remembers it.</li>
         <li><b>FFmpeg, Streamlabs Desktop, Python</b>: one-click updates through winget.</li>
         <li><b>PKHeX</b>, <b>pokeldn</b> and <b>esptool</b>: against their latest releases, with one-click updates (pokeldn and esptool also when Wireless trades isn't set up).</li>
         <li><b>3DS Capture</b>: against the download on 3dscapture.com. The update unzips the new version next to the old one (which is kept) and ShinyForge uses it.</li>
