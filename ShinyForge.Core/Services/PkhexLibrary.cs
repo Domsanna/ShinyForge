@@ -148,9 +148,8 @@ public static class PkhexLibrary
             {
                 Directory.CreateDirectory(Folder);
                 File.WriteAllText(RollbackFlag, e.Exception.Message);
-                Log("doesn't work with this ShinyForge: " + e.Exception.Message);
-                HealthMonitor.Report("PKHeX library", HealthState.Warning,
-                    "The updated PKHeX library doesn't fully work with this ShinyForge - the built-in one is used again after a restart.", e.Exception.ToString());
+                // no warning for the user: the built-in library is put back by itself at the next start
+                Log("doesn't work with this ShinyForge: " + e.Exception.Message + " - the built-in one is used again from the next start.");
             }
             catch { /* never throw from here */ }
         };

@@ -153,18 +153,137 @@ public sealed partial class GamePage
 
     private void Build3DSHunt(Card card, Game3DS profile)
     {
-        card.Body.Children.Add(Info("Controls your 3DS over WiFi (Luma3DS: Rosalina → InputRedirection + Debugger options → Enable debugger). Recognises the game, logs every encounter and stops on a shiny."));
+        card.Body.Children.Add(Info("Controls your 3DS over WiFi: start ShinyForge Link on the 3DS (best - the game never pauses) or turn on Rosalina's Debugger options → Enable debugger, and InputRedirection either way. Recognises the game, logs every encounter and stops on a shiny."));
         var mode = Skin.Combo(new[] { "Auto (detects static vs. wild)", "Soft reset (static / legendary)", "Wild encounters (walk + run)" }, null, 330);
-        var axis = Skin.Combo(new[] { "Left / Right", "Up / Down" }, null, 150);
+        var axis = Skin.Combo(new[] { "Left / Right", "Up / Down", "My taught movement" }, null, 200);
         // remembered per game
         mode.SelectedIndex = Math.Clamp(_gs.Hunt3DSMode, 0, 2);
-        axis.SelectedIndex = _gs.Hunt3DSWalkVertical ? 1 : 0;
+        axis.SelectedIndex = _gs.Hunt3DSWalkTaught ? 2 : _gs.Hunt3DSWalkVertical ? 1 : 0;
         mode.SelectionChanged += (_, _) => { if (mode.SelectedIndex >= 0) { _gs.Hunt3DSMode = mode.SelectedIndex; AppSettings.Current.Save(); } };
-        axis.SelectionChanged += (_, _) => { if (axis.SelectedIndex >= 0) { _gs.Hunt3DSWalkVertical = axis.SelectedIndex == 1; AppSettings.Current.Save(); } };
+        axis.SelectionChanged += (_, _) =>
+        {
+            if (axis.SelectedIndex < 0) return;
+            _gs.Hunt3DSWalkVertical = axis.SelectedIndex == 1;
+            _gs.Hunt3DSWalkTaught = axis.SelectedIndex == 2;
+            AppSettings.Current.Save();
+        };
         card.Body.Children.Add(Skin.Row(Skin.T("Mode", 13, Skin.Text, wrap: false), mode));
         card.Body.Children.Add(Skin.Row(Skin.T("Walk", 13, Skin.Text, wrap: false), axis));
         var log = Skin.LogBox(150);
         void Say(string s) => Dialogs.Ui(() => Skin.Append(log, $"[{DateTime.Now:HH:mm:ss}] {s}"));
+
+        // ---- Teach movement: the user walks the character on the real 3DS, the Link records it, the hunt replays it
+        var taughtInfo = Skin.T("", 12, Skin.Muted);
+        void ShowTaught()
+        {
+            var m = TaughtMovement.Load(profile.ShinyForgeId);
+            taughtInfo.Text = m is { HasMovement: true }
+                ? "Taught movement: " + m.Describe() + "."
+                : "No taught movement yet. Press Teach movement, walk your character around the grass / cave / water on the 3DS, then press Stop teaching.";
+        }
+        ShowTaught();
+        var teach = new FancyButton("Teach movement", Skin.GlyphPlay, Skin.PanelHi);
+        var forget = new FancyButton("Forget it", Skin.GlyphStop, Skin.PanelHi);
+        ShinyForgeLink? teachLink = null;
+        CancellationTokenSource? teachWatch = null;
+        var teachTrace = new List<(long Ms, PathPoint P)>();
+        teach.Click += async (_, _) =>
+        {
+            if (teachLink == null)
+            {
+                if (_hunt3ds != null) { Say("Stop the hunt first, then teach the movement."); return; }
+                var ip = await IpPrompt.GetChecked3DS(this);
+                if (ip == null) return;
+                teach.IsEnabled = false;
+                var err = await Task.Run(() =>
+                {
+                    var link = ShinyForgeLink.TryConnectShared(ip, 2500);
+                    if (link == null) return "Teaching needs ShinyForge Link running on the 3DS (3DS controller window → set it up).";
+                    try
+                    {
+                        if (!link.CanRecord) { link.Dispose(); return "The ShinyForge Link on the 3DS is too old to record - copy the new files to the SD card (3DS controller window), restart the 3DS and run the launcher again."; }
+                        if (link.FindHidPage(0) is not { } hid) { link.Dispose(); return "Couldn't find the game's controls in memory - is a game running on the 3DS?"; }
+                        // the character's position is followed while the user walks, so the hunt can steer along the path:
+                        // nothing is pressed for the user - the character is found by watching which one walks with their stick
+                        var game = Games3DS.All.FirstOrDefault(g => g.ShinyForgeId == profile.ShinyForgeId);
+                        var pid = link.Status().GamePid;
+                        link.StartRecording(hid, 120_000);
+                        teachLink = link;
+                        lock (teachTrace) teachTrace.Clear();
+                        if (game is { Gen: 7, Gb: null } && pid > 0)
+                        {
+                            var mem = new LinkMemory(link);
+                            mem.Attach((int)pid);
+                            var watch = teachWatch = new CancellationTokenSource();
+                            var clock = System.Diagnostics.Stopwatch.StartNew();
+                            _ = Task.Run(() =>
+                            {
+                                try
+                                {
+                                    var found = PlayerPosition.Watch(mem, game, hid, clock, watch.Token, Say);
+                                    if (found == null)
+                                    {
+                                        if (!watch.IsCancellationRequested)
+                                            Say("Couldn't tell which character is yours from memory - the movement is still recorded, but replayed without steering.");
+                                        return;
+                                    }
+                                    lock (teachTrace) teachTrace.AddRange(found.Value.Trace);
+                                    Say("Found your character - its path is being followed. Keep walking.");
+                                    while (!watch.IsCancellationRequested)
+                                    {
+                                        try
+                                        {
+                                            if (PlayerPosition.Read(mem, game) is { } pos) lock (teachTrace) teachTrace.Add((clock.ElapsedMilliseconds, pos));
+                                        }
+                                        catch { }
+                                        Thread.Sleep(100);
+                                    }
+                                }
+                                catch (Exception ex) { Say("Stopped following the character's position: " + ex.Message); }
+                            });
+                        }
+                        return null;
+                    }
+                    catch (Exception ex) { link.Dispose(); return "Couldn't start recording: " + ex.Message; }
+                });
+                teach.IsEnabled = true;
+                if (err != null) { Say(err); return; }
+                teach.Text = "Stop teaching";
+                Say("Recording - nothing will be pressed for you. Stand still for a second, then walk the character on the 3DS: around the grass, cave or water where it should hunt, ending where you started " +
+                    "(a loop or there-and-back works best). Use the circle pad; hold B to run. Then press Stop teaching (2 minutes at most).");
+            }
+            else
+            {
+                var link = teachLink;
+                teachLink = null;
+                teachWatch?.Cancel();
+                teachWatch = null;
+                teach.Text = "Teach movement";
+                var result = await Task.Run(() =>
+                {
+                    try
+                    {
+                        var rec = link.StopRecording();
+                        var m = TaughtMovement.From(rec, profile.ShinyForgeId);
+                        List<(long Ms, PathPoint P)> trace;
+                        lock (teachTrace) trace = teachTrace.ToList();
+                        m.AddTrace(rec, trace);
+                        if (!m.HasMovement) return "Nothing was recorded - the circle pad didn't move. (The D-pad isn't used: in Sun / Moon it opens the map.)";
+                        m.Save();
+                        return "Learned " + m.Describe() + (rec.BufferFull ? " (stopped early: the recording was full)" : "") + ". Pick \"My taught movement\" under Walk to hunt with it." +
+                               (m.HasPath ? " The hunt steers along this path by the player's position and brings the player back if anything pushes them off it."
+                                          : " (The player's position couldn't be read, so the hunt replays the stick instead.)");
+                    }
+                    catch (Exception ex) { return "Couldn't finish recording: " + ex.Message; }
+                    finally { link.Dispose(); }
+                });
+                Say(result);
+                ShowTaught();
+            }
+        };
+        forget.Click += (_, _) => { TaughtMovement.Delete(profile.ShinyForgeId); ShowTaught(); Say("Forgot the taught movement."); };
+        card.Body.Children.Add(Skin.Wrap(teach, forget));
+        card.Body.Children.Add(taughtInfo);
         var start = new FancyButton("Start hunting", Skin.GlyphPlay, Skin.Accent);
         var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
         var test = new FancyButton("Test connection", Skin.GlyphWifi, Skin.PanelHi);
@@ -199,9 +318,15 @@ public sealed partial class GamePage
             {
                 Host = ip,
                 Mode = mode.SelectedIndex switch { 1 => Hunt3DSMode.StaticSoftReset, 2 => Hunt3DSMode.WildWalking, _ => Hunt3DSMode.Auto },
-                WalkHorizontal = axis.SelectedIndex == 0,
+                WalkHorizontal = axis.SelectedIndex != 1,
+                Movement = axis.SelectedIndex == 2 ? TaughtMovement.Load(profile.ShinyForgeId) : null,
                 StopRule = StopRuleFor3DS(_game),
             };
+            if (axis.SelectedIndex == 2 && options.Movement is not { HasMovement: true })
+                Say("No taught movement for this game yet - walking left / right. Use Teach movement first.");
+            if (profile.Gen == 7) Say(Capture3DS.Available
+                ? "3DS Capture is open: the hunt watches the screen to run away safely and close the map."
+                : "Tip: open 3DS Capture (top and bottom windows) so the hunt can watch the screen while running away.");
             _bot3ds = new Bot3DS(options);
             _bot3ds.Log += s => { _last3dsActivity = DateTime.Now; Say(s); };
             _bot3ds.Warning += w => HealthMonitor.Report($"3DS hunt ({_game.Title})", HealthState.Warning, w);
@@ -252,7 +377,7 @@ public sealed partial class GamePage
                     failure?.InnerException is IOException or System.Net.Sockets.SocketException)
                 {
                     HealthMonitor.Report($"3DS hunt ({_game.Title})", HealthState.Error, "Lost the connection to the 3DS: " + failure!.Message);
-                    var reachable = HealthMonitor.CanReach(AppSettings.Current.ThreeDSIP, 4000, 2500);
+                    var reachable = IpPrompt.Reachable3DS(AppSettings.Current.ThreeDSIP);
                     // a dropped Wi-Fi link to a 3DS that still answers: start the hunt again by itself (a few times an hour)
                     // instead of leaving it stopped until someone notices (GitHub issue #4)
                     if (reachable && !token.IsCancellationRequested && Auto3dsRestartAllowed())

@@ -26,6 +26,8 @@ public sealed class GameSettings
     public int Hunt3DSMode { get; set; }
     /// <summary>The 3DS hunt's Walk drop-down: walk up / down instead of left / right.</summary>
     public bool Hunt3DSWalkVertical { get; set; }
+    /// <summary>3DS wild hunt walks the movement the user taught ("Teach movement").</summary>
+    public bool Hunt3DSWalkTaught { get; set; }
     /// <summary>The Collection Tracker's "Read from" choice (blank = the first: live from the Switch where there is one).</summary>
     public string TrackerSource { get; set; } = "";
 }
@@ -95,8 +97,7 @@ public sealed class AppSettings
     /// <summary>The event distribution trade bot's choices (Services.EventTrade).</summary>
     public Services.EventTrade.EventTradeOptions EventTrade { get; set; } = new();
     [JsonIgnore] public bool SwitchUsb => SwitchConnection.Equals("USB", StringComparison.OrdinalIgnoreCase);
-    /// <summary>Session-only: remembered while ShinyForge runs, asked again after a restart (never saved to settings.json).</summary>
-    [JsonIgnore]
+    /// <summary>The 3DS's IP address: saved, and asked again only when the 3DS doesn't answer there.</summary>
     public string ThreeDSIP { get; set; } = "";
     public string SpreadsheetRoot { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Bot Spreadsheets");
     public string Capture3DSPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "3ds_capture.6.1", "3ds_capture.exe");

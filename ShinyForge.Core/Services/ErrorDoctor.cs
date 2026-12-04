@@ -159,10 +159,13 @@ public static class ErrorDoctor
                 new[]
                 {
                     "Make sure the 3DS is on, the game is running and WiFi is on (same network as this computer).",
-                    "Open the Rosalina menu (L + Down + Select) → Debugger options → Enable debugger, and Input redirection.",
+                    "Start ShinyForge Link (Homebrew Launcher → ShinyForge Link) - or open the Rosalina menu (L + Down + Select) → Debugger options → Enable debugger.",
+                    "In the Rosalina menu turn on InputRedirection, so button presses arrive.",
                     "Check the 3DS's IP address in the Rosalina menu and enter it in Settings if it changed.",
                 },
-                "Test the connection to the 3DS", () => Task.Run(() => TestPort("3DS", s.ThreeDSIP, 4000)));
+                "Test the connection to the 3DS", () => Task.Run(() =>
+                    HealthMonitor.CanReach(s.ThreeDSIP, ThreeDS.ShinyForgeLink.Port, 2000) ? "ShinyForge Link answers now - the problem should clear at the next check."
+                                                                                       : TestPort("3DS", s.ThreeDSIP, 4000)));
 
         if (f.StartsWith("Recording"))
             return new("The recording stopped or couldn't start. ShinyForge restarts it automatically when it can.",

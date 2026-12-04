@@ -18,7 +18,7 @@ public sealed record GdbRegion(uint Start, uint End, string Perm, string State)
 /// TCP 4000). Lists processes, attaches to the game and reads memory; it never writes memory. Each read briefly pauses the
 /// game (interrupt → read → continue). Protocol details follow SirSnorealot/3DSShinyHunter's rsp.py (GPL-2.0).
 /// </summary>
-public sealed class LumaGdb : IDisposable
+public sealed class LumaGdb : I3DSMemory
 {
     public const int DefaultPort = 4000;
     private const int MaxRead = 0x180;

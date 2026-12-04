@@ -30,7 +30,7 @@ public static class VirtualConsoleGb
     public static GdbProcess? FindProcess(IEnumerable<GdbProcess> processes) => Candidates(processes).FirstOrDefault();
 
     /// <summary>Where the Game Boy's 0xC000 is in the attached process, or null (searching every writable region once).</summary>
-    public static uint? FindWram(LumaGdb gdb, GbMap map, Action<string>? progress = null)
+    public static uint? FindWram(I3DSMemory gdb, GbMap map, Action<string>? progress = null)
     {
         const int chunk = 0x8000, overlap = 0x2000; // a whole 8 KB WRAM window fits into every step
         var regions = gdb.MemoryRegions().Where(r => r.Writable && r.Size >= 0x2000 && r.Size <= 0x4000000)
@@ -95,7 +95,7 @@ public static class VirtualConsoleGb
     }
 
     /// <summary>The wild Pokémon of the current wild battle (null outside battles and in trainer battles).</summary>
-    public static PKM? ReadWild(LumaGdb gdb, uint wram, GbMap m)
+    public static PKM? ReadWild(I3DSMemory gdb, uint wram, GbMap m)
     {
         var flag = gdb.Read(wram + (uint)(m.BattleFlag - GbMap.WramStart), 1)[0];
         if (flag != 1) return null; // 0 = no battle, 2 = trainer battle
@@ -118,7 +118,7 @@ public static class VirtualConsoleGb
     }
 
     /// <summary>Trainer name and ID from WRAM (English text: A-Z 0x80.., a-z 0xA0.., 0-9 0xF6.., 0x50 ends the name).</summary>
-    public static (string Name, ushort Id) ReadTrainer(LumaGdb gdb, uint wram, GbMap m)
+    public static (string Name, ushort Id) ReadTrainer(I3DSMemory gdb, uint wram, GbMap m)
     {
         var id = gdb.Read(wram + (uint)(m.PlayerId - GbMap.WramStart), 2);
         var raw = gdb.Read(wram + (uint)(m.PlayerName - GbMap.WramStart), 11);

@@ -68,7 +68,7 @@ public sealed class SettingsWindow : Window
             _apply.Add(() => s.SwitchScreenDevice = pick.SelectedItem as string is { } v && v != auto ? v : "");
         }
         Group("3DS");
-        Text("3DS IP address", () => s.ThreeDSIP, v => s.ThreeDSIP = v, "Shown in Rosalina's menu. Asked once each time ShinyForge starts and remembered until it closes (not saved).");
+        Text("3DS IP address", () => s.ThreeDSIP, v => s.ThreeDSIP = v, "Shown in Rosalina's menu. Saved; ShinyForge asks again only if the 3DS stops answering there.");
         Group("Paths");
         Text("Pokédex spreadsheets folder", () => s.SpreadsheetRoot, v => s.SpreadsheetRoot = v, "Folder containing the Gen 1 ... Gen 9 tracker workbooks.", folder: true);
         Text("Backup Tools folder", () => AppPaths.BackupToolsDir, _ => { }, "Programs not found on this computer are looked for in this folder (open it from Tools & Updates).", readOnly: true);

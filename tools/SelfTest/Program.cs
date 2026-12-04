@@ -738,6 +738,771 @@ if (tests.Contains("3ds"))
     Check(rows.Length == 4, $"encounter log has {rows.Length - 1} rows: {string.Join(" | ", rows.Skip(1).Select(r => string.Join(",", r.Split(',').Skip(3).Take(3))))}");
 }
 
+if (tests.Contains("steer"))
+{
+    // ---- Steering along a taught path by the player's position, on a simulated map: the camera is turned (stick right
+    // walks diagonally), a wall blocks part of the way, and the player gets shoved far off the path once. The player must
+    // stay on the taught path, get round the wall, come back after the shove, and walk the path end to end.
+    const double speed = 40;                                         // world units per second at full tilt
+    double ang = 0.6;                                                // camera turn
+    (double X, double Z) World(double sx, double sy) => (speed * (sx * Math.Cos(ang) + sy * Math.Sin(ang)), speed * (sx * Math.Sin(ang) - sy * Math.Cos(ang)));
+    // the taught path: an L through the grass (0,0) -> (200,0) -> (200,150), with wobble like a hand on the stick
+    var taughtPath = new List<ShinyForge.Services.ThreeDS.PathPoint>();
+    for (int k = 0; k <= 40; k++) taughtPath.Add(new((float)(k * 5), (float)(Math.Sin(k * 0.7) * 3)));
+    for (int k = 1; k <= 30; k++) taughtPath.Add(new((float)(200 + Math.Sin(k) * 3), (float)(k * 5)));
+    // the stick map, measured as the hunt does: tilt right and up and watch the position
+    var r = World(1, 0); var u = World(0, 1);
+    var map = new ShinyForge.Services.ThreeDS.StickMap(r.X, r.Z, u.X, u.Z);
+    var (tx, ty) = map.Stick(World(0.3, -0.8).X, World(0.3, -0.8).Z);
+    Check(map.Valid && Math.Abs(map.Speed - speed) < 0.01 && Math.Abs(tx - 0.375) < 1e-6 && Math.Abs(ty + 1) < 1e-6,
+          $"stick map: a direction on the map turns back into the stick that walks it ({tx:0.###}, {ty:0.###})");
+    // the same map fitted from a teaching recording (stick samples + positions)
+    var samples = new List<(long, double, double, ShinyForge.Services.ThreeDS.PathPoint)>();
+    double fx = 0, fz = 0; var rnd = new Random(7);
+    for (int k = 0; k < 120; k++)
+    {
+        double sx = Math.Round(Math.Sin(k * 0.13) * 1.0, 2), sy = Math.Round(Math.Cos(k * 0.21), 2);
+        samples.Add((k * 100L, sx, sy, new((float)fx, (float)fz)));
+        var w = World(sx, sy); fx += w.X * 0.1 + rnd.NextDouble() * 0.2 - 0.1; fz += w.Z * 0.1 + rnd.NextDouble() * 0.2 - 0.1;
+    }
+    var fit = ShinyForge.Services.ThreeDS.StickMap.Fit(samples);
+    Check(fit != null && Math.Abs(fit.Rx - map.Rx) < 2 && Math.Abs(fit.Uz - map.Uz) < 2, $"stick map learned from the teaching walk (R {fit?.Rx:0.0},{fit?.Rz:0.0} U {fit?.Ux:0.0},{fit?.Uz:0.0} vs {map.Rx:0.0},{map.Rz:0.0} {map.Ux:0.0},{map.Uz:0.0})");
+
+    // measured on the spot with a wall: "up" slid along it (nearly the same line as right), or was blocked - up is made
+    // from right (a right angle, the game's way round), and right from up
+    {
+        var slid = ShinyForge.Services.ThreeDS.StickMap.FromAxes((r.X, r.Z), (r.X * 0.35 + 1, r.Z * 0.35), null);
+        var noRight = ShinyForge.Services.ThreeDS.StickMap.FromAxes(null, (u.X, u.Z), null);
+        bool Near(ShinyForge.Services.ThreeDS.StickMap? m) => m != null && Math.Abs(m.Rx - map.Rx) < 0.5 && Math.Abs(m.Rz - map.Rz) < 0.5 && Math.Abs(m.Ux - map.Ux) < 0.5 && Math.Abs(m.Uz - map.Uz) < 0.5;
+        Check(map.Mirrored && Near(slid) && Near(noRight),
+              $"a stick direction that slid along a wall or was blocked is made from the other one (U {slid?.Ux:0.0},{slid?.Uz:0.0} / R {noRight?.Rx:0.0},{noRight?.Rz:0.0})");
+    }
+    // walking one diagonal only shows one direction of the stick: that fit must be refused, not trusted
+    var oneLine = new List<(long, double, double, ShinyForge.Services.ThreeDS.PathPoint)>();
+    fx = 0; fz = 0;
+    for (int k = 0; k < 60; k++)
+    {
+        oneLine.Add((k * 100L, 0.7, 0.7, new((float)fx, (float)fz)));
+        var w = World(0.7, 0.7); fx += w.X * 0.1 + rnd.NextDouble() * 0.4 - 0.2; fz += w.Z * 0.1 + rnd.NextDouble() * 0.4 - 0.2;
+    }
+    var lineFit = ShinyForge.Services.ThreeDS.StickMap.Fit(oneLine);
+    Check(lineFit != null && Math.Abs(lineFit.Rx - map.Rx) < 2 && Math.Abs(lineFit.Rz - map.Rz) < 2 && Math.Abs(lineFit.Ux - map.Ux) < 2 && Math.Abs(lineFit.Uz - map.Uz) < 2,
+          $"a teaching walk along one line still gives the stick map (a turn and a speed: R {lineFit?.Rx:0.0},{lineFit?.Rz:0.0} U {lineFit?.Ux:0.0},{lineFit?.Uz:0.0})");
+    // sliding along a wall for a few seconds (the stick pushes into it, the player moves along it) mustn't twist the map
+    {
+        var lw = new ShinyForge.Services.ThreeDS.StickLearner(map);
+        double wallX = 1, wallZ = 0;                                   // the wall runs along x
+        for (int k = 0; k < 60; k++)
+        {
+            var (sx, sy) = map.Stick(0.6, 1);                              // pushing up-right into it
+            var w = World(sx, sy);
+            var along = w.X * wallX + w.Z * wallZ;
+            lw.Add(sx, sy, along * wallX, along * wallZ);
+        }
+        double Ang(ShinyForge.Services.ThreeDS.StickMap m) => Math.Abs(Math.Atan2(m.Rz, m.Rx) - Math.Atan2(map.Rz, map.Rx)) * 180 / Math.PI;
+        Check(Ang(lw.Current) < 15 && Math.Abs(lw.Current.Speed - speed) < speed * 0.3 && lw.Current.Mirrored == map.Mirrored,
+              $"sliding along a wall doesn't twist the learned stick map (off by {Ang(lw.Current):0.0} degrees, speed {lw.Current.Speed:0.0}, {lw.Rejected} of 60 steps left out)");
+    }
+
+    var steer = new ShinyForge.Services.ThreeDS.PathSteer(taughtPath, speed * 0.25);
+    var pos = new ShinyForge.Services.ThreeDS.PathPoint(2, 1);
+    long now = 0;
+    double worstOn = 0, worstAfterShove = 0, nearCorner = double.MaxValue; int ends = 0, lastEnd = -1; bool shoved = false; long shoveAt = 0;
+    var traceOff = new List<double>();
+    var notes = new List<string>();
+    for (int tick = 0; tick < 1500; tick++, now += 100)
+    {
+        var (target, note) = steer.Next(pos, now);
+        if (note != null) notes.Add(note);
+        var (sx, sy) = map.Stick(target.X - pos.X, target.Z - pos.Z);
+        var w = World(sx, sy);
+        double nx = pos.X + w.X * 0.1, nz = pos.Z + w.Z * 0.1;
+        if (nx > 115 && nx < 135 && nz > -8 && nz < 8) { nx = pos.X; nz = pos.Z; }   // a rock sitting on the path
+        pos = new((float)nx, (float)nz);
+        if (tick == 700) { pos = new(pos.X + 60, pos.Z - 70); shoved = true; shoveAt = now; }   // pushed far off (a slope, a cutscene)
+        var off = steer.DistanceFromPath(pos);
+        if (shoved && now - shoveAt > 4000) worstAfterShove = Math.Max(worstAfterShove, off);
+        else if (!shoved) worstOn = Math.Max(worstOn, off);
+        if (!shoved && pos.DistanceTo(new(125, 0)) > 35) { traceOff.Add(off); nearCorner = Math.Min(nearCorner, pos.DistanceTo(new(200, 0))); }
+        var end = pos.DistanceTo(taughtPath[0]) < 15 ? 0 : pos.DistanceTo(taughtPath[^1]) < 15 ? 1 : -1;
+        if (end >= 0 && end != lastEnd) { ends++; lastEnd = end; }
+    }
+    Check(worstOn <= steer.OffPath, $"stays on the taught path while walking it (furthest {worstOn:0.0} units, limit {steer.OffPath:0.0})");
+    Check(notes.Any(n => n.StartsWith("Blocked")), $"a wall is noticed and stepped round ({notes.Count(n => n.StartsWith("Blocked"))} time(s))");
+    Check(notes.Any(n => n.StartsWith("Off the taught path")) && notes.Any(n => n.StartsWith("Back on")) && worstAfterShove <= steer.OffPath,
+          $"shoved off the path, it steers back and stays (furthest afterwards {worstAfterShove:0.0})");
+    Check(ends >= 4, $"walks the path end to end and back ({ends} ends reached in 150 s)");
+    traceOff.Sort();
+    var p95 = traceOff.Count == 0 ? 99 : traceOff[(int)(traceOff.Count * 0.95)];
+    Check(p95 <= 3 && nearCorner <= 5, $"traces the taught line itself, corner included (95 % within {p95:0.0} units, closest to the corner {nearCorner:0.0})");
+
+    // the real route: out and back over almost the same ground, and a battle every 3 seconds (the hunt starts again
+    // where it stands after each one). It must keep its place - not jump to the other pass - and walk the whole route
+    // over and over; a loop is walked round and round
+    foreach (var loop in new[] { false, true })
+    {
+        var route = new List<ShinyForge.Services.ThreeDS.PathPoint>();
+        if (!loop)
+        {
+            for (int k = 0; k <= 40; k++) route.Add(new(k * 5, 0));
+            for (int k = 40; k >= 4; k--) route.Add(new(k * 5, 7));                 // back 7 units beside the way out (not quite to the start)
+        }
+        else
+            for (int k = 0; k <= 60; k++) route.Add(new((float)(100 + 80 * Math.Cos(k * Math.PI * 2 / 60)), (float)(80 * Math.Sin(k * Math.PI * 2 / 60))));
+        var st = new ShinyForge.Services.ThreeDS.PathSteer(route, speed * 0.25);
+        var q = route[0];
+        var jumps = 0; double lastProg = -1, worstR = 0; var visits = new List<int>();
+        for (int tick = 0; tick < 1800; tick++)
+        {
+            long t = tick * 100L;
+            if (tick % 30 == 0 && tick > 0)
+            {
+                var before = st.Progress;
+                st.Start(q, t);                                                       // after a battle
+                if (Math.Abs(st.Progress - before) > st.Lookahead * 6 && !(loop && Math.Abs(Math.Abs(st.Progress - before) - st.Length) < st.Lookahead * 6)) jumps++;
+            }
+            var (target, _) = st.Next(q, t);
+            var (sx, sy) = map.Stick(target.X - q.X, target.Z - q.Z);
+            var w = World(sx, sy);
+            q = new((float)(q.X + w.X * 0.1), (float)(q.Z + w.Z * 0.1));
+            worstR = Math.Max(worstR, st.DistanceFromPath(q));
+            // which part of the route it's on: 0 = start, 1 = far end (x = 200 / the far side of the loop)
+            var part = q.X < 30 ? 0 : q.X > 170 ? 1 : -1;
+            if (part >= 0 && (visits.Count == 0 || visits[^1] != part)) visits.Add(part);
+        }
+        Check(jumps == 0 && visits.Count >= 6 && worstR < st.OffPath && (!loop || st.Closed) && st.Laps >= (loop ? 4 : 3),
+              $"{(loop ? "a loop is walked round and round" : "an out-and-back route over the same ground is walked whole, over and over")} through a battle every 3 s " +
+              $"({jumps} jumps to another part, {visits.Count} ends reached, {st.Laps} laps, furthest {worstR:0.0})");
+    }
+
+    // the hunt starts with a badly wrong stick map (camera turned 50 degrees more, speed off by a fifth): learning from its own
+    // steps it must still trace the path
+    {
+        var bad0 = World(1, 0); var bad1 = World(0, 1);
+        double ca = Math.Cos(0.9), sa = Math.Sin(0.9);
+        var wrong = new ShinyForge.Services.ThreeDS.StickMap((bad0.X * ca - bad0.Z * sa) * 1.2, (bad0.X * sa + bad0.Z * ca) * 1.2,
+                                                             (bad1.X * ca - bad1.Z * sa) * 1.2, (bad1.X * sa + bad1.Z * ca) * 1.2);
+        var learner = new ShinyForge.Services.ThreeDS.StickLearner(wrong);
+        var steer2 = new ShinyForge.Services.ThreeDS.PathSteer(taughtPath, speed * 0.25);
+        var q = new ShinyForge.Services.ThreeDS.PathPoint(2, 1);
+        var late = new List<double>(); double worst2 = 0;
+        for (int tick = 0; tick < 900; tick++)
+        {
+            var (target, _) = steer2.Next(q, tick * 100L);
+            var (sx, sy) = learner.Current.Stick(target.X - q.X, target.Z - q.Z);
+            var w = World(sx, sy);
+            var nq = new ShinyForge.Services.ThreeDS.PathPoint((float)(q.X + w.X * 0.1), (float)(q.Z + w.Z * 0.1));
+            learner.Add(sx, sy, (nq.X - q.X) / 0.1, (nq.Z - q.Z) / 0.1);
+            q = nq;
+            var off = steer2.DistanceFromPath(q);
+            worst2 = Math.Max(worst2, off);
+            if (tick > 150) late.Add(off);
+        }
+        late.Sort();
+        var lp = late[(int)(late.Count * 0.95)];
+        Check(worst2 <= steer2.OffPath * 2 && lp <= 3, $"a wrong stick map is corrected while walking (worst {worst2:0.0}, then 95 % within {lp:0.0}; learned speed {learner.Current.Speed:0.0} vs {speed})");
+    }
+}
+
+if (tests.Contains("screen7"))
+{
+    // ---- Sun / Moon / Ultra Sun / Ultra Moon screens from 3DS Capture: real frames from a 3DS running Ultra Moon, named
+    // <expected state>-<n>_top.png / _bot.png (SF_FRAMES3DS=<folder> prints the reading of any other folder's frames)
+    var dir = Environment.GetEnvironmentVariable("SF_FRAMES3DS") ?? Path.Combine(AppContext.BaseDirectory, "frames3ds");
+    var tops = Directory.Exists(dir) ? Directory.GetFiles(dir, "*_top.png").OrderBy(f => f).ToList() : new List<string>();
+    Check(tops.Count > 0, $"3DS frames in {dir}: {tops.Count}");
+    foreach (var t in tops)
+    {
+        var name = Path.GetFileName(t)[..^"_top.png".Length];
+        var b = t[..^"_top.png".Length] + "_bot.png";
+        var r = ShinyForge.Services.ThreeDS.Screen7.Read(
+            ShinyForge.Services.ThreeDS.Frame.Load(t, 400, 240), File.Exists(b) ? ShinyForge.Services.ThreeDS.Frame.Load(b, 320, 240) : null);
+        var want = name.Split('-')[0];
+        var shown = $"{r.State}{(r.RunSelected ? " (RUN selected)" : "")} [{r.Why}]";
+        if (Enum.TryParse<ShinyForge.Services.ThreeDS.ScreenState>(want.Replace("run", ""), true, out var st) && name.Contains('-'))
+            Check(r.State == st && r.RunSelected == want.EndsWith("run"), $"{name}: {shown}");
+        else Console.WriteLine($"      {name}: {shown}");
+    }
+}
+
+if (tests.Contains("sflink"))
+{
+    // ---- Simulated ShinyForge Link (the protocol of ThreeDS/sflink/source/main.c) on TCP 4960: controller states go to a fake
+    // Rosalina, memory is a dictionary. Checks the client, console-timed input, memory tools, freezes, cheats, the release on
+    // disconnect, and a whole Ultra Moon hunt through the Link (no debugger on 4000, no UDP 4950 from the computer).
+    const uint Magic = 0x314C4653;
+    var neutral = new byte[] { 0xFF, 0x0F, 0, 0, 0, 0, 0, 0x02, 0xFF, 0xF7, 0x7F, 0, 0x81, 0, 0x80, 0x80, 0, 0, 0, 0 };
+    var mem = new Dictionary<uint, byte[]>();                     // region start -> bytes
+    short userPadX = 0, userPadY = 0;                             // the circle pad the "user" holds (seen in the game's HID page)
+    var states = new List<(long Ms, byte[] State)>();             // what "Rosalina" got
+    var freezes = new Dictionary<uint, byte[]>();
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    Action<byte[]>? onState = null;
+    ulong gameTid = 0x00040000001B5100;                           // Ultra Moon
+    var simTime = new DateTime(2026, 12, 2, 12, 0, 0);
+    (ulong Tid, byte Media)? rebootedTo = null;
+    bool keepAwake = true;
+    int pings = 0;
+    System.Net.Sockets.TcpClient? current = null;                // the connected computer (closed on purpose to test reconnects)
+    void Cut() { try { current?.Client.Close(); } catch { } }
+    const uint HidPage = 0x10002000;
+    (uint Pid, uint Hid, uint MaxMs)? recArgs = null;
+    void SetState(byte[] s) { lock (states) states.Add((sw.ElapsedMilliseconds, s.ToArray())); onState?.Invoke(s); }
+    bool Access(uint addr, byte[] buf, bool write)
+    {
+        lock (mem)
+            foreach (var (start, data) in mem)
+                if (addr >= start && addr + buf.Length <= start + data.Length)
+                {
+                    if (write) buf.CopyTo(data, addr - start); else data.AsSpan((int)(addr - start), buf.Length).CopyTo(buf);
+                    return true;
+                }
+        return false;
+    }
+    var linkListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, ShinyForge.Services.ThreeDS.ShinyForgeLink.Port);
+    linkListener.Start();
+    var linkCts = new CancellationTokenSource();
+    _ = Task.Run(async () =>   // freezes, like the sysmodule's input thread every 48 ms
+    {
+        while (!linkCts.IsCancellationRequested)
+        {
+            lock (freezes) foreach (var (a, v) in freezes) Access(a, v.ToArray(), true);
+            await Task.Delay(48);
+        }
+    });
+    _ = Task.Run(() =>
+    {
+        while (!linkCts.IsCancellationRequested)
+        {
+            System.Net.Sockets.TcpClient c;
+            try { c = linkListener.AcceptTcpClient(); } catch { break; }
+            using var client = c;
+            current = c;
+            var s = client.GetStream();
+            byte[] ReadN(int n) { var b = new byte[n]; int got = 0; while (got < n) { var k = s.Read(b, got, n - got); if (k <= 0) throw new IOException("gone"); got += k; } return b; }
+            try
+            {
+                while (true)
+                {
+                    var h = ReadN(16);
+                    if (BitConverter.ToUInt32(h, 0) != Magic) break;
+                    var cmd = BitConverter.ToUInt16(h, 4);
+                    var seq = BitConverter.ToUInt32(h, 8);
+                    var p = ReadN(BitConverter.ToInt32(h, 12));
+                    int result = 0;
+                    var outp = new List<byte>();
+                    switch (cmd)
+                    {
+                        case 0x01: case 0x05:
+                            outp.AddRange(BitConverter.GetBytes(4u)); outp.AddRange(BitConverter.GetBytes(0x0D050000u)); outp.AddRange(BitConverter.GetBytes(0x02340000u));
+                            outp.AddRange(new byte[] { 1, 1, 87, 0 });
+                            outp.AddRange(BitConverter.GetBytes(gameTid)); outp.AddRange(BitConverter.GetBytes(gameTid == 0 ? 0u : 0x2Bu));
+                            outp.AddRange(new byte[] { 3, (byte)(keepAwake ? 1 : 0), (byte)freezes.Count, 0 });
+                            outp.AddRange(BitConverter.GetBytes((ulong)(simTime - new DateTime(2000, 1, 1)).TotalMilliseconds));
+                            break;
+                        case 0x06: Interlocked.Increment(ref pings); break;
+                        case 0x02: SetState(p[..20]); break;
+                        case 0x04: SetState(neutral); break;
+                        case 0x03:
+                        {
+                            var count = BitConverter.ToInt32(p, 0); var keepLast = (BitConverter.ToUInt32(p, 4) & 1) != 0;
+                            for (int i = 0; i < count; i++)
+                            {
+                                SetState(p.AsSpan(8 + i * 24, 20).ToArray());
+                                Thread.Sleep(BitConverter.ToInt32(p, 8 + i * 24 + 20));
+                            }
+                            if (!keepLast) SetState(neutral);
+                            break;
+                        }
+                        case 0x10:
+                            outp.AddRange(BitConverter.GetBytes(2u));
+                            outp.AddRange(BitConverter.GetBytes(0x10u)); outp.AddRange(System.Text.Encoding.ASCII.GetBytes("pm\0\0\0\0\0\0")); outp.AddRange(BitConverter.GetBytes(0x0004013000001202ul));
+                            outp.AddRange(BitConverter.GetBytes(0x2Bu)); outp.AddRange(System.Text.Encoding.ASCII.GetBytes("momiji\0\0")); outp.AddRange(BitConverter.GetBytes(gameTid));
+                            break;
+                        case 0x11:
+                        {
+                            var buf = new byte[BitConverter.ToInt32(p, 8)];
+                            if (BitConverter.ToUInt32(p, 4) == HidPage)
+                            {   // the game's HID page: a running tick and an index 0-7
+                                BitConverter.GetBytes(sw.ElapsedTicks + 1).CopyTo(buf, 0);
+                                var hidIdx = (int)(sw.ElapsedMilliseconds / 16 % 8);
+                                BitConverter.GetBytes((uint)hidIdx).CopyTo(buf, 0x10);
+                                if (buf.Length >= 0x28 + hidIdx * 0x10 + 16)
+                                { BitConverter.GetBytes(userPadX).CopyTo(buf, 0x28 + hidIdx * 0x10 + 12); BitConverter.GetBytes(userPadY).CopyTo(buf, 0x28 + hidIdx * 0x10 + 14); }
+                                outp.AddRange(buf);
+                            }
+                            else if (BitConverter.ToUInt32(p, 0) is not (0 or 0x2B)) result = unchecked((int)0xE0000002);
+                            else if (!Access(BitConverter.ToUInt32(p, 4), buf, false)) result = unchecked((int)0xE0000003);
+                            else outp.AddRange(buf);
+                            break;
+                        }
+                        case 0x12:
+                            if (!Access(BitConverter.ToUInt32(p, 4), p[8..], true)) result = unchecked((int)0xE0000003);
+                            break;
+                        case 0x13:
+                            lock (mem)
+                            {
+                                outp.AddRange(BitConverter.GetBytes((uint)mem.Count));
+                                outp.Clear();
+                                outp.AddRange(BitConverter.GetBytes((uint)mem.Count + 1));
+                                foreach (var (a, d) in mem.OrderBy(m => m.Key))
+                                { outp.AddRange(BitConverter.GetBytes(a)); outp.AddRange(BitConverter.GetBytes((uint)d.Length)); outp.AddRange(BitConverter.GetBytes(3u)); outp.AddRange(BitConverter.GetBytes(5u)); }
+                                outp.AddRange(BitConverter.GetBytes(HidPage)); outp.AddRange(BitConverter.GetBytes(0x1000u)); outp.AddRange(BitConverter.GetBytes(1u)); outp.AddRange(BitConverter.GetBytes(6u));
+                            }
+                            break;
+                        case 0x14: lock (freezes) freezes[BitConverter.ToUInt32(p, 4)] = p[8..]; break;
+                        case 0x15: lock (freezes) { var a = BitConverter.ToUInt32(p, 0); if (a == 0) freezes.Clear(); else freezes.Remove(a); } break;
+                        case 0x22: outp.AddRange(BitConverter.GetBytes((ulong)(simTime - new DateTime(2000, 1, 1)).TotalMilliseconds)); break;
+                        case 0x23: simTime = new DateTime(2000, 1, 1).AddMilliseconds(BitConverter.ToInt64(p, 0)); break;
+                        case 0x24: rebootedTo = (BitConverter.ToUInt64(p, 0), p[8]); break;
+                        case 0x25: keepAwake = p[0] != 0; break;
+                        case 0x20: case 0x21: break;
+                        case 0x30:
+                            recArgs = (BitConverter.ToUInt32(p, 0), BitConverter.ToUInt32(p, 4), BitConverter.ToUInt32(p, 8));
+                            SetState(neutral);
+                            break;
+                        case 0x31:
+                            // the player: waits 0.3 s, walks up 1 s, runs (B) right 0.7 s, taps the D-pad Down, stops
+                            var rec = new (uint Ms, uint Btn, short X, short Y)[] { (0, 0, 0, 0), (300, 0, 0, 152), (1300, 2, 152, 0), (2000, 0x80, 0, 0), (2200, 0, 0, 0) };
+                            outp.AddRange(BitConverter.GetBytes((uint)rec.Length)); outp.AddRange(BitConverter.GetBytes(2u)); outp.AddRange(BitConverter.GetBytes(3000u));
+                            foreach (var x in rec) { outp.AddRange(BitConverter.GetBytes(x.Ms)); outp.AddRange(BitConverter.GetBytes(x.Btn)); outp.AddRange(BitConverter.GetBytes(x.X)); outp.AddRange(BitConverter.GetBytes(x.Y)); }
+                            break;
+                        default: result = unchecked((int)0xE0000005); break;
+                    }
+                    var r = new List<byte>();
+                    r.AddRange(BitConverter.GetBytes(Magic)); r.AddRange(BitConverter.GetBytes(cmd)); r.AddRange(new byte[2]);
+                    r.AddRange(BitConverter.GetBytes(seq)); r.AddRange(BitConverter.GetBytes(result)); r.AddRange(BitConverter.GetBytes(outp.Count));
+                    r.AddRange(outp);
+                    s.Write(r.ToArray());
+                }
+            }
+            catch { }
+            SetState(neutral);   // the sysmodule releases everything when the computer goes away
+        }
+    });
+
+    using (var link = ShinyForge.Services.ThreeDS.ShinyForgeLink.Connect("127.0.0.1"))
+    {
+        var st = link.Hello;
+        Check(st.Protocol == 4 && st.LumaText == "13.5" && st.IsNew3DS && st.InputRedirectionOn && st.BatteryPercent == 87 && st.GameTitleId == gameTid && st.GamePid == 0x2B,
+              $"status: Luma {st.LumaText}, battery {st.BatteryPercent}%, game {st.GameTitleId:X16} pid {st.GamePid}, IR {(st.InputRedirectionOn ? "on" : "off")}");
+
+        // ---- Teach movement: record the player's own input on the 3DS, keep the circle pad and B, replay it in pieces
+        {
+            var hid = link.FindHidPage();
+            Check(link.CanRecord && hid == HidPage, $"recording: the game's HID page is found ({hid:X8})");
+            link.StartRecording(hid!.Value, 60_000);
+            Check(recArgs == (0u, HidPage, 60_000u), $"recording starts on the 3DS for the game with the HID page and the time limit ({recArgs})");
+            var rec = link.StopRecording();
+            Check(rec.Samples.Count == 5 && rec.TotalMs == 3000 && rec.Samples[1] == new ShinyForge.Services.ThreeDS.InputSample(300, 0, 0, 152)
+                  && rec.Samples[2].Buttons == ShinyForge.Services.ThreeDS.N3DSButton.B, $"recording comes back: {rec.Samples.Count} changes over {rec.TotalMs} ms");
+            var tm = ShinyForge.Services.ThreeDS.TaughtMovement.From(rec, "um");
+            Check(tm.Steps.Count == 2 && tm.Steps[0] == new ShinyForge.Services.ThreeDS.TaughtMovement.Step(1000, 0, 0, 152)
+                  && tm.Steps[1] == new ShinyForge.Services.ThreeDS.TaughtMovement.Step(700, ShinyForge.Services.ThreeDS.N3DSButton.B, 152, 0)
+                  && tm.Dropped.SequenceEqual(new[] { "Down" }) && tm.HasMovement,
+                  $"taught movement: idle trimmed, D-pad left out, running kept - {tm.Describe()}");
+            var chunks = tm.Chunks(250);
+            Check(chunks.Count == 7 && chunks.All(c => c.Sum(x => x.Milliseconds) <= 250) && chunks.Sum(c => c.Sum(x => x.Milliseconds)) == 1700,
+                  $"replayed in {chunks.Count} quarter-second pieces of 1.7 s in all (an encounter is checked after each)");
+            var up = ShinyForge.Services.ThreeDS.TaughtMovement.StateOf(tm.Steps[0]);
+            var walkBack = ShinyForge.Services.ThreeDS.TaughtMovement.Reversed(chunks[0]);
+            var padUp = BitConverter.ToUInt32(up, 8); var padBack = BitConverter.ToUInt32(walkBack[0].State, 8);
+            Check(((padUp >> 12) & 0xFFF) > 0x800 && ((padBack >> 12) & 0xFFF) < 0x800 && (padBack & 0xFFF) == (0x1000 - (padUp & 0xFFF) & 0xFFF)
+                  && ShinyForge.Services.ThreeDS.TaughtMovement.Reversed(walkBack).Zip(chunks[0]).All(z => z.First.State.SequenceEqual(z.Second.State)),
+                  $"walking a piece walkBack points the stick the other way (up {padUp:X6} → walkBack {padBack:X6})");
+            var json = System.Text.Json.JsonSerializer.Serialize(tm);
+            var again = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.Services.ThreeDS.TaughtMovement>(json)!;
+            Check(again.Steps.SequenceEqual(tm.Steps) && again.GameId == "um", "a taught movement saves and loads (JSON)");
+            var player = new ShinyForge.Services.ThreeDS.InputRedirection("127.0.0.1", link);
+            lock (states) states.Clear();
+            player.Play(chunks[3]);
+            List<(long Ms, byte[] State)> played;
+            lock (states) played = states.ToList();
+            Check(played.Any(x => BitConverter.ToUInt32(x.State, 8) == padUp) && played[^1].State.SequenceEqual(neutral),
+                  $"a piece plays on the 3DS through the Link and lets go after ({played.Count} states)");
+            player.Dispose();
+        }
+
+        // console-timed press: A held ~150 ms, then released, every packet the same layout as stock InputRedirection
+        var udpRef = new ShinyForge.Services.ThreeDS.InputRedirection("127.0.0.1");
+        var input = new ShinyForge.Services.ThreeDS.InputRedirection("127.0.0.1", link);
+        Check(input.ViaLink, "the controller goes through the Link when it runs");
+        lock (states) states.Clear();
+        input.Press(ShinyForge.Services.ThreeDS.N3DSButton.A, 150, 100);
+        List<(long Ms, byte[] State)> got;
+        lock (states) got = states.ToList();
+        var aDown = got.FindIndex(x => BitConverter.ToUInt32(x.State, 0) == 0xFFE);
+        var aUp = got.FindIndex(aDown + 1, x => BitConverter.ToUInt32(x.State, 0) == 0xFFF);
+        var held = aDown >= 0 && aUp > aDown ? got[aUp].Ms - got[aDown].Ms : -1;
+        Check(got.Count == 2 && held is >= 140 and <= 260, $"Press(A) is one macro of 2 steps on the 3DS: A held {held} ms then released ({got.Count} state(s))");
+        Check(got.All(x => x.State.Skip(4).SequenceEqual(neutral.Skip(4))), "the press leaves touch, circle pad, C-stick and HOME neutral");
+
+        lock (states) states.Clear();
+        input.Hold("ZR"); input.Hold("DPADUP"); input.CirclePad(1, 0);
+        byte[] last; lock (states) last = states[^1].State;
+        Check(BitConverter.ToUInt32(last, 0) == (0xFFFu & ~(uint)ShinyForge.Services.ThreeDS.N3DSButton.Up) && last[13] == 4 && BitConverter.ToUInt32(last, 8) != 0x007FF7FF,
+              $"held ZR + Up + circle pad right reach the 3DS acknowledged ({Convert.ToHexString(last)})");
+        input.ReleaseAll();
+        lock (states) last = states[^1].State;
+        Check(last.SequenceEqual(neutral), "ReleaseAll sends the neutral state");
+
+        lock (states) states.Clear();
+        input.Swipe(10, 120, 300, 120, 200);
+        lock (states) got = states.ToList();
+        var xs = got.Where(x => (BitConverter.ToUInt32(x.State, 4) & 0x01000000) != 0).Select(x => (int)(BitConverter.ToUInt32(x.State, 4) & 0xFFF)).ToList();
+        Check(xs.Count >= 10 && xs.SequenceEqual(xs.OrderBy(v => v)) && xs[0] < 200 && xs[^1] > 3700 && BitConverter.ToUInt32(got[^1].State, 4) == 0x02000000,
+              $"Swipe moves the finger left to right in {xs.Count} steps on the 3DS and lifts it");
+        input.Dispose();
+        udpRef.Dispose();
+
+        // memory: read / write / map / freeze
+        lock (mem) { mem[0x08000000] = new byte[0x20000]; mem[0x30000000] = new byte[0x1000]; }
+        var big = Enumerable.Range(0, 0x12000).Select(i => (byte)(i * 7)).ToArray();
+        link.Write(0, 0x08001000, big);
+        var back = link.Read(0, 0x08001000, big.Length);
+        Check(back.SequenceEqual(big), $"write + read of {big.Length} bytes round-trips (split into {ShinyForge.Services.ThreeDS.ShinyForgeLink.MaxIo:X}-byte requests)");
+        try { link.Read(0, 0x40000000, 4); Check(false, "reading an unmapped address fails"); }
+        catch (ShinyForge.Services.ThreeDS.LinkException ex) { Check(ex.Message.Contains("isn't mapped"), "reading an unmapped address fails clearly: " + ex.Message); }
+        var regions = link.Regions(0);
+        Check(regions.Count == 3 && regions[0].Perm == "RW-" && regions[0].State == "Private" && regions[1].Start == 0x30000000 && regions[2] is { Perm: "R--", State: "Shared" }, $"memory map: {string.Join(", ", regions.Select(r => $"{r.Start:X8}-{r.End:X8} {r.Perm} {r.State}"))}");
+        link.Freeze(0, 0x30000010, new byte[] { 0x0F, 0x27 });
+        lock (mem) mem[0x30000000][0x10] = 0;   // the game changes it...
+        Thread.Sleep(150);
+        Check(link.Read(0, 0x30000010, 2).SequenceEqual(new byte[] { 0x0F, 0x27 }) && link.Status().FrozenValues == 1, "a frozen value is put back by the 3DS");
+        link.Unfreeze();
+        Check(link.Status().FrozenValues == 0, "Unfreeze clears every frozen value");
+
+        // Action Replay codes, run from the computer through the Link
+        var codes = ShinyForge.Services.ThreeDS.ActionReplay.Parse("""
+            [Max money + loop]
+            08000100 0098967F
+            D3000000 08000200
+            C0000000 00000004
+            20000000 000000AA
+            DC000000 00000001
+            D2000000 00000000
+            58000100 0098967F
+            18000300 00001234
+            D0000000 00000000
+            58000100 00000001
+            18000302 00005678
+            D2000000 00000000
+            """);
+        var writes = ShinyForge.Services.ThreeDS.ActionReplay.Run(codes, (a, n) => link.Read(0, a, n), (a, b) => link.Write(0, a, b));
+        var m = link.Read(0, 0x08000100, 0x210);
+        Check(codes.Count == 12 && BitConverter.ToUInt32(m, 0) == 9999999 && m[0x100..0x104].All(b => b == 0xAA) && m[0x104] != 0xAA &&
+              BitConverter.ToUInt16(m, 0x200) == 0x1234 && BitConverter.ToUInt16(m, 0x202) != 0x5678,
+              $"Action Replay: 32-bit write, C/DC loop of 4 bytes, true and false 32-bit ifs ({writes} writes)");
+        try { ShinyForge.Services.ThreeDS.ActionReplay.Run(ShinyForge.Services.ThreeDS.ActionReplay.Parse("DD000000 00000100"), (a, n) => new byte[n], (_, _) => { }); Check(false, "key codes are refused"); }
+        catch (NotSupportedException) { Check(true, "an unsupported code type (DD key code) is refused with a message"); }
+
+        // clock, keep awake, reboot into the game
+        link.SetTime(new DateTime(2027, 3, 4, 5, 6, 7));
+        Check(link.GetTime() == new DateTime(2027, 3, 4, 5, 6, 7), $"3DS clock set and read back: {link.GetTime():yyyy-MM-dd HH:mm:ss}");
+        link.KeepAwake(false);
+        Check(!link.Status().KeepAwake, "keep-awake can be turned off");
+        link.RebootToTitle(gameTid, 1);
+        Check(rebootedTo == (gameTid, (byte)1), "reboot into the running game sends its title id and media");
+        var procs = new ShinyForge.Services.ThreeDS.LinkMemory(link).ListProcesses();
+        Check(procs.Any(p => p.Name == "momiji" && p.Raw.Contains("00040000001B5100")), "process list (name + title id) for game detection");
+
+        // connection strength: idle pings keep the link checked; a dropped connection heals by itself, puts the held
+        // buttons back and repeats the request that failed
+        Thread.Sleep(4300);   // pinged at the first once-a-second check after 3 s of quiet: 3-4 s
+        Check(pings >= 1, $"an idle link is pinged ({pings} ping(s) in 4.3 s) - the 3DS drops a computer that goes quiet");
+        var events = new List<string>();
+        link.ConnectionChanged += e => { lock (events) events.Add(e); };
+        var heldX = neutral.ToArray(); heldX[1] = 0x0B;               // X held (bit 10, active low)
+        link.SetState(heldX);
+        Cut();
+        Thread.Sleep(100);
+        var after = link.Status();                                    // fails on the dead socket, reconnects, repeats
+        Thread.Sleep(100);
+        lock (states) last = states[^1].State;
+        lock (events)
+            Check(after.Protocol == 4 && link.Reconnects == 1 && events.Any(e => e.StartsWith("Lost")) && events.Any(e => e.StartsWith("Reconnected")),
+                  $"a dropped connection reconnects by itself and the request still answers ({string.Join(" | ", events)})");
+        Check(last.SequenceEqual(heldX), "after the reconnect the held button is put back on the 3DS");
+        link.Release();
+        Cut();
+        Thread.Sleep(100);
+        lock (states) states.Clear();
+        input = new ShinyForge.Services.ThreeDS.InputRedirection("127.0.0.1", link);
+        input.Press(ShinyForge.Services.ThreeDS.N3DSButton.B, 100, 50);
+        lock (states) got = states.ToList();
+        Check(got.Any(x => BitConverter.ToUInt32(x.State, 0) == 0xFFD) && link.Reconnects == 2, "a press on a dropped connection is sent after reconnecting");
+        input.Dispose();
+        link.ReconnectFor = TimeSpan.Zero;
+        Cut();
+        Thread.Sleep(100);
+        try { link.Status(); Check(false, "with reconnects off a dropped link reports it"); }
+        catch (IOException ex) { Check(ex.Message.Contains("Lost the connection"), "with reconnects off, a dropped link says so clearly: " + ex.Message); }
+        link.ReconnectFor = TimeSpan.FromSeconds(10);
+        link.Status();
+
+        // safety: the computer disappears while a button is held -> the 3DS lets go
+        link.SetState(neutral.Select((b, i) => i == 0 ? (byte)0xFE : b).ToArray());
+    }
+    Thread.Sleep(200);
+    lock (states) Check(states[^1].State.SequenceEqual(neutral), "a held button is released when the computer disconnects");
+
+    // ---- a whole Ultra Moon hunt through the Link: presses make encounters appear in memory, the bot reads them without the debugger
+    var roc = Path.Combine(devFiles, @"RoCs-PC-master\RoCs-PC-master");
+    SaveUtil.TryGetSaveFile($@"{roc}\25 - Gen VII - USUM Collection\Save Data\20180228134254 - Ultra Moon\00001b51\main", out var umSave);
+    var pool = SaveService.Boxes(umSave!).Select(b => b.Pk).Where(p => !p.IsShiny).Take(5).Cast<PK7>().ToList();
+    var rng = new Random(9);
+    foreach (var p in pool) { do { p.PID = (uint)rng.Next(); } while (p.IsShiny); p.EncryptionConstant = (uint)rng.Next(); p.RefreshChecksum(); }
+    var shinyMon = (PK7)pool[3].Clone(); shinyMon.SetShiny(); shinyMon.RefreshChecksum();
+    var encounters = new List<PK7> { pool[0], pool[1], pool[2], shinyMon };
+    byte[] Enc(PKM pk) { var b = new byte[232]; pk.WriteEncryptedDataStored(b); return b; }
+    // like the real game: one big heap region holds both wild slots and the trainer block
+    const uint heap = 0x30000000;
+    void Poke(uint a, byte[] d) => d.CopyTo(mem[heap], (int)(a - heap));
+    lock (mem)
+    {
+        mem.Clear();
+        mem[heap] = new byte[0x3100000];
+        var trainer = new byte[4]; BitConverter.GetBytes((ushort)12345).CopyTo(trainer, 0); BitConverter.GetBytes((ushort)54321).CopyTo(trainer, 2);
+        Poke(0x33012818, trainer);
+        Poke(0x33012850, System.Text.Encoding.Unicode.GetBytes("Dom\0\0\0\0\0\0\0\0\0\0"));
+    }
+    int next = 0, aPresses = 0, resets = 0;
+    bool inBattle = false, cutDone = false;
+    uint lastHid = 0xFFF;
+    onState = s =>
+    {
+        var hid = BitConverter.ToUInt32(s, 0);
+        var pressed = ~hid & lastHid & 0xFFF;
+        lastHid = hid;
+        lock (mem)
+        {
+            if ((~hid & 0x30C) == 0x30C && (pressed & 0x30C) != 0) { inBattle = false; resets++; aPresses = 0; }
+            else if ((pressed & 1) != 0 && !inBattle && ++aPresses >= 3 && next < encounters.Count)
+            {
+                Poke(0x3254F4AC, Enc(encounters[next++]));
+                inBattle = true;
+                if (next == 2 && !cutDone) { cutDone = true; Task.Run(() => { Thread.Sleep(30); Cut(); }); }   // Wi-Fi drops mid-hunt
+            }
+        }
+    };
+    var log = Path.Combine(work, "sflink_test_encounters.csv");
+    if (File.Exists(log)) File.Delete(log);
+    var bot = new ShinyForge.Services.ThreeDS.Bot3DS(new ShinyForge.Services.ThreeDS.Bot3DSOptions
+    {
+        Host = "127.0.0.1", Mode = ShinyForge.Services.ThreeDS.Hunt3DSMode.Auto, ResetWaitMs = 500, LogFile = log,
+    });
+    var shinySeen = false;
+    var usedLink = false;
+    var huntReconnected = false;
+    bot.Log += s => { usedLink |= s.Contains("ShinyForge Link"); huntReconnected |= s.StartsWith("Reconnected"); Console.WriteLine("   3DS: " + s.Replace("\n", "\n        ")); };
+    bot.Encounter += (pk, shiny) => shinySeen |= shiny;
+    var game = bot.Connect("3ds_umoon");
+    Check(usedLink && game.Name == "Pokémon Ultra Moon" && bot.Trainer.Name == "Dom", $"hunter connects through ShinyForge Link (no debugger): {game.Name}, trainer {bot.Trainer.Name}");
+    var hunt = Task.Run(() => bot.Run(new CancellationTokenSource(TimeSpan.FromMinutes(3)).Token));
+    hunt.Wait(TimeSpan.FromMinutes(3.5));
+    bot.Close();
+    Check(shinySeen && next == 4, $"hunt through the Link soft-reset through {next} encounters ({resets} resets) and stopped on the shiny");
+    Check(cutDone && huntReconnected, "the connection dropped in the middle of the hunt and the hunt reconnected and carried on");
+    Check(File.ReadAllLines(log).Length == 5, "the encounter log has every encounter");
+
+    // ---- wild hunt with a taught movement and 3DS Capture watching (scripted screens): the walk is the player's own, and
+    // running away presses Down only in the battle menu - in the overworld Down opens the map and A then confirms a Fly
+    {
+        var S = ShinyForge.Services.ThreeDS.ScreenState.Overworld;
+        bool runSel = false;
+        int padStates = 0, badDown = 0, flees = 0, ups = 0, rights = 0;
+        bool stickWasDown = false;
+        next = 0;
+        lastHid = 0xFFF;
+        lock (mem) Poke(0x3254F4AC, new byte[232]);
+        onState = st =>
+        {
+            var hid = BitConverter.ToUInt32(st, 0);
+            var pressed = ~hid & lastHid & 0xFFF;
+            lastHid = hid;
+            var pad = BitConverter.ToUInt32(st, 8);
+            lock (mem)
+            {
+                bool stickDownNow = pad != 0x007FF7FF && ((pad >> 12) & 0xFFF) < 0x600;
+                if (stickDownNow && !stickWasDown && S == ShinyForge.Services.ThreeDS.ScreenState.BattleMenu) runSel = true;   // the circle pad moves the cursor
+                stickWasDown = stickDownNow;
+                if ((pressed & 0x80) != 0)                               // D-pad Down: never wanted any more
+                {
+                    badDown++;
+                    if (S == ShinyForge.Services.ThreeDS.ScreenState.Overworld) S = ShinyForge.Services.ThreeDS.ScreenState.Map;
+                }
+                if ((pressed & 1) != 0 && S == ShinyForge.Services.ThreeDS.ScreenState.BattleMenu && runSel)
+                { flees++; runSel = false; S = ShinyForge.Services.ThreeDS.ScreenState.Overworld; }
+                if ((pressed & 2) != 0 && S == ShinyForge.Services.ThreeDS.ScreenState.Map) S = ShinyForge.Services.ThreeDS.ScreenState.Overworld;
+                if (pad != 0x007FF7FF && S == ShinyForge.Services.ThreeDS.ScreenState.Overworld && !stickDownNow)
+                {
+                    if (((pad >> 12) & 0xFFF) > 0x900) ups++;
+                    if ((pad & 0xFFF) > 0x900) rights++;
+                    if (++padStates % 5 == 0 && next < encounters.Count)
+                    { Poke(0x3254F4AC, Enc(encounters[next++])); S = ShinyForge.Services.ThreeDS.ScreenState.BattleMenu; }
+                }
+            }
+        };
+        var taught = new ShinyForge.Services.ThreeDS.TaughtMovement { GameId = "3ds_umoon" };
+        taught.Steps.Add(new(600, 0, 0, 150));                                          // up
+        taught.Steps.Add(new(600, ShinyForge.Services.ThreeDS.N3DSButton.B, 150, 0));   // run right
+        var wildLog = Path.Combine(work, "sflink_wild_encounters.csv");
+        if (File.Exists(wildLog)) File.Delete(wildLog);
+        var wildBot = new ShinyForge.Services.ThreeDS.Bot3DS(new ShinyForge.Services.ThreeDS.Bot3DSOptions
+        {
+            Host = "127.0.0.1", Mode = ShinyForge.Services.ThreeDS.Hunt3DSMode.WildWalking, LogFile = wildLog, Movement = taught,
+            Screen = () => { lock (mem) return new ShinyForge.Services.ThreeDS.Screen7.Reading(S, runSel, "scripted"); },
+        });
+        bool walkedTaught = false, watched = false;
+        wildBot.Log += x => { walkedTaught |= x.Contains("taught movement"); watched |= x.Contains("3DS Capture"); Console.WriteLine("   3DS: " + x); };
+        var wildShiny = false;
+        wildBot.Encounter += (pk, shiny) => wildShiny |= shiny;
+        wildBot.Connect("3ds_umoon");
+        var wild = Task.Run(() => wildBot.Run(new CancellationTokenSource(TimeSpan.FromMinutes(2)).Token));
+        wild.Wait(TimeSpan.FromMinutes(2.5));
+        wildBot.Close();
+        Check(wildShiny && next == 4 && flees == 3, $"wild hunt with the taught movement: {next} encounters, ran from {flees}, stopped on the shiny");
+        Check(walkedTaught && watched && ups > 0 && rights > 0, $"the player's own movement was walked (up {ups}, right {rights} states) and the screen was watched");
+        Check(badDown == 0, $"running away never pressed Down outside the battle menu ({badDown} time(s)) - no map, no Fly");
+    }
+
+    // ---- wild hunt steering by the player's position: the player is a transform (x y z, scale 1 1 1) in the heap that walks
+    // with the stick (the camera turned a little), next to an NPC transform that wanders by itself. The hunt must find the
+    // player (not the NPC), learn which way the stick walks, keep to the taught path through encounters, and steer back
+    // after the player is shoved far off it.
+    {
+        const uint playerAt = 0x33050254, npcAt = 0x33050734;
+        double px = 7050, pz = 11020, sxNow = 0, syNow = 0, walked = 0, worst = 0, worstAfter = 0;
+        var S = ShinyForge.Services.ThreeDS.ScreenState.Overworld;
+        bool runSel = false, shoved = false, steering = false;
+        long shoveAt = 0, steeringAt = 0;
+        int flees = 0, badDownPath = 0;
+        next = 0;
+        lastHid = 0xFFF;
+        void PutXf(uint at, double x, double y, double z)
+        {
+            var b = new byte[24];
+            BitConverter.GetBytes((float)x).CopyTo(b, 0); BitConverter.GetBytes((float)y).CopyTo(b, 4); BitConverter.GetBytes((float)z).CopyTo(b, 8);
+            BitConverter.GetBytes(1f).CopyTo(b, 12); BitConverter.GetBytes(1f).CopyTo(b, 16); BitConverter.GetBytes(1f).CopyTo(b, 20);
+            Poke(at, b);
+        }
+        lock (mem) { Poke(0x3254F4AC, new byte[232]); PutXf(playerAt, px, -950, pz); PutXf(npcAt, 7400, -950, 11300); }
+        double Off(double x, double z) { var cx = Math.Clamp(x, 7000, 10000); return Math.Sqrt((x - cx) * (x - cx) + (z - 11000) * (z - 11000)); }
+        onState = st =>
+        {
+            var hid = BitConverter.ToUInt32(st, 0);
+            var pressed = ~hid & lastHid & 0xFFF;
+            lastHid = hid;
+            var pad = BitConverter.ToUInt32(st, 8);
+            lock (mem)
+            {
+                sxNow = pad == 0x007FF7FF ? 0 : ((int)(pad & 0xFFF) - 0x800) / 1488.0;
+                syNow = pad == 0x007FF7FF ? 0 : ((int)((pad >> 12) & 0xFFF) - 0x800) / 1488.0;
+                var stickDownNow = pad != 0x007FF7FF && ((pad >> 12) & 0xFFF) < 0x600;
+                if (stickDownNow && S == ShinyForge.Services.ThreeDS.ScreenState.BattleMenu) runSel = true;
+                if ((pressed & 0x80) != 0) badDownPath++;
+                if ((pressed & 1) != 0 && S == ShinyForge.Services.ThreeDS.ScreenState.BattleMenu && runSel)
+                { flees++; runSel = false; S = ShinyForge.Services.ThreeDS.ScreenState.Overworld; }
+            }
+        };
+        var physics = new CancellationTokenSource();
+        var started = sw.ElapsedMilliseconds;
+        var world = Task.Run(() =>
+        {
+            long t0 = sw.ElapsedMilliseconds;
+            while (!physics.IsCancellationRequested)
+            {
+                Thread.Sleep(20);
+                lock (mem)
+                {
+                    var dt = (sw.ElapsedMilliseconds - t0) / 1000.0; t0 = sw.ElapsedMilliseconds;
+                    if (S == ShinyForge.Services.ThreeDS.ScreenState.Overworld)
+                    {
+                        // camera turned: right walks +x a bit down, up walks -z a bit left; 1800 units / s at full tilt
+                        double vx = 1800 * (sxNow * 0.96 - syNow * 0.2), vz = 1800 * (sxNow * 0.28 - syNow * 0.98);
+                        px += vx * dt; pz += vz * dt;
+                        walked += Math.Sqrt(vx * vx + vz * vz) * dt;
+                        if (!steering) walked = 0;
+                        if (walked > 9000 && next < encounters.Count)
+                        { walked = 0; Poke(0x3254F4AC, Enc(encounters[next++])); S = ShinyForge.Services.ThreeDS.ScreenState.BattleMenu; }
+                    }
+                    var now = sw.ElapsedMilliseconds;
+                    if (!shoved && next == 2 && S == ShinyForge.Services.ThreeDS.ScreenState.Overworld) { shoved = true; shoveAt = now; pz += 4000; }
+                    PutXf(playerAt, px, -950, pz);
+                    PutXf(npcAt, 7400 + Math.Sin(now / 700.0) * 600, -950, 11300 + Math.Cos(now / 900.0) * 500);   // wanders by itself
+                    if (steering && now - steeringAt > 4000)
+                    {
+                        var off = Off(px, pz);
+                        if (!shoved) worst = Math.Max(worst, off);
+                        else if (now - shoveAt > 8000) worstAfter = Math.Max(worstAfter, off);
+                    }
+                }
+            }
+        });
+        // teaching: the user walks the character themselves - the player is found without anything being pressed for them
+        {
+            var g7 = ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_umoon");
+            ShinyForge.Services.ThreeDS.PlayerPosition.Forget(g7);
+            var statesBefore = states.Count;
+            using var tl = ShinyForge.Services.ThreeDS.ShinyForgeLink.Connect("127.0.0.1");
+            var tm = new ShinyForge.Services.ThreeDS.LinkMemory(tl); tm.Attach(0x2B);
+            var userDone = new CancellationTokenSource();
+            var user = Task.Run(() =>
+            {
+                // stands still, walks right, stops, walks up, stops... (what the user's thumb does)
+                var moves = new[] { (0, 0), (150, 0), (0, 0), (0, 150), (0, 0), (-150, 0), (0, 0), (0, -150) };
+                for (int k = 0; !userDone.IsCancellationRequested; k++)
+                {
+                    var (x, y) = moves[k % moves.Length];
+                    lock (mem) { userPadX = (short)x; userPadY = (short)y; sxNow = x / 150.0; syNow = y / 150.0; }
+                    Thread.Sleep(1200);
+                }
+                lock (mem) { userPadX = 0; userPadY = 0; sxNow = 0; syNow = 0; }
+            });
+            var tclock = System.Diagnostics.Stopwatch.StartNew();
+            var watched = ShinyForge.Services.ThreeDS.PlayerPosition.Watch(tm, g7, HidPage, tclock, new CancellationTokenSource(TimeSpan.FromSeconds(90)).Token);
+            userDone.Cancel(); user.Wait();
+            int pressedForUser; lock (states) pressedForUser = states.Skip(statesBefore).Count(x => !x.State.SequenceEqual(neutral));
+            Check(watched?.Address == playerAt && pressedForUser == 0,
+                  $"teaching finds the player while the user walks, without pressing anything (found {watched?.Address:X8} in {tclock.Elapsed.TotalSeconds:0.0} s, " +
+                  $"{watched?.Trace.Count ?? 0} positions already, {pressedForUser} inputs sent)");
+            ShinyForge.Services.ThreeDS.PlayerPosition.Forget(g7);   // the hunt below finds it its own way
+            lock (mem) { px = 7050; pz = 11020; }
+        }
+        var pathMove = new ShinyForge.Services.ThreeDS.TaughtMovement { GameId = "3ds_umoon" };
+        pathMove.Steps.Add(new(3000, 0, 150, 0));
+        for (int k = 0; k <= 30; k++) pathMove.Path.Add(new(7000 + k * 100, (float)(11000 + Math.Sin(k) * 20)));
+        var pathLog = Path.Combine(work, "sflink_path_encounters.csv");
+        if (File.Exists(pathLog)) File.Delete(pathLog);
+        var pathBot = new ShinyForge.Services.ThreeDS.Bot3DS(new ShinyForge.Services.ThreeDS.Bot3DSOptions
+        {
+            Host = "127.0.0.1", Mode = ShinyForge.Services.ThreeDS.Hunt3DSMode.WildWalking, LogFile = pathLog, Movement = pathMove,
+            Screen = () => { lock (mem) return new ShinyForge.Services.ThreeDS.Screen7.Reading(S, runSel, "scripted"); },
+        });
+        var plog = new List<string>();
+        pathBot.Log += x => { lock (plog) plog.Add(x); if (x.StartsWith("Steering along")) { steeringAt = sw.ElapsedMilliseconds; steering = true; } Console.WriteLine("   3DS: " + x); };
+        var pathShiny = false;
+        pathBot.Encounter += (pk, shiny) => pathShiny |= shiny;
+        pathBot.Connect("3ds_umoon");
+        var ph = Task.Run(() => pathBot.Run(new CancellationTokenSource(TimeSpan.FromMinutes(3)).Token));
+        ph.Wait(TimeSpan.FromMinutes(3.5));
+        pathBot.Close();
+        physics.Cancel(); world.Wait();
+        var found = ShinyForge.Services.ThreeDS.PlayerPosition.AddressFor(ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_umoon"));
+        Check(found == playerAt, $"the player is found in memory by moving it (found {found:X8}, the wandering NPC is at {npcAt:X8})");
+        lock (plog)
+        {
+            Check(plog.Any(l => l.StartsWith("Steering along your taught path")), "the hunt steers by the player's position");
+            Check(pathShiny && next == 4 && flees == 3 && badDownPath == 0, $"steering hunt: {next} encounters, ran from {flees} with the circle pad (D-pad Down {badDownPath} times), stopped on the shiny");
+            Check(worst < 900, $"the player stays on the taught path while hunting (furthest {worst:0} units from it)");
+            Check(shoved && plog.Any(l => l.StartsWith("Off the taught path")) && plog.Any(l => l.StartsWith("Back on the taught path")) && worstAfter < 900,
+                  $"shoved 4000 units off the path, the hunt steered back and stayed (furthest afterwards {worstAfter:0})");
+        }
+    }
+    linkCts.Cancel();
+    linkListener.Stop();
+}
+
 if (tests.Contains("3dsvc"))
 {
     // ---- Simulated 3DS running Pokémon Crystal from the Virtual Console: the Game Boy RAM sits at an odd address inside a

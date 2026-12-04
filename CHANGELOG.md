@@ -2,6 +2,22 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.2.0
+
+### Added
+- **ShinyForge Link: ShinyForge's own 3DS sysmodule.** A better InputRedirection plus Rosalina's tools, controlled from the PC over Wi-Fi (TCP 4960). Every command gets an answer, so ShinyForge knows the 3DS did it. Luma loads it from `luma/sysmodules` on the SD card (turn on Luma's **Enable loading external FIRMs and modules** once); start it after each boot with the **ShinyForge Link** app in the Homebrew Launcher. The **3DS controller** window's **Put ShinyForge Link on the SD card...** button copies both files.
+  - Input is acknowledged and timed on the 3DS itself (button presses, circle pad, touch taps and new **swipes**). A Wi-Fi hiccup can't stretch a press or leave a button held, and the 3DS lets go of everything if the PC disconnects. It still goes through Rosalina's InputRedirection on the 3DS, so that has to stay on.
+  - The game's memory is read and written **without pausing the game** (the debugger stops it on every read). The 3DS hunter uses this automatically when ShinyForge Link runs and falls back to the debugger otherwise.
+  - New tools in the **3DS controller** window: status (Luma version, battery, Wi-Fi, running game, InputRedirection on/off), a memory viewer and editor, **frozen values**, **Action Replay cheat codes** (same code types as Rosalina's cheat engine; apply once or keep applying), the memory map and process list, the 3DS clock (read, set to the PC's time or any time), **Restart the game** (reboots straight into the running title), Reboot, Power off, and keeping the 3DS awake while ShinyForge is connected.
+  - Built from `ThreeDS/` with `tools/build-3ds.sh` (devkitARM + libctru + makerom, in WSL).
+- **Teach movement (3DS wild hunts).** Click **Teach movement**, walk the route yourself, then **Stop teaching**. ShinyForge only watches while you teach: it reads where your character is from the game's memory and never presses anything. The hunt then follows your exact route with the circle pad, steering back onto it as it goes (it learns how the circle pad moves your character, finds its way round anything in the way, and keeps its place on the route through every battle).
+  - The route repeats until the hunt finds what you're looking for: an open route is walked there and back again, a route that ends where it started is walked round and round.
+
+### Changed
+- **The 3DS IP address is remembered** between runs, like the Switch's. Entering a new one saves it.
+- **The PKHeX library updates itself quietly.** Whenever a newer PKHeX.Core is available it is downloaded, checked and used in the background, with no update notice; problems only go to the log.
+- **ShinyForge Link 4.** Button presses and circle pad moves reach the game in about a quarter of a second instead of up to 1.4 seconds (the old Link could build up a backlog in Rosalina's InputRedirection), and ShinyForge keeps the 3DS's Wi-Fi from dozing while it's connected. Copy the new Link to the SD card with **Put ShinyForge Link on the SD card...**; ShinyForge says when the 3DS runs an older one.
+
 ## 2.1.4
 
 ### Added

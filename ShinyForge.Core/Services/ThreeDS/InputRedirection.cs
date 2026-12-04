@@ -20,6 +20,9 @@ public enum N3DSButton : uint
 /// <para>UDP has no acknowledgement and the 3DS keeps the last state it got, so every change is sent several times, and with
 /// <see cref="StartHeartbeat"/> the current state is re-sent every 50 ms: a lost "release" is corrected within 50 ms instead of
 /// leaving a button held.</para>
+/// <para>With <see cref="ShinyForgeLink"/> running on the 3DS the state goes over its TCP connection instead: every change is
+/// acknowledged, the 3DS itself keeps re-sending it to Rosalina, presses / tilts / taps run as macros timed on the console,
+/// and a lost connection releases everything on the 3DS.</para>
 /// </summary>
 public sealed class InputRedirection : IDisposable
 {
@@ -29,6 +32,7 @@ public sealed class InputRedirection : IDisposable
     public const int TouchWidth = 320, TouchHeight = 240;
 
     private readonly UdpClient _udp = new();
+    private readonly ShinyForgeLink? _link;
     private readonly object _gate = new();
     private Timer? _heartbeat;
     private N3DSButton _held;
@@ -37,13 +41,17 @@ public sealed class InputRedirection : IDisposable
     private byte _zlzr;          // ZL = 2, ZR = 4
     private uint _special;       // HOME = 1, POWER = 2
 
-    public InputRedirection(string host)
+    public InputRedirection(string host, ShinyForgeLink? link = null)
     {
         Host = host;
+        _link = link;
         _udp.Connect(host, Port);
     }
 
     public string Host { get; }
+
+    /// <summary>True when the input goes through ShinyForge Link (acknowledged, console-timed).</summary>
+    public bool ViaLink => _link != null;
 
     private byte[] Packet()
     {
@@ -73,12 +81,26 @@ public sealed class InputRedirection : IDisposable
     private void SendOnce()
     {
         var p = Packet();
-        _udp.Send(p, p.Length);
+        if (_link != null) _link.SetState(p);
+        else _udp.Send(p, p.Length);
+    }
+
+    /// <summary>ShinyForge Link: runs (change, ms) steps on the console; the state stays as the last step left it.</summary>
+    private void RunSteps(params (Action Change, int Ms)[] steps)
+    {
+        var list = new List<LinkStep>(steps.Length);
+        foreach (var (change, ms) in steps)
+        {
+            lock (_gate) change();
+            list.Add(new LinkStep(Packet(), ms));
+        }
+        _link!.Macro(list, keepLast: true);
     }
 
     /// <summary>Send the current state <paramref name="times"/> times, 10 ms apart.</summary>
     public void Flush(int times = 3)
     {
+        if (_link != null) { SendOnce(); return; }   // acknowledged: once is enough
         for (var i = 0; i < times; i++)
         {
             SendOnce();
@@ -89,6 +111,7 @@ public sealed class InputRedirection : IDisposable
     /// <summary>Keep transmitting the current state for <paramref name="ms"/> milliseconds.</summary>
     public void HoldFor(int ms)
     {
+        if (_link != null) { Thread.Sleep(Math.Max(0, ms)); return; }   // the 3DS keeps the state up itself
         var end = Environment.TickCount64 + ms;
         while (Environment.TickCount64 < end)
         {
@@ -100,11 +123,17 @@ public sealed class InputRedirection : IDisposable
     /// <summary>Re-sends the current state every 50 ms until <see cref="Dispose"/>.</summary>
     public void StartHeartbeat()
     {
+        if (_link != null) return;   // the 3DS keeps re-sending on its own
         lock (_gate) _heartbeat ??= new Timer(_ => { try { SendOnce(); } catch { /* the 3DS went away: the next send says so */ } }, null, 50, 50);
     }
 
     public void Press(N3DSButton buttons, int holdMs = 150, int afterMs = 150)
     {
+        if (_link != null)
+        {
+            RunSteps((() => _held |= buttons, holdMs), (() => _held &= ~buttons, afterMs));
+            return;
+        }
         lock (_gate) _held |= buttons;
         HoldFor(holdMs);
         lock (_gate) _held &= ~buttons;
@@ -115,6 +144,11 @@ public sealed class InputRedirection : IDisposable
     /// <summary>Tilts the circle pad (dx / dy in -1..1) for <paramref name="ms"/> milliseconds, then centres it.</summary>
     public void Tilt(int dx, int dy, int ms)
     {
+        if (_link != null)
+        {
+            RunSteps((() => _pad = PadValue(dx, dy), ms), (() => _pad = NeutralPad, 100));
+            return;
+        }
         SetCirclePad(dx, dy);
         HoldFor(ms);
         SetCirclePad(0, 0);
@@ -152,9 +186,33 @@ public sealed class InputRedirection : IDisposable
     /// <summary>The circle pad at x / y in -1..1 (0, 0 = centre), without sending.</summary>
     public void SetCirclePad(double x, double y)
     {
+        lock (_gate) _pad = PadValue(x, y);
+    }
+
+    /// <summary>A whole controller state (20-byte packet): these buttons held and the circle pad at x / y in -1..1.</summary>
+    public static byte[] StateFor(N3DSButton held, double padX, double padY)
+    {
+        var p = new byte[20];
+        BitConverter.GetBytes(NeutralHid & ~(uint)held).CopyTo(p, 0);
+        BitConverter.GetBytes(NoTouch).CopyTo(p, 4);
+        BitConverter.GetBytes(PadValue(padX, padY)).CopyTo(p, 8);
+        BitConverter.GetBytes(NeutralN3DS).CopyTo(p, 12);
+        return p;
+    }
+
+    /// <summary>Plays recorded steps on the 3DS (ShinyForge Link only); the controller is neutral afterwards.</summary>
+    public void Play(IReadOnlyList<LinkStep> steps)
+    {
+        if (_link == null) throw new InvalidOperationException("Replaying a taught movement needs ShinyForge Link on the 3DS.");
+        if (steps.Count == 0) return;
+        lock (_gate) { _held = N3DSButton.None; _pad = NeutralPad; }
+        _link.Macro(steps);
+    }
+
+    private static uint PadValue(double x, double y)
+    {
         x = Math.Clamp(x, -1, 1); y = Math.Clamp(y, -1, 1);
-        lock (_gate)
-            _pad = x == 0 && y == 0 ? NeutralPad : (uint)(((int)(x * PadBound) + 0x800) | ((int)(y * PadBound) + 0x800) << 12);
+        return x == 0 && y == 0 ? NeutralPad : (uint)(((int)(x * PadBound) + 0x800) | ((int)(y * PadBound) + 0x800) << 12);
     }
 
     public void CirclePad(double x, double y) { SetCirclePad(x, y); Flush(3); }
@@ -170,8 +228,32 @@ public sealed class InputRedirection : IDisposable
     public void Touch(int x, int y, double seconds = 0.15)
     {
         x = Math.Clamp(x, 0, TouchWidth - 1); y = Math.Clamp(y, 0, TouchHeight - 1);
-        lock (_gate) _touch = (uint)(x * 4096 / TouchWidth | y * 4096 / TouchHeight << 12 | 1 << 24);
+        if (_link != null)
+        {
+            var at = TouchValue(x, y);
+            RunSteps((() => _touch = at, (int)(seconds * 1000)), (() => _touch = NoTouch, 50));
+            return;
+        }
+        lock (_gate) _touch = TouchValue(x, y);
         HoldFor((int)(seconds * 1000));
+        lock (_gate) _touch = NoTouch;
+        Flush(5);
+    }
+
+    private static uint TouchValue(int x, int y) => (uint)(x * 4096 / TouchWidth | y * 4096 / TouchHeight << 12 | 1 << 24);
+
+    /// <summary>Drags a finger across the bottom screen from (x1, y1) to (x2, y2) in <paramref name="ms"/> milliseconds.</summary>
+    public void Swipe(int x1, int y1, int x2, int y2, int ms = 300)
+    {
+        var n = Math.Clamp(ms / 16, 2, 120);
+        var points = Enumerable.Range(0, n + 1).Select(i => TouchValue(
+            Math.Clamp(x1 + (x2 - x1) * i / n, 0, TouchWidth - 1), Math.Clamp(y1 + (y2 - y1) * i / n, 0, TouchHeight - 1))).ToList();
+        if (_link != null)
+        {
+            RunSteps(points.Select(p => ((Action)(() => _touch = p), ms / n)).Append((() => _touch = NoTouch, 50)).ToArray());
+            return;
+        }
+        foreach (var p in points) { lock (_gate) _touch = p; HoldFor(ms / n); }
         lock (_gate) _touch = NoTouch;
         Flush(5);
     }

@@ -67,6 +67,7 @@ public static class Screenshots
             await Window(new FullDexWindow(GameCatalog.Get("nds_heartgold"), _ => { }), Path.Combine(dir, "6_fulldex.png"), log, 3000);
             await Window(new MgbaWindow(GameCatalog.Get("gbc_crystal"), _ => { }), Path.Combine(dir, "6_mgba.png"), log, 3000);
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);
+            await Window(new ThreeDSControllerWindow("127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
             await Window(new SettingsWindow(), Path.Combine(dir, "5_settings.png"), log);
             await Window(new ToolsWindow(true), Path.Combine(dir, "5_tools.png"), log);
             await Window(new HuntOptionsWindow(GameCatalog.Get("sw_frlg_lg"), true), Path.Combine(dir, "5_hunt_options.png"), log);

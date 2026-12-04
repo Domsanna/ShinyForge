@@ -9,8 +9,8 @@ using ShinyForge.Services;
 namespace ShinyForge.UI;
 
 /// <summary>
-/// Asks for a console's IP address: each console section asks once per run, and again whenever the console doesn't
-/// answer at the saved address ("its IP may have changed").
+/// Asks for a console's IP address: the 3DS's is saved and asked again only when the 3DS doesn't answer there ("its IP may
+/// have changed"); the Switch section asks once per run, pre-filled with the saved address.
 /// </summary>
 public sealed class IpPrompt : Window
 {
@@ -64,24 +64,33 @@ public sealed class IpPrompt : Window
         return w._result;
     }
 
-    /// <summary>The 3DS prompt; the address is remembered for the rest of this run (not saved). Null if cancelled.</summary>
+    /// <summary>The 3DS prompt; the address is saved for next time. Null if cancelled.</summary>
     public static async Task<string?> Ask(Control? owner, string? problem = null)
     {
         var ip = await Show(owner, "3DS", AppSettings.Current.ThreeDSIP, problem, Help3DS);
-        if (ip != null) AppSettings.Current.ThreeDSIP = ip;
+        if (ip != null && ip != AppSettings.Current.ThreeDSIP)
+        {
+            AppSettings.Current.ThreeDSIP = ip;
+            AppSettings.Current.Save();
+            AppPaths.Log("3DS IP changed to " + ip);
+        }
         return ip;
     }
 
-    /// <summary>The 3DS IP for this run: asks only if it hasn't been entered since ShinyForge started.</summary>
+    /// <summary>The saved 3DS IP: asks only if none has ever been entered.</summary>
     public static Task<string?> GetOrAsk(Control? owner) =>
         string.IsNullOrWhiteSpace(AppSettings.Current.ThreeDSIP) ? Ask(owner) : Task.FromResult<string?>(AppSettings.Current.ThreeDSIP);
+
+    /// <summary>Does the 3DS answer - through ShinyForge Link (TCP 4960) or Rosalina's debugger (TCP 4000)?</summary>
+    public static bool Reachable3DS(string ip) =>
+        HealthMonitor.CanReach(ip, ShinyForge.Services.ThreeDS.ShinyForgeLink.Port, 2000) || HealthMonitor.CanReach(ip, 4000, 2500);
 
     /// <summary>The 3DS IP, checked: asks again while the 3DS doesn't answer there. Null if cancelled.</summary>
     public static async Task<string?> GetChecked3DS(Control? owner)
     {
         var ip = await GetOrAsk(owner);
-        while (ip != null && !await Task.Run(() => HealthMonitor.CanReach(ip, 4000, 2500)))
-            ip = await Ask(owner, $"The 3DS doesn't answer at {ip}. Its IP address may have changed - or Rosalina's debugger (Debugger options → Enable debugger) is off.");
+        while (ip != null && !await Task.Run(() => Reachable3DS(ip)))
+            ip = await Ask(owner, $"The 3DS doesn't answer at {ip}. Its IP address may have changed - or neither ShinyForge Link (Homebrew Launcher → ShinyForge Link) nor Rosalina's debugger (Debugger options → Enable debugger) is running.");
         return ip;
     }
 

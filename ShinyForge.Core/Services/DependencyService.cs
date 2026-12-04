@@ -568,9 +568,7 @@ public static class DependencyService
             string msg;
             try { msg = await PkhexLibrary.Install(v, s => AppPaths.Log("PKHeX library: " + s)); }
             catch (Exception e) { msg = $"Couldn't update the PKHeX library to {v}: {e.GetBaseException().Message} (tried again at the next check)."; }
-            AppPaths.Log(msg);
-            Updates = Updates.Where(u => u.Item != LibraryItem).Append(new UpdateInfo(LibraryItem, msg, null)).ToList();
-            UpdatesChanged?.Invoke();
+            AppPaths.Log(msg);   // silent: no row in the updates list
         });
     }
 
@@ -630,9 +628,10 @@ public static class DependencyService
             catch (Exception e) { CheckFailed("pokeldn", e); }
         }
 
-        // PKHeX library inside ShinyForge (reads the saves): follows the PKHeX the user installed. When NuGet has the same
-        // version as their PKHeX it's downloaded, checked and switched on by itself (PkhexLibrary); otherwise the newest
-        // version is offered on the row.
+        // PKHeX library inside ShinyForge (reads the saves): kept up to date by itself, silently - the version of the PKHeX
+        // the user installed when NuGet has it, else the newest. It's downloaded, checked against this ShinyForge in a second
+        // process and switched to at the next start (PkhexLibrary); a version that fails the check is skipped. Nothing is
+        // shown in the updates list - only the log tells.
         _libraryAuto = null;
         try
         {
@@ -642,22 +641,13 @@ public static class DependencyService
             var app = ParseVersion(All.FirstOrDefault(x => x.Name == "PKHeX")?.Version) is { } a ? PkhexLibrary.Norm(a) : null;
             var follow = app != null && versions.Contains(app) ? app : null;
             var target = follow ?? versions.Max();
-            if (target != null && target > loaded)
+            if (target != null && target > loaded && !PkhexLibrary.IsReady(target) && !PkhexLibrary.IsRejected(target))
             {
-                if (PkhexLibrary.IsReady(target))
-                    list.Add(new(LibraryItem, PkhexLibrary.ReadyText(target), null));
-                else if (PkhexLibrary.IsRejected(target))
-                    list.Add(new(LibraryItem, PkhexLibrary.RejectedText(target), null));
-                else
-                {
-                    list.Add(new(LibraryItem, $"ShinyForge reads saves with PKHeX.Core {loaded}; {target} is available" +
-                        (follow != null ? " (the same version as your PKHeX - it's being downloaded and checked now)." : "."),
-                        p => PkhexLibrary.Install(target, p)));
-                    if (follow != null) _libraryAuto = target;
-                }
+                AppPaths.Log($"PKHeX library: {target} is available (ShinyForge reads saves with {loaded}) - updating in the background.");
+                _libraryAuto = target;
             }
         }
-        catch (Exception e) { CheckFailed(LibraryItem, e); }
+        catch (Exception e) { AppPaths.Log("PKHeX library: couldn't check for a newer version: " + e.GetBaseException().Message); }
 
         // The other tools, all at once (each check is independent and logs its own failure).
         foreach (var found in await Task.WhenAll(CheckSysBot(), CheckEsptool(), CheckPokemonAutomation(), Check3DSCapture(), CheckSwitchSysBotBase(), CheckUnixPackages()))

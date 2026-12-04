@@ -13,5 +13,6 @@
     <Compile Include="..\MockFtpd.cs" Link="MockFtpd.cs" />
     <ProjectReference Include="..\..\ShinyForge.Core\ShinyForge.Core.csproj" />
     <None Include="..\..\ShinyForge\Assets\**\*" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="frames3ds\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

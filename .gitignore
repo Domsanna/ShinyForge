@@ -38,3 +38,11 @@ HANDOFF.md
 
 # macOS / Linux build output
 dist-unix/
+
+# 3DS build output (tools/build-3ds.sh copies the finished files to ShinyForge/Assets/ThreeDS)
+ThreeDS/*/build/
+ThreeDS/*/*.elf
+ThreeDS/*/*.cxi
+ThreeDS/*/*.cia
+ThreeDS/*/*.smdh
+ThreeDS/*/*.3dsx
