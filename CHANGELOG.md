@@ -8,6 +8,9 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
 - **Every form and gender in the Pokédex trade (Trade bot).** A new tick box under the Pokédex trade gives one of every form the RoCs-PC folders have (regional forms, Unown, Vivillon...) and both male and female where the folder has both, in National Dex order - for example 878 for Violet instead of 728 species.
 - **Chosen Pokémon (Trade bot).** Pick exactly which Pokémon to trade from a searchable list of everything the game's RoCs-PC folders hold (every species, form, gender and shiny). The player keeps them, one per trade - or tick **Trade each one back for the next** to run it like the Pokédex trade, with the player's own Pokémon back at the end. Ticks are saved per game.
 
+### Tip
+- **Use a turbo controller for the full Pokédex trade on Switch games.** A whole-Pokédex run is hundreds of trades, and each one needs the player to press A through the trade screens. Holding A on a controller with turbo (or setting A to turbo) presses it for them, so they don't have to press it by hand for every trade.
+
 ### Changed
 - A Pokédex-style run remembers which list it gives and is only carried on with the same one; the window warns when the list chosen now is another one.
 - Giveaway names in the trade bot show the form and gender ("Raichu (Alola) ♀").
