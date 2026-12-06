@@ -4501,6 +4501,55 @@ if (tests.Contains("touchtrade"))
         }
         finally { EventTradeRunner.OutputDirOverride = null; }
 
+        // the Pokédex trade with every form and gender: more entries than species, each (species, form, gender) once, all legal, in order
+        foreach (var v in new[] { GameVersion.VL, GameVersion.SW, GameVersion.BD })
+        {
+            var started = DateTime.Now;
+            var species = DexTrade.Plan(rocsRoot, Giveaways.GameIdOf(v)!, v);
+            var forms = DexTrade.PlanForms(rocsRoot, Giveaways.GameIdOf(v)!, v);
+            var keys = forms.Select(g => (g.Pk.Species, g.Pk.Form, Gender: g.Pk.PersonalInfo.IsDualGender ? g.Pk.Gender : (byte)2)).ToList();
+            var unique = keys.Distinct().Count() == keys.Count;
+            var ordered = keys.Zip(keys.Skip(1)).All(x => x.First.Species <= x.Second.Species);
+            var allLegal = forms.All(g => g.Pk.Context == v.Context && new LegalityAnalysis(g.Pk).Valid);
+            var coversSpecies = species.All(g => forms.Any(f => f.Pk.Species == g.Pk.Species));
+            var extra = forms.Where(g => g.Pk.Form > 0).Take(5).Select(g => g.Name);
+            Check(forms.Count > species.Count && unique && ordered && allLegal && coversSpecies,
+                $"{TradeGames.Name(v)} Pokédex trade with forms and genders: {forms.Count} (vs {species.Count} species), each once, in order, all legal; " +
+                $"e.g. {string.Join(", ", extra)}; {forms.Count(g => g.Pk.PersonalInfo.IsDualGender && g.Pk.Gender == 1)} female ({(DateTime.Now - started).TotalSeconds:0.0} s)");
+        }
+
+        // the chosen-Pokémon list: every species / form / gender / pickShiny the folders have, and a pick gives exactly those
+        var catalog = GiveawayCatalog.For(rocsRoot, "sw_violet", GameVersion.VL);
+        var pickAlolan = catalog.FirstOrDefault(e => e.Species == 26 && e.Form == 1);
+        var pickPika = catalog.FirstOrDefault(e => e.Species == 25 && !e.Shiny);
+        var pickShiny = catalog.FirstOrDefault(e => e.Shiny);
+        Check(catalog.Count > 400 && pickAlolan != null && pickPika != null && pickShiny != null && catalog.Select(e => e.Key).Distinct().Count() == catalog.Count,
+            $"Violet's list to pick from: {catalog.Count} entries ({pickAlolan?.Label}, {pickPika?.Label}, {pickShiny?.Label}, ...)");
+        if (pickAlolan != null && pickPika != null && pickShiny != null)
+        {
+            var pickOpts = new EventTradeOptions { Game = "VL", Pick = true, GiveawayFolder = outer };
+            pickOpts.PickedFor(GameVersion.VL).AddRange(new[] { pickAlolan.Key, pickShiny.Key, pickPika.Key });
+            pickOpts.PickedFor(GameVersion.SW).Add(GiveawayCatalog.KeyOf(1, 0, 0, false)); // another game's pick isn't given in Violet
+            var chosenQueue = OfferQueue.Create(pickOpts, GameVersion.VL, new SimpleTrainerInfo(GameVersion.VL), _ => { });
+            var got = Enumerable.Range(0, 4).Select(_ => chosenQueue.Next()).ToList();
+            var expectOrder = new[] { pickPika, pickAlolan, pickShiny }.OrderBy(e => e.Species).ThenBy(e => e.Form).Select(e => e.Key).ToList();
+            string KeyOfPk(PKM p) => GiveawayCatalog.KeyOf(p.Species, p.Form, p.PersonalInfo.IsDualGender ? Math.Min(p.Gender, (byte)2) : (byte)2, p.IsShiny);
+            Check(got.Take(3).Select(o => KeyOfPk(o.Pk)).SequenceEqual(expectOrder) && KeyOfPk(got[3].Pk) == expectOrder[0] && got.All(o => new LegalityAnalysis(o.Pk).Valid),
+                $"chosen Pokémon, the player keeps them: {string.Join(" -> ", got.Select(o => o.Name))} (National Dex order, then from the start)");
+
+            var key = "";
+            pickOpts.PickTradeBack = true;
+            var pickPlan = DexTrade.PlanFor(pickOpts, rocsRoot, "sw_violet", GameVersion.VL, out key);
+            var dexForms = new EventTradeOptions { DexTrade = true, DexForms = true };
+            Check(pickOpts.DexStyle && pickPlan.Select(g => KeyOfPk(g.Pk)).SequenceEqual(expectOrder) && key.StartsWith("picked:")
+                  && DexTrade.Describe(key) == "3 chosen Pokémon" && dexForms.DexStyle && !new EventTradeOptions { Pick = true }.DexStyle,
+                $"chosen Pokémon traded back one for the next use the Pokédex trade's run: {string.Join(", ", pickPlan.Select(g => g.Name))}");
+            var underWay = new DexTrade.Progress { Given = 2, PlanKey = key };
+            Check(underWay.OtherPlan(DexTrade.KeySpecies) && !underWay.OtherPlan(key) && new DexTrade.Progress { Given = 5 }.OtherPlan(DexTrade.KeyForms)
+                  && !new DexTrade.Progress { Given = 5 }.OtherPlan(DexTrade.KeySpecies) && !new DexTrade.Progress().OtherPlan(DexTrade.KeyForms),
+                "a run under way is only carried on with the same list (an old run without a list counts as the whole Pokédex)");
+        }
+
         // pokeldn's trade back: only hosts whose script takes --trade-back (v0.66.4 lacks it for Sword/Shield and Z-A)
         var fakeBin = Directory.CreateDirectory(Path.Combine(work, "pokeldn-fake", "_internal", "bin")).FullName;
         File.WriteAllText(Path.Combine(fakeBin, "sv_host.py"), "    trade_back.add_arguments(ap)");

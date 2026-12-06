@@ -98,7 +98,7 @@ internal sealed class BoardDistributor
         var port = FindRadio();
         _say($"ESP32 board with pokeldn's radio firmware on {port}.");
         var receivedDir = Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Received")).FullName;
-        if (_o.DexTrade) { RunDex(exe, port, host, receivedDir, ct); return; }
+        if (_o.DexStyle) { RunDex(exe, port, host, receivedDir, ct); return; }
 
         var trainer = EventTradeRunner.FallbackTrainer(_o, _v);
         var offers = OfferQueue.Create(_o, _v, trainer, _say);
@@ -133,8 +133,8 @@ internal sealed class BoardDistributor
 
     private bool SessionFailedFast { get; set; }
     /// <summary>Touch trades and the trade limit don't apply to a Pokédex trade.</summary>
-    private bool Touch => _o.TouchTrade && !_o.DexTrade;
-    private int Max => _o.DexTrade ? 0 : _o.MaxTrades;
+    private bool Touch => _o.TouchTrade && !_o.DexStyle;
+    private int Max => _o.DexStyle ? 0 : _o.MaxTrades;
 
     /// <summary>
     /// The Pokédex trade through the board: sessions of up to <see cref="DexChunk"/> species in National Dex order, the player
@@ -156,7 +156,8 @@ internal sealed class BoardDistributor
                 for (var i = progress.Given; i < Math.Min(plan.Count, progress.Given + DexChunk); i++)
                 {
                     var g = plan[i];
-                    var file = Path.Combine(dir, Safe($"{g.Pk.Species:0000} {TradeEvolutionInfo.SpeciesName(g.Pk.Species)}.{host.Extension}"));
+                    // numbered by place in the list: two forms of one species are two files
+                    var file = Path.Combine(dir, Safe($"{i + 1:0000} {g.Name.Replace(" ★", " shiny")}.{host.Extension}"));
                     File.WriteAllBytes(file, Bytes.PlainParty(g.Pk));
                     queue.Add((new TradeOffer($"{g.Name} ({i + 1} of {plan.Count})", $"Pokédex trade {i + 1} of {plan.Count}: {g.Name}", Path.GetFileNameWithoutExtension(file), g.Pk), file));
                 }
@@ -164,47 +165,57 @@ internal sealed class BoardDistributor
             else
             {
                 var mine = progress.PlayerPokemon() ?? throw new InvalidOperationException(
-                    "Every species was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
+                    "Every Pokémon was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
                 var name = TradeEvolutionInfo.SpeciesName(mine.Species);
-                _say($"Every species was given - the player's own {name} goes back now (search again on the console if the last session ended).");
+                _say($"Every Pokémon on the list was given - the player's own {name} goes back now (search again on the console if the last session ended).");
                 queue.Add((new TradeOffer($"their own {name}", $"Pokédex trade: the player's own {name} back", "player", mine), progress.PlayerFile!));
             }
             var traded = RunSession(exe, port, host, queue, receivedDir, ct, DexSessionSeconds, (got, file) =>
             {
                 progress.Traded(_v, plan, got, file, theirs);
                 _status(progress.Returned ? "Pokédex trade finished - the player's own Pokémon went back."
-                      : progress.GivingTheirs(plan) ? $"Every one of {plan.Count} species given - next: the player's own Pokémon back"
-                      : $"Pokédex trade: {progress.Given} of {plan.Count} species given");
+                      : progress.GivingTheirs(plan) ? $"All {plan.Count} given - next: the player's own Pokémon back"
+                      : $"Pokédex trade: {progress.Given} of {plan.Count} given");
             });
             idle = traded == 0 ? idle + 1 : 0;
             if (traded == 0 && !ct.IsCancellationRequested) _say("Nobody traded in this session - starting a new one.");
             else if (!progress.Returned && !ct.IsCancellationRequested)
-                _say($"Session over after {traded} trade(s) - {progress.Given} of {plan.Count} species given. The console searches again to carry on.");
+                _say($"Session over after {traded} trade(s) - {progress.Given} of {plan.Count} given. The console searches again to carry on.");
             if (idle >= 3 && SessionFailedFast) throw new InvalidOperationException(
                 "pokeldn's trade host keeps stopping right after it starts - check the log above (board, firmware or prod.keys).");
         }
         if (progress.Returned)
         {
-            _say($"Pokédex trade finished: {plan.Count} species given, and the player's own Pokémon went back.");
+            _say($"Pokédex trade finished: {plan.Count} Pokémon given, and the player's own Pokémon went back.");
             DexTrade.Progress.Reset(_v);
         }
-        _status(progress.Returned ? "Pokédex trade finished." : $"Stopped - {progress.Given} of {plan.Count} species given (Start carries on from there).");
+        _status(progress.Returned ? "Pokédex trade finished." : $"Stopped - {progress.Given} of {plan.Count} given (Start carries on from there).");
     }
 
-    /// <summary>The Pokédex trade's species list for the game, from the RoCs-PC folder in the options.</summary>
+    /// <summary>
+    /// The Pokédex-style run's list for the game, from the RoCs-PC folder in the options: one per species, every form and gender,
+    /// or the chosen Pokémon. A run under way with another list is not carried on with this one.
+    /// </summary>
     internal static List<Giveaway> DexPlan(EventTradeOptions o, GameVersion v, Action<string> say, Action<string> status)
     {
         var gameId = Giveaways.GameIdOf(v) ?? throw new InvalidOperationException($"No ShinyForge page for Pokémon {TradeGames.Name(v)}.");
         var root = Giveaways.FindRoot(o.GiveawayFolder)
                    ?? throw new InvalidOperationException("Choose your RoCs-PC folder for the Pokédex trade (the folder with \"38 - Gen IX - SV Collection\" and the others).");
-        status("Making the Pokédex list: one legal Pokémon per species...");
-        var skipped = 0;
-        var plan = DexTrade.Plan(root, gameId, v, _ => skipped++);
-        if (plan.Count == 0) throw new InvalidOperationException($"The RoCs-PC folder has no legal Pokémon for {TradeGames.Name(v)}.");
+        if (o.Pick && o.PickedFor(v).Count == 0) throw new InvalidOperationException("No Pokémon chosen - tick the ones to trade in the list.");
+        status(o.Pick ? "Loading the chosen Pokémon..." : o.DexForms ? "Making the Pokédex list: one legal Pokémon per form and gender..." : "Making the Pokédex list: one legal Pokémon per species...");
+        var skipped = new List<string>();
+        var plan = DexTrade.PlanFor(o, root, gameId, v, out var key, skipped.Add);
+        if (plan.Count == 0) throw new InvalidOperationException(o.Pick ? "None of the chosen Pokémon has a legal file in the RoCs-PC folder." : $"The RoCs-PC folder has no legal Pokémon for {TradeGames.Name(v)}.");
         var progress = DexTrade.Progress.Load(v);
-        say($"Pokédex trade: {plan.Count} species for {TradeGames.Name(v)} from RoCs-PC" + (skipped > 0 ? $" ({skipped} files skipped as not legal)" : "") + ". " +
-            (progress.Given > 0 && !progress.Returned ? $"Carrying on: {progress.Given} given so far." :
-             "The player trades the Pokémon in their box 1 slot 1 first, then trades each Pokémon they get back for the next; theirs comes back after the last species."));
+        if (progress.OtherPlan(key))
+            throw new InvalidOperationException($"A trade for {DexTrade.Describe(progress.PlanKey)} is under way in {TradeGames.Name(v)} ({progress.Given} given) - " +
+                                                "choose the same again to carry on, or press Start over (new player) first.");
+        if (progress.Given == 0 && progress.PlanKey != key) { progress.PlanKey = key; progress.Save(v); }
+        if (o.Pick) foreach (var s in skipped) say($"Skipped {s} (no legal file).");
+        say((o.Pick ? $"Chosen Pokémon, traded back one for the next: {plan.Count} for {TradeGames.Name(v)}" : $"Pokédex trade: {plan.Count} {(o.DexForms ? "forms and genders" : "species")} for {TradeGames.Name(v)} from RoCs-PC") +
+            (skipped.Count > 0 && !o.Pick ? $" ({skipped.Count} skipped as not legal)" : "") + ". " +
+            (progress.Given > 0 ? $"Carrying on: {progress.Given} given so far." :
+             "The player trades the Pokémon in their box 1 slot 1 first, then trades each Pokémon they get back for the next; theirs comes back after the last one."));
         return plan;
     }
 

@@ -43,6 +43,31 @@ public sealed class EventTradeOptions
     /// the player's own Pokémon (their first trade's) goes back only after the last species. Overrides touch trades and the limit.
     /// </summary>
     public bool DexTrade { get; set; }
+    /// <summary>Pokédex trade: one of every form and gender the RoCs-PC folder has, instead of one per species.</summary>
+    public bool DexForms { get; set; }
+    /// <summary>
+    /// Chosen Pokémon: give only the Pokémon the user picked from the game's list (<see cref="Picked"/>), in National Dex order,
+    /// instead of events, random giveaways or the whole Pokédex.
+    /// </summary>
+    public bool Pick { get; set; }
+    /// <summary>The chosen Pokémon per game (GameVersion name -> GiveawayCatalog keys: species-form-gender-shiny).</summary>
+    public Dictionary<string, List<string>> Picked { get; set; } = new();
+
+    /// <summary>The chosen Pokémon of one game (a live list: changing it changes the options).</summary>
+    public List<string> PickedFor(PKHeX.Core.GameVersion v)
+    {
+        if (!Picked.TryGetValue(v.ToString(), out var list)) Picked[v.ToString()] = list = new();
+        return list;
+    }
+    /// <summary>
+    /// Chosen Pokémon, Pokédex style: each one is traded back for the next and the player's own Pokémon comes back at the end.
+    /// Off = the player keeps each one (one trade per chosen Pokémon, like giveaways).
+    /// </summary>
+    public bool PickTradeBack { get; set; }
+
+    /// <summary>The Pokédex-style run: the whole Pokédex, or the chosen Pokémon traded back one for the next.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool DexStyle => DexTrade || (Pick && PickTradeBack);
     /// <summary>The user read the local wireless notes.</summary>
     public bool LocalNoteAccepted { get; set; }
     /// <summary>The user read the online / ban warning.</summary>

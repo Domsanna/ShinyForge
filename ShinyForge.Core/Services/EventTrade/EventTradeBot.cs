@@ -54,7 +54,7 @@ public sealed class EventTradeRunner
     {
         if (!Enum.TryParse<GameVersion>(o.Game, out var version) || !TradeGames.For(version).CanTrade)
             throw new InvalidOperationException("Choose a game the bot can trade in.");
-        if (!o.Giveaway && !o.DexTrade && Selected(o, version).Count == 0) throw new InvalidOperationException("No events match your choices - pick other regions or events.");
+        if (!o.Giveaway && !o.DexTrade && !o.Pick && Selected(o, version).Count == 0) throw new InvalidOperationException("No events match your choices - pick other regions or events.");
         var fixedCode = string.IsNullOrWhiteSpace(o.LinkCode) ? (int?)null : ParseCode(o.LinkCode)
                         ?? throw new InvalidOperationException("The Link Trade code must have 8 digits (or leave it blank for a random code per trade).");
 
@@ -78,14 +78,14 @@ public sealed class EventTradeRunner
         if (gameVer != null && need != null && gameVer != need)
             throw new InvalidOperationException($"The game is on update {gameVer}; the trade bot only knows update {need}'s memory layout. Update the game to {need}.");
         Say($"Pokémon {TradeGames.Name(version)} {gameVer ?? "(update unknown)"} running - giving out " +
-            (o.DexTrade ? "the whole Pokédex" : o.Giveaway ? "random giveaway Pokémon" : $"{Selected(o, version).Count} event(s)") + " in online trades" +
-            (o.TouchTrade && !o.DexTrade ? ", touch trades on." : "."));
+            (o.DexTrade ? "the whole Pokédex" : o.Pick ? $"{o.PickedFor(version).Count} chosen Pokémon" : o.Giveaway ? "random giveaway Pokémon" : $"{Selected(o, version).Count} event(s)") + " in online trades" +
+            (o.TouchTrade && !o.DexStyle ? ", touch trades on." : "."));
         game.Init();
-        game.TouchTrade = o.TouchTrade && !o.DexTrade;
+        game.TouchTrade = o.TouchTrade && !o.DexStyle;
         game.BackSeconds = o.WaitSeconds;
         var trainer = game.ReadTrainer() ?? FallbackTrainer(o, version);
         Say($"Bot trainer: {trainer.OT} (cards without their own OT get this one).");
-        var offers = o.DexTrade ? null : OfferQueue.Create(o, version, trainer, Say);
+        var offers = o.DexStyle ? null : OfferQueue.Create(o, version, trainer, Say);
 
         // box 1 slot 1 holds the Pokémon to send - keep the user's own Pokémon and put it back afterwards
         var original = game.ReadSlotRaw();
@@ -99,7 +99,7 @@ public sealed class EventTradeRunner
         HealthMonitor.Clear(Feature);
         try
         {
-            if (o.DexTrade) { DexOnline(o, version, game, fixedCode, ct); return; }
+            if (o.DexStyle) { DexOnline(o, version, game, fixedCode, ct); return; }
             while (!ct.IsCancellationRequested && (o.MaxTrades <= 0 || Successes < o.MaxTrades))
             {
                 var offer = offers!.Next();
@@ -155,22 +155,22 @@ public sealed class EventTradeRunner
             var record = new TradeRecord(DateTime.Now, $"Pokédex trade: {gave}", "", true, "Traded", got.OriginalTrainerName);
             Write(record);
             Traded?.Invoke(record);
-            Say(progress.Returned ? $"The player's own Pokémon went back - Pokédex trade finished ({plan.Count} species)."
-                                  : $"Traded! {gave} went to {got.OriginalTrainerName} ({progress.Given} of {plan.Count} species).");
+            Say(progress.Returned ? $"The player's own Pokémon went back - Pokédex trade finished ({plan.Count} Pokémon)."
+                                  : $"Traded! {gave} went to {got.OriginalTrainerName} ({progress.Given} of {plan.Count}).");
             offeringTheirs = progress.GivingTheirs(plan);
-            Status?.Invoke(progress.Returned ? "Pokédex trade finished." : $"Pokédex trade: {progress.Given} of {plan.Count} species given");
+            Status?.Invoke(progress.Returned ? "Pokédex trade finished." : $"Pokédex trade: {progress.Given} of {plan.Count} given");
             return progress.Next(plan);
         };
         while (!ct.IsCancellationRequested && !progress.Returned)
         {
             offeringTheirs = progress.GivingTheirs(plan);
             var next = progress.Next(plan) ?? throw new InvalidOperationException(
-                "Every species was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
+                "Every Pokémon was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
             var code = fixedCode ?? RandomCode();
             Attempts++;
-            Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - Pokédex trade: {progress.Given} of {plan.Count} species given");
+            Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - Pokédex trade: {progress.Given} of {plan.Count} given");
             Say($"Pokédex trade with code {code / 10000:0000} {code % 10000:0000}: " +
-                (progress.Given == 0 ? "the player trades the Pokémon in their box 1 slot 1, then each one they get back for the next." : $"carrying on at species {progress.Given + 1}."));
+                (progress.Given == 0 ? "the player trades the Pokémon in their box 1 slot 1, then each one they get back for the next." : $"carrying on at {progress.Given + 1} of {plan.Count}."));
             var result = game.Trade(next, code, o.WaitSeconds, ct);
             Say(result.Success ? result.Back ?? "Traded." : result.Message);
             if (result.Fatal) throw new InvalidOperationException(result.Message);

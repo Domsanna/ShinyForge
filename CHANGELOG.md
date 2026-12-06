@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.2
+
+### Added
+- **Every form and gender in the Pokédex trade (Trade bot).** A new tick box under the Pokédex trade gives one of every form the RoCs-PC folders have (regional forms, Unown, Vivillon...) and both male and female where the folder has both, in National Dex order - for example 878 for Violet instead of 728 species.
+- **Chosen Pokémon (Trade bot).** Pick exactly which Pokémon to trade from a searchable list of everything the game's RoCs-PC folders hold (every species, form, gender and shiny). The player keeps them, one per trade - or tick **Trade each one back for the next** to run it like the Pokédex trade, with the player's own Pokémon back at the end. Ticks are saved per game.
+
+### Changed
+- A Pokédex-style run remembers which list it gives and is only carried on with the same one; the window warns when the list chosen now is another one.
+- Giveaway names in the trade bot show the form and gender ("Raichu (Alola) ♀").
+
 ## 2.3.1
 
 ### Added

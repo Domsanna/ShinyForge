@@ -53,6 +53,12 @@ public sealed class EventTradeWindow : Window
         "on in the same trade box. Progress is saved after every trade - Start carries on, Start over is for a new player. " +
         "Touch trade and Stop after don't apply.";
 
+    private const string PickNote =
+        "Tick the Pokémon to trade - every species, form, gender and shiny the game's RoCs-PC folders hold is listed. Without " +
+        "\"Trade each one back\" the player keeps them: one per trade, in National Dex order (starting over after the last). With it, " +
+        "it works like the Pokédex trade: the player trades their box 1 slot 1 Pokémon first, trades each one back for the next, " +
+        "and gets their own back at the end.";
+
     private const string TouchNote =
         "After each trade the bot trades again and offers the player's Pokémon back. The player chooses: trade again (offering the " +
         "bot's Pokémon back) to get theirs back - a trade evolution comes back evolved (sys-botbase: the bot's game evolves it; the " +
@@ -70,7 +76,15 @@ public sealed class EventTradeWindow : Window
     private readonly TextBlock _support = Skin.T("", 12), _how = Skin.T("", 12, Skin.Accent2), _count = Skin.T("", 12, Skin.Accent2);
     private readonly Dictionary<EventRegion, CheckBox> _regions = new();
     private readonly CheckBox _shinyOnly, _random, _keep, _online, _touch;
-    private readonly RadioButton _giveEvents, _giveRandom, _giveDex;
+    private readonly RadioButton _giveEvents, _giveRandom, _giveDex, _givePick;
+    private readonly CheckBox _dexForms, _pickBack;
+    private readonly TextBox _pickSearch = Skin.Input("", 260);
+    private readonly ListBox _pickList = new() { Height = 300, Background = Skin.B(Skin.PanelHi) };
+    private readonly TextBlock _pickCount = Skin.T("", 12, Skin.Accent2);
+    private readonly StackPanel _pickPanel = new() { Spacing = 4 }, _dexPanel = new() { Spacing = 4 };
+    private List<CatalogEntry> _catalog = new();
+    private string? _catalogFor;
+    private int _catalogLoad;
     private readonly TextBlock _dexInfo = Skin.T("", 12);
     private readonly FancyButton _dexReset = new("Start over (new player)", Skin.GlyphStop, Skin.PanelHi);
     private readonly TextBox _rocs;
@@ -117,13 +131,34 @@ public sealed class EventTradeWindow : Window
         _keep = Skin.Check("Keep the Pokémon people send", _o.KeepReceived);
         _online = Skin.Check("Trade online through this Switch's sys-botbase instead (Internet - ban risk with custom firmware)", _o.Online);
         _touch = Skin.Check("Touch trade: after each trade, trade the player's Pokémon back (trade evolutions come back evolved)", _o.TouchTrade);
-        _giveEvents = new RadioButton { Content = Skin.T("Event Pokémon (PKHeX's event database)", 13, Skin.Text), GroupName = "trade-give", IsChecked = !_o.Giveaway && !_o.DexTrade };
-        _giveRandom = new RadioButton { Content = Skin.T("Giveaways: a random Pokémon from your RoCs-PC collection (the game's folders)", 13, Skin.Text), GroupName = "trade-give", IsChecked = _o.Giveaway && !_o.DexTrade };
+        _giveEvents = new RadioButton { Content = Skin.T("Event Pokémon (PKHeX's event database)", 13, Skin.Text), GroupName = "trade-give", IsChecked = !_o.Giveaway && !_o.DexTrade && !_o.Pick };
+        _giveRandom = new RadioButton { Content = Skin.T("Giveaways: a random Pokémon from your RoCs-PC collection (the game's folders)", 13, Skin.Text), GroupName = "trade-give", IsChecked = _o.Giveaway && !_o.DexTrade && !_o.Pick };
         _giveDex = new RadioButton
         {
             Content = Skin.T("Pokédex: one of every Pokémon in the game (RoCs-PC folder) to one player, then their own Pokémon back", 13, Skin.Text),
             GroupName = "trade-give", IsChecked = _o.DexTrade,
         };
+        _givePick = new RadioButton
+        {
+            Content = Skin.T("Chosen Pokémon: pick from the list of Pokémon this game has (RoCs-PC folder) - one, a few or many", 13, Skin.Text),
+            GroupName = "trade-give", IsChecked = _o.Pick && !_o.DexTrade,
+        };
+        _dexForms = WrapCheck("Include every form and gender: regional forms (Alolan, Galarian...), other forms, and male and female where the RoCs-PC folder has both", _o.DexForms);
+        _pickBack = WrapCheck("Trade each one back for the next (Pokédex style): the player's own Pokémon comes back at the end", _o.PickTradeBack);
+        _pickList.ItemTemplate = new FuncDataTemplate<CatalogEntry>((e, _) =>
+        {
+            if (e == null) return new TextBlock();
+            var cb = new CheckBox { Content = Skin.T(e.Label, 12.5, wrap: false), IsChecked = _o.PickedFor(Version).Contains(e.Key) };
+            cb.IsCheckedChanged += (_, _) =>
+            {
+                var picked = _o.PickedFor(Version);
+                picked.Remove(e.Key);
+                if (cb.IsChecked == true) picked.Add(e.Key);
+                ShowPickCount();
+                _start.IsEnabled = CanStart();
+            };
+            return cb;
+        }, supportsRecycling: false);
         _rocs = Skin.Input(_o.GiveawayFolder, 420);
         _ot = Skin.Input(_o.FallbackOT, 140);
         _ot.MaxLength = 12;
@@ -154,7 +189,13 @@ public sealed class EventTradeWindow : Window
             _eventsPanel.Children.Add(c);
         var dexNote = Skin.Small(DexNote);
         _dexInfo.Margin = new Thickness(0, 4, 0, 0);
-        foreach (var c in new Control[] { Skin.Wrap(Note("RoCs-PC folder (blank = find it):"), _rocs, browse), _rocsInfo, _dexInfo, Skin.Wrap(_dexReset), dexNote })
+        var pickAll = new FancyButton("All shown", Skin.GlyphSparkle, Skin.PanelHi);
+        var pickNone = new FancyButton("None", Skin.GlyphStop, Skin.PanelHi);
+        foreach (var c in new Control[] { Skin.Row(Note("Search:"), _pickSearch), _pickList, _pickCount, Skin.Wrap(pickAll, pickNone), _pickBack, Skin.Small(PickNote) })
+            _pickPanel.Children.Add(c);
+        foreach (var c in new Control[] { _dexInfo, Skin.Wrap(_dexReset), dexNote })
+            _dexPanel.Children.Add(c);
+        foreach (var c in new Control[] { Skin.Wrap(Note("RoCs-PC folder (blank = find it):"), _rocs, browse), _rocsInfo, _dexForms, _pickPanel, _dexPanel })
             _giveawayPanel.Children.Add(c);
         var touchNote = Skin.Small(TouchNote);
         touchNote.Margin = new Thickness(28, 0, 0, 4);
@@ -164,7 +205,7 @@ public sealed class EventTradeWindow : Window
             Children =
             {
                 Head("Game"), _game, _support, _how,
-                Head("What the bot gives"), _giveEvents, _giveRandom, _giveDex, _giveawayPanel, _eventsPanel,
+                Head("What the bot gives"), _giveEvents, _giveRandom, _giveDex, _givePick, _giveawayPanel, _eventsPanel,
                 Head("Trading"),
                 _touch, touchNote,
                 Skin.Wrap(Note("Link Trade code (8 digits; blank = online: random every trade, local: the game's default):"), _code),
@@ -196,6 +237,12 @@ public sealed class EventTradeWindow : Window
         _shinyOnly.IsCheckedChanged += (_, _) => Refill();
         _giveRandom.IsCheckedChanged += (_, _) => Refill();
         _giveDex.IsCheckedChanged += (_, _) => Refill();
+        _givePick.IsCheckedChanged += (_, _) => Refill();
+        _dexForms.IsCheckedChanged += (_, _) => Refill();
+        _pickBack.IsCheckedChanged += (_, _) => Refill();
+        _pickSearch.TextChanged += (_, _) => ShowPickList();
+        pickAll.Click += (_, _) => { var p = _o.PickedFor(Version); foreach (var e in PickShown()) if (!p.Contains(e.Key)) p.Add(e.Key); ShowPickList(); Refill(); };
+        pickNone.Click += (_, _) => { _o.PickedFor(Version).Clear(); ShowPickList(); Refill(); };
         _dexReset.Click += async (_, _) =>
         {
             var p = DexTrade.Progress.Load(Version);
@@ -234,6 +281,9 @@ public sealed class EventTradeWindow : Window
         Refill();
     }
 
+    /// <summary>A tick box whose long label wraps inside the left column.</summary>
+    private static CheckBox WrapCheck(string text, bool on) => new() { Content = Skin.T(text, 13, Skin.Text), IsChecked = on, MaxWidth = 660 };
+
     private GameVersion Version => _game.SelectedIndex >= 0 ? _versions[_game.SelectedIndex] : GameVersion.SW;
 
     private EventFilter CurrentFilter() => new()
@@ -246,11 +296,64 @@ public sealed class EventTradeWindow : Window
     private bool CanStart()
     {
         var support = TradeGames.For(Version);
-        return (_online.IsChecked == true ? support.Online : support.Board) && _cts == null && (!FromFolder || GiveawayCount() > 0);
+        return (_online.IsChecked == true ? support.Online : support.Board) && _cts == null && (!FromFolder || GiveawayCount() > 0)
+               && (_givePick.IsChecked != true || PickedHere() > 0);
+    }
+
+    /// <summary>The Pokédex-style run: the whole Pokédex, or chosen Pokémon traded back one for the next.</summary>
+    private bool DexStyle => _giveDex.IsChecked == true || (_givePick.IsChecked == true && _pickBack.IsChecked == true);
+
+    /// <summary>How many of this game's list are ticked.</summary>
+    private int PickedHere()
+    {
+        var p = _o.PickedFor(Version);
+        return _catalog.Count(e => p.Contains(e.Key));
+    }
+
+    private IEnumerable<CatalogEntry> PickShown()
+    {
+        var q = (_pickSearch.Text ?? "").Trim();
+        return q.Length == 0 ? _catalog : _catalog.Where(e => e.Label.Contains(q, StringComparison.CurrentCultureIgnoreCase));
+    }
+
+    private void ShowPickList()
+    {
+        _pickList.ItemsSource = null;
+        _pickList.ItemsSource = PickShown().ToList();
+        ShowPickCount();
+    }
+
+    private void ShowPickCount()
+    {
+        var n = PickedHere();
+        _pickCount.Text = _catalogFor == null ? "Reading the RoCs-PC folder..." :
+            _catalog.Count == 0 ? "The RoCs-PC folder has no Pokémon for this game."
+            : $"{n} of {_catalog.Count} ticked" + (n == 0 ? " - tick the Pokémon to trade." : ": " + string.Join(", ", _catalog.Where(e => _o.PickedFor(Version).Contains(e.Key)).Take(6).Select(e => e.Label)) + (n > 6 ? ", ..." : "") + ".");
+    }
+
+    /// <summary>The chosen game's list, read in the background (a second or so for a big folder) the first time.</summary>
+    private void LoadCatalog()
+    {
+        var id = Giveaways.GameIdOf(Version);
+        var want = $"{_rocsRoot}|{id}|{Version}";
+        if (_rocsRoot == null || id == null) { _catalog = new(); _catalogFor = want; ShowPickList(); return; }
+        if (_catalogFor == want) return;
+        var (root, v, ticket) = (_rocsRoot, Version, ++_catalogLoad);
+        _catalogFor = null;
+        _catalog = new();
+        ShowPickList();
+        Task.Run(() => GiveawayCatalog.For(root, id, v)).ContinueWith(t => Dialogs.Ui(() =>
+        {
+            if (ticket != _catalogLoad) return;
+            _catalog = t.IsCompletedSuccessfully ? t.Result : new();
+            _catalogFor = want;
+            ShowPickList();
+            _start.IsEnabled = CanStart();
+        }));
     }
 
     /// <summary>Giveaways and the Pokédex trade both take their Pokémon from the RoCs-PC folder.</summary>
-    private bool FromFolder => _giveRandom.IsChecked == true || _giveDex.IsChecked == true;
+    private bool FromFolder => _giveRandom.IsChecked == true || _giveDex.IsChecked == true || _givePick.IsChecked == true;
 
     private int GiveawayCount() =>
         _rocsRoot != null && Giveaways.GameIdOf(Version) is { } id ? Giveaways.Files(_rocsRoot, id).Count : 0;
@@ -274,13 +377,23 @@ public sealed class EventTradeWindow : Window
             ? $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). Each trade picks one at random; only legal ones are given."
             : $"✖ The RoCs-PC folder has nothing for {TradeGames.Name(Version)} (looked for {string.Join(", ", id == null ? Array.Empty<string>() : Giveaways.FolderNames(id))}).";
         _rocsInfo.Foreground = Skin.B(n > 0 ? Skin.Good : Skin.Warn);
-        if (_giveDex.IsChecked == true && n > 0)
+        if (_givePick.IsChecked == true && n > 0)
         {
-            _rocsInfo.Text = $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). One legal Pokémon per species is given, in National Dex order.";
+            _rocsInfo.Text = $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). Only the ticked ones are given (a legal file of each).";
+            LoadCatalog();
+        }
+        if (_giveDex.IsChecked == true && n > 0)
+            _rocsInfo.Text = $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). " +
+                             (_dexForms.IsChecked == true ? "One legal Pokémon per form and gender is given" : "One legal Pokémon per species is given") + ", in National Dex order.";
+        if (DexStyle && n > 0)
+        {
             var p = DexTrade.Progress.Load(Version);
-            _dexInfo.Text = p.Given == 0 ? "No Pokédex trade under way for this game - the next player starts at the first species."
-                          : $"Under way: {p.Given} species given" + (p.PlayerFile != null ? $", the player's own {Path.GetFileNameWithoutExtension(p.PlayerFile).Split(' ').Last()} is kept until the end" : "") +
-                            ". Start carries on from there.";
+            var other = _giveDex.IsChecked == true && p.OtherPlan(_dexForms.IsChecked == true ? DexTrade.KeyForms : DexTrade.KeySpecies)
+                        || _givePick.IsChecked == true && p.Given > 0 && p.PlanKey?.StartsWith("picked:") != true;
+            _dexInfo.Text = p.Given == 0 ? "No Pokédex-style trade under way for this game - the next player starts at the first one."
+                          : $"Under way: {p.Given} of {DexTrade.Describe(p.PlanKey)} given" + (p.PlayerFile != null ? $", the player's own {Path.GetFileNameWithoutExtension(p.PlayerFile).Split(' ').Last()} is kept until the end" : "") +
+                            (other ? ". ⚠ That's another list than the one chosen now - choose it again to carry on, or Start over for a new player." : ". Start carries on from there.");
+            _dexInfo.Foreground = Skin.B(other ? Skin.Warn : Skin.Text);
             _dexReset.IsEnabled = p.Given > 0 && _cts == null;
         }
     }
@@ -308,8 +421,10 @@ public sealed class EventTradeWindow : Window
         var dex = _giveDex.IsChecked == true;
         _giveawayPanel.IsVisible = fromFolder;
         _eventsPanel.IsVisible = !fromFolder;
-        foreach (var c in _giveawayPanel.Children.Skip(2)) c.IsVisible = dex;
-        _touch.IsEnabled = _max.IsEnabled = !dex;
+        _dexForms.IsVisible = dex;
+        _pickPanel.IsVisible = _givePick.IsChecked == true;
+        _dexPanel.IsVisible = DexStyle;
+        _touch.IsEnabled = _max.IsEnabled = !DexStyle;
         if (fromFolder) ShowGiveaways();
         _start.IsEnabled = CanStart();
         var keep = _shown.Count > 0 ? Checked().Select(e => e.Key).ToHashSet() : _o.Events.ToHashSet();
@@ -353,7 +468,10 @@ public sealed class EventTradeWindow : Window
         _o.GiveawayFolder = (_rocs.Text ?? "").Trim();
         _o.TouchTrade = _touch.IsChecked == true;
         _o.DexTrade = _giveDex.IsChecked == true;
-        if (_o.DexTrade) _o.Giveaway = false;
+        _o.Pick = _givePick.IsChecked == true;
+        _o.DexForms = _dexForms.IsChecked == true;
+        _o.PickTradeBack = _pickBack.IsChecked == true;
+        if (_o.DexTrade || _o.Pick) _o.Giveaway = false;
         AppSettings.Current.Save();
     }
 

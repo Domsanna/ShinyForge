@@ -34,6 +34,50 @@ public static class DexTrade
         return plan.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
     }
 
+    /// <summary>
+    /// Every form and gender the game's RoCs-PC folders have, one legal Pokémon each, in National Dex order (form, then gender);
+    /// a non-shiny file is preferred, a shiny one is used when it's the only legal one.
+    /// </summary>
+    public static List<Giveaway> PlanForms(string root, string gameId, GameVersion v, Action<string>? skipped = null)
+    {
+        var groups = GiveawayCatalog.For(root, gameId, v)
+            .GroupBy(e => (e.Species, e.Form, e.Gender))
+            .Select(g => g.OrderBy(e => e.Shiny).ToList());
+        var plan = new List<Giveaway>();
+        foreach (var kinds in groups)
+        {
+            var got = GiveawayCatalog.Load(kinds, v).FirstOrDefault();
+            if (got != null) plan.Add(got);
+            else skipped?.Invoke($"{kinds[0].Label}: no legal file");
+        }
+        return plan;
+    }
+
+    /// <summary>What a Pokédex-style run gives, by the options: the whole Pokédex (with or without forms) or the chosen Pokémon.</summary>
+    /// <param name="key">names the list, so a run under way isn't carried on with another one</param>
+    public static List<Giveaway> PlanFor(EventTradeOptions o, string root, string gameId, GameVersion v, out string key, Action<string>? skipped = null)
+    {
+        if (o.Pick)
+        {
+            var chosen = GiveawayCatalog.Chosen(GiveawayCatalog.For(root, gameId, v), o.PickedFor(v));
+            key = "picked:" + string.Join(",", chosen.Select(e => e.Key));
+            return GiveawayCatalog.Load(chosen, v, skipped);
+        }
+        key = o.DexForms ? KeyForms : KeySpecies;
+        return o.DexForms ? PlanForms(root, gameId, v, skipped) : Plan(root, gameId, v, skipped);
+    }
+
+    public const string KeySpecies = "dex", KeyForms = "dex-forms";
+
+    /// <summary>A plan key as people read it.</summary>
+    public static string Describe(string? key) => key switch
+    {
+        null or KeySpecies => "the whole Pokédex (one per species)",
+        KeyForms => "the whole Pokédex with every form and gender",
+        _ when key.StartsWith("picked:") => $"{key[7..].Split(',', StringSplitOptions.RemoveEmptyEntries).Length} chosen Pokémon",
+        _ => key,
+    };
+
     private static int DexNumber(string file)
     {
         var name = Path.GetFileName(file);
@@ -55,6 +99,11 @@ public static class DexTrade
         public string? PlayerFile { get; set; }
         /// <summary>The player's Pokémon went back: the run is over.</summary>
         public bool Returned { get; set; }
+        /// <summary>Which list the run gives (<see cref="PlanFor"/>'s key); null = a run from before there was a choice (the whole Pokédex).</summary>
+        public string? PlanKey { get; set; }
+
+        /// <summary>The run under way gives another list than <paramref name="key"/>.</summary>
+        public bool OtherPlan(string key) => Given > 0 && (PlanKey ?? KeySpecies) != key;
 
         private static string PathOf(GameVersion v) => System.IO.Path.Combine(Folder(v), "progress.json");
 

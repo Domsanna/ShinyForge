@@ -6,7 +6,8 @@ namespace ShinyForge.Services.EventTrade;
 /// <summary>A Pokémon the bot gives away, and the file it came from.</summary>
 public sealed record Giveaway(PKM Pk, string File)
 {
-    public string Name => TradeEvolutionInfo.SpeciesName(Pk.Species) + (Pk.IsShiny ? " ★" : "");
+    /// <summary>"Raichu (Alolan) ♀ ★": species, form when it has several, gender when it has two, ★ when shiny.</summary>
+    public string Name => GiveawayCatalog.Describe(Pk, gender: true, number: false);
 }
 
 /// <summary>

@@ -26,7 +26,7 @@ internal sealed class OfferQueue
 
     /// <summary>The queue the options ask for, its Pokémon made for <paramref name="trainer"/> where they have no OT of their own.</summary>
     public static OfferQueue Create(EventTradeOptions o, GameVersion v, ITrainerInfo trainer, Action<string> say) =>
-        o.Giveaway ? Giveaways(o, v, say) : Events(o, v, trainer, say);
+        o.Pick ? Chosen(o, v, say) : o.Giveaway ? Giveaways(o, v, say) : Events(o, v, trainer, say);
 
     private static OfferQueue Events(EventTradeOptions o, GameVersion v, ITrainerInfo trainer, Action<string> say)
     {
@@ -75,6 +75,25 @@ internal sealed class OfferQueue
                     ?? throw new InvalidOperationException("No legal giveaway found in 60 tries - check the RoCs-PC folder.");
             var name = Path.GetFileNameWithoutExtension(g.File);
             return new TradeOffer(g.Name, $"Giveaway {g.Name} Lv. {g.Pk.CurrentLevel} ({name})", "giveaway " + name, g.Pk);
+        });
+    }
+
+    /// <summary>The chosen Pokémon, one per trade in National Dex order (the player keeps each), starting over after the last.</summary>
+    private static OfferQueue Chosen(EventTradeOptions o, GameVersion v, Action<string> say)
+    {
+        var gameId = EventTrade.Giveaways.GameIdOf(v) ?? throw new InvalidOperationException($"No ShinyForge page for Pokémon {TradeGames.Name(v)}.");
+        var root = EventTrade.Giveaways.FindRoot(o.GiveawayFolder)
+                   ?? throw new InvalidOperationException("Choose your RoCs-PC folder for the chosen Pokémon (the folder with \"38 - Gen IX - SV Collection\" and the others).");
+        if (o.PickedFor(v).Count == 0) throw new InvalidOperationException("No Pokémon chosen - tick the ones to trade in the list.");
+        var list = GiveawayCatalog.Load(GiveawayCatalog.Chosen(GiveawayCatalog.For(root, gameId, v), o.PickedFor(v)), v, s => say($"Skipped {s} (no legal file)."));
+        if (list.Count == 0) throw new InvalidOperationException("None of the chosen Pokémon has a legal file in the RoCs-PC folder.");
+        say($"Chosen Pokémon: {list.Count} for {TradeGames.Name(v)} - one per trade, the player keeps each: {string.Join(", ", list.Take(12).Select(g => g.Name))}{(list.Count > 12 ? ", ..." : "")}.");
+        var next = 0;
+        return new OfferQueue(() =>
+        {
+            var g = list[next++ % list.Count];
+            var name = Path.GetFileNameWithoutExtension(g.File);
+            return new TradeOffer(g.Name, $"Chosen {g.Name} Lv. {g.Pk.CurrentLevel} ({name})", "chosen " + name, g.Pk.Clone());
         });
     }
 }
