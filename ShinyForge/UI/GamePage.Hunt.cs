@@ -94,7 +94,10 @@ public sealed partial class GamePage
         _profileLabel = Info("", Skin.Gold);
         var profiles = new FancyButton("Hunt profiles", Skin.GlyphSparkle, Skin.PanelHi);
         profiles.Click += (_, _) => new HuntProfilesWindow(_game.Id).Show(Dialogs.Owner(this)!);
-        var row = Skin.Wrap(profiles);
+        // everything about the wild Pokémon in front of you (Antique Sinistea, Artisan Poltchageist, shiny, IVs...)
+        var viewer = new FancyButton("Encounter viewer", Skin.GlyphInfo, Skin.PanelHi);
+        viewer.Click += async (_, _) => await OpenEncounterViewer();
+        var row = Skin.Wrap(profiles, viewer);
         if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
         {
             // play the 3DS from the computer (Luma3DS's InputRedirection)
@@ -109,6 +112,20 @@ public sealed partial class GamePage
         card.Body.Children.Add(_profileLabel);
         RefreshProfileLabel();
         _poll.Tick += (_, _) => RefreshProfileLabel();
+    }
+
+    private async Task OpenEncounterViewer()
+    {
+        if (EncounterReader.Unsupported(_game) is { } why) { await Dialogs.Info(this, why, "Encounter viewer"); return; }
+        if (_game.Platform == Platform.Switch)
+        {
+            if (!await IpPrompt.EnsureSwitch(this)) return;
+            var s = AppSettings.Current;
+            new EncounterViewerWindow(_game, () => EncounterReader.Open(_game, s.SwitchIP, s.SwitchPort, "")).Show(Dialogs.Owner(this)!);
+            return;
+        }
+        if (await IpPrompt.GetChecked3DS(this) is not { } ip) return;
+        new EncounterViewerWindow(_game, () => EncounterReader.Open(_game, "", 0, ip)).Show(Dialogs.Owner(this)!);
     }
 
     private void RefreshProfileLabel()

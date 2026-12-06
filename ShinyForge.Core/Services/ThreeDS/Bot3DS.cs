@@ -56,6 +56,7 @@ public sealed class Bot3DS
     private void Say(string s) => Log?.Invoke(s);
 
     private ShinyForgeLink? _link;
+    private bool _watchOnly;
     private void OnLinkMessage(string msg) { Say(msg); AppPaths.Log("3DS bot: " + msg); }
 
     // ------------------------------------------------------------------ watching the 3DS (3DS Capture)
@@ -79,8 +80,10 @@ public sealed class Bot3DS
     }
 
     // ------------------------------------------------------------------ connection
-    public Game3DS Connect(string? preferredGameId = null)
+    /// <param name="watchOnly">Only read memory (the encounter viewer): no input is sent and a closed game isn't opened.</param>
+    public Game3DS Connect(string? preferredGameId = null, bool watchOnly = false)
     {
+        _watchOnly = watchOnly;
         Say($"Connecting to the 3DS at {_o.Host}...");
         // ShinyForge Link (our 3DS sysmodule) when it runs: acknowledged, console-timed input and memory reads that never
         // pause the game. Otherwise stock Rosalina: InputRedirection (UDP) + the debugger.
@@ -97,17 +100,17 @@ public sealed class Bot3DS
             link.ConnectionChanged += OnLinkMessage;
             if (!st.InputRedirectionOn)
                 Warn("Rosalina's InputRedirection is off on the 3DS, so button presses won't arrive. Open Rosalina (L + Down + Select) → InputRedirection.");
-            _input = new InputRedirection(_o.Host, link);
+            if (!watchOnly) _input = new InputRedirection(_o.Host, link);
             _gdb = new LinkMemory(link, ownsLink: true);
         }
         else
         {
-            _input = new InputRedirection(_o.Host);
+            if (!watchOnly) _input = new InputRedirection(_o.Host);
             var gdb = new LumaGdb(_o.Host);
             _gdb = gdb;
             gdb.Connect();
         }
-        _input.ReleaseAll();
+        _input?.ReleaseAll();
         var procs = _gdb.ListProcesses();
         Game = Games3DS.Detect(procs, preferredGameId)
                ?? throw new InvalidOperationException("No supported Pokémon game is running on the 3DS (X/Y, ORAS, Sun/Moon, US/UM). " +
@@ -130,6 +133,8 @@ public sealed class Bot3DS
         var list = string.Join(", ", procs.Select(p => $"{p.Name}({p.Pid})"));
         AppPaths.Log("3DS bot: processes: " + list);
         if (TryFindVirtualConsole(procs)) return;
+        if (_watchOnly)
+            throw new InvalidOperationException($"Couldn't find {Game!.Name}'s memory on the 3DS - start the game and CONTINUE into your save (with a Pokémon in your party), then try again.");
 
         OpenGameFromHome();
         if (TryFindVirtualConsole(_gdb!.ListProcesses())) return;

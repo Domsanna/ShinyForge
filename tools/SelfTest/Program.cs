@@ -2280,6 +2280,223 @@ if (tests.Contains("stoptargets"))
         }
 }
 
+if (tests.Contains("pk9hits"))
+{
+    // Decodes a memory-search hit list (one JSON per line: chain, addr, enc = encrypted PK9 hex) with PKHeX.
+    var file = Environment.GetEnvironmentVariable("PK9HITS") ?? Path.Combine(work, "hits.txt");
+    foreach (var line in File.ReadLines(file))
+    {
+        var j = System.Text.Json.JsonDocument.Parse(line).RootElement;
+        var raw = Convert.FromHexString(j.GetProperty("enc").GetString()!);
+        if (raw.Length < 0x158) raw = raw.Concat(new byte[0x158 - raw.Length]).ToArray();
+        var pk = new PK9(raw);
+        var chain = string.Join(",", j.GetProperty("chain").EnumerateArray().Select(x => "0x" + x.GetInt64().ToString("X")));
+        Console.WriteLine($"{EncounterReader.Headline(pk)}  OT '{pk.OriginalTrainerName}' TID {pk.DisplayTID} EC {pk.EncryptionConstant:X8} valid {pk.ChecksumValid}  @{j.GetProperty("addr").GetInt64():X}  [{chain}]");
+    }
+}
+
+if (tests.Contains("enclive"))
+{
+    // REAL HARDWARE, read only: SelfTest <work> enclive [game id] - reads the wild Pokémon of the game running on the Switch
+    // (the game id only picks the page; the reader follows the running title).
+    var gameId = tests.FirstOrDefault(t => t.StartsWith("sw_")) ?? "sw_sword";
+    var st = AppSettings.Current;
+    Console.WriteLine($"Switch {st.SwitchIP}:{st.SwitchPort}");
+    using var reader = EncounterReader.Open(GameCatalog.Get(gameId), st.SwitchIP, st.SwitchPort, st.ThreeDSIP, Console.WriteLine);
+    Console.WriteLine("Source: " + reader.Source);
+    var snap = reader.Read();
+    foreach (var s in snap.Slots)
+    {
+        Console.WriteLine($"   [{s.Where}] {EncounterReader.Headline(s.Pokemon, s.Partial)}");
+        foreach (var (l, v) in EncounterReader.Details(s.Pokemon, s.Partial)) Console.WriteLine($"        {l}: {v}");
+    }
+    foreach (var n in snap.Notes) Console.WriteLine("   note: " + n);
+    Check(true, $"live read: {snap.Slots.Count} Pokémon");
+}
+
+if (tests.Contains("encviewer"))
+{
+    // Offline: a fake sys-botbase serves real encrypted Pokémon at each game's addresses; the encounter viewer's readers must
+    // find them (Antique Sinistea in Sword, Artisan Poltchageist in Scarlet's map list, ...).
+    var heap = new List<(ulong At, byte[] Data)>();
+    var abs = new List<(ulong At, byte[] Data)>();
+    var main = new List<(ulong At, byte[] Data)>();
+    var mainPtr = new Dictionary<ulong, ulong>();
+    var absPtr = new Dictionary<ulong, ulong>();
+    ulong fresh = 0x9000000000;
+    // a pointer chain as real memory: main+c[0] -> node, node+c[i] -> next node, the last node + c[^1] = target
+    void Ptr(long[] c, ulong target)
+    {
+        if (c.Length == 2) { mainPtr[(ulong)c[0]] = target - (ulong)c[1]; return; }
+        if (!mainPtr.TryGetValue((ulong)c[0], out var cur)) { cur = fresh; fresh += 0x100000; mainPtr[(ulong)c[0]] = cur; }
+        for (int i = 1; i < c.Length - 1; i++)
+        {
+            var slot = cur + (ulong)c[i];
+            if (i == c.Length - 2) { absPtr[slot] = target - (ulong)c[^1]; break; }
+            if (!absPtr.TryGetValue(slot, out var nxt)) { nxt = fresh; fresh += 0x100000; absPtr[slot] = nxt; }
+            cur = nxt;
+        }
+    }
+    var title = "";
+    byte[] Mem(List<(ulong At, byte[] Data)> space, ulong a, int n)
+    {
+        var r = new byte[n];
+        foreach (var (at, d) in space)
+            for (int i = 0; i < n; i++)
+                if (a + (ulong)i >= at && a + (ulong)i < at + (ulong)d.Length) r[i] = d[a + (ulong)i - at];
+        return r;
+    }
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    _ = Task.Run(() =>
+    {
+        while (true)
+        {
+            System.Net.Sockets.TcpClient c;
+            try { c = listener.AcceptTcpClient(); } catch { return; }
+            _ = Task.Run(() =>
+            {
+                using var _c = c;
+                using var st = c.GetStream();
+                using var r = new StreamReader(st);
+                void W(string s) { var b = System.Text.Encoding.ASCII.GetBytes(s + "\n"); st.Write(b, 0, b.Length); }
+                string? line;
+                try
+                {
+                    while ((line = r.ReadLine()) != null)
+                    {
+                        var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        if (p.Length == 0) continue;
+                        ulong Hex(string s) => Convert.ToUInt64(s[2..], 16);
+                        switch (p[0])
+                        {
+                            case "getTitleID": W(title); break;
+                            case "getVersion": W("2.5"); break;
+                            case "isProgramRunning": W("01"); break;
+                            case "peek": W(Convert.ToHexString(Mem(heap, Hex(p[1]), int.Parse(p[2])))); break;
+                            case "peekAbsolute": W(Convert.ToHexString(p[2] == "8" && absPtr.TryGetValue(Hex(p[1]), out var pa) ? BitConverter.GetBytes(pa) : Mem(abs, Hex(p[1]), int.Parse(p[2])))); break;
+                            case "peekMain": W(Convert.ToHexString(p[2] == "8" && mainPtr.TryGetValue(Hex(p[1]), out var pm) ? BitConverter.GetBytes(pm) : Mem(main, Hex(p[1]), int.Parse(p[2])))); break;
+                            case "pointerAll": break; // like sys-botbase-cpp on a broken chain: no answer at all
+                        }
+                    }
+                }
+                catch (IOException) { }
+            });
+        }
+    });
+    AppSettings.Current.SwitchConnection = "WiFi";
+    var rnd = new Random(7);
+    T Make<T>(T pk, ushort species, byte form, bool shiny) where T : PKM
+    {
+        pk.Species = species; pk.Form = form; pk.CurrentLevel = 20; pk.EncryptionConstant = (uint)rnd.Next(); pk.PID = (uint)rnd.Next();
+        pk.TID16 = 12345; pk.SID16 = 54321; pk.Nature = PKHeX.Core.Nature.Timid; pk.IV_HP = 31; pk.IV_SPE = 31; pk.IV_ATK = 3;
+        pk.Move1 = 1; pk.Language = 2; pk.Gender = 1;
+        if (pk is IScaledSize3 s3) s3.Scale = 255;
+        if (shiny) pk.SetShiny();
+        pk.RefreshChecksum();
+        return pk;
+    }
+    EncounterSnapshot ReadFor(string gameId)
+    {
+        using var reader = EncounterReader.Open(GameCatalog.Get(gameId), "127.0.0.1", port, "");
+        var snap = reader.Read();
+        foreach (var s in snap.Slots)
+        {
+            Console.WriteLine($"   [{s.Where}] {EncounterReader.Headline(s.Pokemon, s.Partial)}");
+            foreach (var (l, v) in EncounterReader.Details(s.Pokemon, s.Partial)) Console.WriteLine($"        {l}: {v}");
+        }
+        foreach (var n in snap.Notes) Console.WriteLine("   note: " + n);
+        return snap;
+    }
+    static byte[] EncParty(PKM pk) { var b = new byte[pk.SIZE_PARTY]; pk.WriteEncryptedDataParty(b); return b; }
+    static byte[] EncStored(PKM pk) { var b = new byte[pk.SIZE_STORED]; pk.WriteEncryptedDataStored(b); return b; }
+    void Reset() { heap.Clear(); abs.Clear(); main.Clear(); mainPtr.Clear(); absPtr.Clear(); }
+
+    // Sword: shiny Antique Sinistea in the wild battle slot + one Antique Sinistea walking on the map
+    Reset(); title = "0100ABF008968000";
+    var sin = Make(new PK8(), 854, 1, true);
+    heap.Add((0x8FEA3648, EncParty(sin)));
+    var ow = new byte[192];
+    BitConverter.GetBytes((ushort)854).CopyTo(ow, 0); BitConverter.GetBytes((ushort)1).CopyTo(ow, 2); BitConverter.GetBytes((ushort)1).CopyTo(ow, 6);
+    ow[8] = 10; ow[12] = 1; ow[22] = 255; ow[0x39] = 255; BitConverter.GetBytes((ushort)506).CopyTo(ow, 0x30);
+    heap.Add((0x4505B640, ow));
+    var sw = ReadFor("sw_sword");
+    Check(sw.Slots.Count == 2 && sw.Slots[0].Pokemon is { Species: 854, Form: 1, IsShiny: true } && EncounterReader.IsRareForm(sw.Slots[0].Pokemon),
+          "Sword: shiny Antique Sinistea in the wild battle");
+    Check(sw.Slots.Count == 2 && sw.Slots[1] is { Partial: true, Pokemon: { Species: 854, Form: 1, IsShiny: true } }, "Sword: Antique Sinistea walking on the map");
+    Check(EncounterReader.FormName(sin).Contains("Antique"), $"form name says Antique ({EncounterReader.FormName(sin)})");
+
+    // Scarlet: Artisan + Counterfeit Poltchageist in the encrypted Overworld block
+    Reset(); title = "0100A3D008C5C000";
+    const uint owKey = 0x173304D8;
+    var payload = new byte[20 * 0x1D4];
+    var art = Make(new PK9(), 1012, 1, false);
+    var cnt = Make(new PK9(), 1012, 0, false);
+    EncStored(art).CopyTo(payload, 0);
+    EncStored(cnt).CopyTo(payload, 3 * 0x1D4);
+    var block = new byte[5 + payload.Length];
+    block[0] = 4; BitConverter.GetBytes((uint)payload.Length).CopyTo(block, 1); payload.CopyTo(block, 5);
+    var xr = new SCXorShift32(owKey);
+    for (int i = 0; i < block.Length; i++) block[i] ^= xr.Next();
+    const ulong baseAddr = 0x8000001000, table = 0x8000002000, blockAt = 0x8000010000;
+    Ptr(new long[] { 74666200, 216, 0, 0, 48, 0 }, baseAddr);
+    var range = new byte[16]; BitConverter.GetBytes(table).CopyTo(range, 0); BitConverter.GetBytes(table + 5 * 48).CopyTo(range, 8);
+    abs.Add((baseAddr + 8, range));
+    var keys = new uint[] { 0x01000000, 0x10000000, owKey, 0x20000000, 0x30000000 };
+    var tbl = new byte[5 * 48];
+    for (int i = 0; i < 5; i++) { BitConverter.GetBytes(keys[i]).CopyTo(tbl, i * 48); BitConverter.GetBytes(keys[i] == owKey ? blockAt : 0x9999UL).CopyTo(tbl, i * 48 + 8); }
+    abs.Add((table, tbl));
+    abs.Add((blockAt, block));
+    // a wild Pokémon left in a battle array (on 4.0.0 often an earlier battle's) is not shown: only the map list is read
+    var svBattle = Make(new PK9(), 1013, 1, true);
+    var battleArr = new byte[0x150 * 7 + 0x158];
+    EncParty(svBattle).CopyTo(battleArr, 0x150);
+    Ptr(new long[] { 0x4734DE8, 0x1B0, 0x160, 0 }, 0x8000030000); abs.Add((0x8000030000, battleArr));
+    var sv = ReadFor("sw_scarlet");
+    Check(sv.Slots.Count == 2 && sv.Slots.All(s => s.Where.StartsWith("On the map")) && sv.Slots.Count(s => EncounterReader.IsRareForm(s.Pokemon)) == 1 && sv.Slots.All(s => s.Pokemon.Species == 1012),
+          "Scarlet: map list holds one Artisan and one Counterfeit Poltchageist (no battle Pokémon read)");
+    Check(EncounterReader.FormName(art).Contains("Artisan"), $"form name says Artisan ({EncounterReader.FormName(art)})");
+
+    // Shining Pearl: pointer chain to the battle PB8
+    Reset(); title = "010018E011D92000";
+    Ptr(new long[] { 82251720, 32, 152, 0, 32 }, 0x8000005000);
+    abs.Add((0x8000005000, EncParty(Make(new PB8(), 403, 0, true))));
+    var sp = ReadFor("sw_sp");
+    Check(sp.Slots.Count == 1 && sp.Slots[0].Pokemon is { Species: 403, IsShiny: true }, "Shining Pearl: shiny Shinx in battle");
+
+    // Legends: Arceus: battle chain + 2 nearby (one is the battle one again)
+    Reset(); title = "01001F5010DFA000";
+    var a1 = Make(new PA8(), 399, 0, false); a1.IsAlpha = true; a1.RefreshChecksum();
+    var a2 = Make(new PA8(), 396, 0, true);
+    Ptr(new long[] { 69889792, 208, 184, 768, 112, 96, 152, 16, 0 }, 0x8000007000); abs.Add((0x8000007000, EncStored(a1)));
+    Ptr(new long[] { 69889792, 152, 144, 16, 88, 0 }, 0x8000007000);
+    Ptr(new long[] { 69889792, 152, 240, 16, 88, 0 }, 0x8000008000); abs.Add((0x8000008000, EncStored(a2)));
+    var la = ReadFor("sw_pla");
+    Check(la.Slots.Count == 2 && la.Slots[0].Pokemon is IAlpha { IsAlpha: true } && la.Slots[1].Pokemon.IsShiny, "Legends: Arceus: alpha Bidoof in battle + shiny Starly nearby (no duplicate)");
+
+    // Let's Go Eevee: battle slot in main + last map spawn
+    Reset(); title = "0100187003A36000";
+    main.Add((0x163EDC0, EncParty(Make(new PB7(), 25, 0, false))));
+    heap.Add((0x419BB180, BitConverter.GetBytes((ushort)133))); heap.Add((0x419BB184, BitConverter.GetBytes((ushort)2)));
+    var lg = ReadFor("sw_lge");
+    Check(lg.Slots.Count == 1 && lg.Slots[0].Pokemon.Species == 25 && lg.Notes.Any(n => n.Contains("Eevee") && n.Contains("SHINY")), "Let's Go: Pikachu in battle + shiny Eevee spawn");
+
+    // LeafGreen (Switch)
+    Reset(); title = "010034D02340E000";
+    heap.Add((0x120C028, EncParty(Make(new PK3(), 386, 0, true))));
+    var frlg = ReadFor("sw_frlg_lg");
+    Check(frlg.Slots.Count == 1 && frlg.Slots[0].Pokemon is { Species: 386, IsShiny: true }, "LeafGreen: shiny Deoxys in battle");
+
+    // nothing in battle: a clear note, no crash
+    Reset(); title = "0100ABF008968000";
+    var empty = ReadFor("sw_shield");
+    Check(empty.Slots.Count == 0 && empty.Notes.Count > 0, "Shield with nothing in memory: a note, no Pokémon");
+    Check(EncounterReader.Unsupported(GameCatalog.Get("sw_za")) != null && EncounterReader.Unsupported(GameCatalog.Get("nds_platinum")) != null &&
+          EncounterReader.Unsupported(GameCatalog.Get("sw_scarlet")) == null, "unsupported games say why (Z-A, DS cartridges)");
+    listener.Stop();
+}
+
 if (tests.Contains("sysbotproto"))
 {
     // Offline: a fake sys-botbase on localhost answers like 2.x (error lines + blank line) and 3.x ("0"); the session must

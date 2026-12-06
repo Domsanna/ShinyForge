@@ -181,6 +181,29 @@ internal sealed class SysBotSession : IDisposable
         return reply != null && reply.Length == size ? reply : null;
     }
 
+    /// <summary>
+    /// Several absolute reads in ONE request (sys-botbase "peekAbsoluteMulti"), the answers back to back; null when it fails.
+    /// Keep it to about 10 reads of 0x500 bytes: sys-botbase-cpp has a fixed 3 MB heap and stops answering after big requests.
+    /// </summary>
+    public byte[]? PeekAbsoluteMulti(IReadOnlyList<(ulong Address, int Size)> reads)
+    {
+        var total = reads.Sum(r => r.Size);
+        var reply = _link.Request("peekAbsoluteMulti" + string.Concat(reads.Select(r => $" 0x{r.Address:X} {r.Size}")), SysBotReply.Bytes);
+        return reply != null && reply.Length == total ? reply : null;
+    }
+
+    /// <summary>The game's main module and heap start (absolute), or 0 when sys-botbase doesn't say.</summary>
+    public ulong MainBase() => HexValue("getMainNsoBase");
+    public ulong HeapBase() => HexValue("getHeapBase");
+
+    private ulong HexValue(string cmd)
+    {
+        var reply = _link.Request(cmd, SysBotReply.Value);
+        if (reply == null) return 0;
+        if (_link.IsUsb) return reply.Length >= 8 ? BinaryPrimitives.ReadUInt64LittleEndian(reply) : 0;
+        return ulong.TryParse(Encoding.ASCII.GetString(reply).Trim(), System.Globalization.NumberStyles.HexNumber, null, out var a) ? a : 0;
+    }
+
     /// <summary>Bytes from the game's main module (sys-botbase "peekMain"), or null.</summary>
     public byte[]? PeekMain(ulong offset, int size)
     {

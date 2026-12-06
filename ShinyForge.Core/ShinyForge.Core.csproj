@@ -23,5 +23,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ShinyForge" />
     <InternalsVisibleTo Include="SelfTest" />
+    <InternalsVisibleTo Include="SwitchProbe" />
   </ItemGroup>
 </Project>

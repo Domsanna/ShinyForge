@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **Encounter viewer.** A new button on every game's Shiny Hunt card opens a window that reads the wild Pokémon live from the game's memory and shows everything about it: species and form, shiny, gender, level, nature, ability, IVs, EVs, stats, moves, Tera Type, alpha, marks, size and more. It is made for spotting **Antique** Sinistea / Polteageist (Sword/Shield) and **Artisan** Poltchageist / Sinistcha (Scarlet/Violet), which get a green line and an alert sound.
+  - Switch: FireRed/LeafGreen, Let's Go, Sword/Shield (battle + Pokémon walking on the map), BD/SP, Legends: Arceus (battle + nearby), Scarlet/Violet (every Pokémon spawned around you, with its form - the game refreshes that list on every save, and with Auto Save on it saves after every battle; **Save & read the map** saves now. The Pokémon you're battling is one of them; Scarlet/Violet's battle Pokémon itself isn't read, because on 4.0.0 the game keeps it somewhere new in every battle). 3DS: X/Y to Ultra Sun/Ultra Moon and Virtual Console Red to Crystal.
+  - Read only: it never presses anything except when you click **Save & read the map**. Watch live, a session list and sound alerts for shiny, rare form, or alpha / mark / Mini / Jumbo.
+  - Legends: Z-A and DS / GBA cartridges can't be read; the button explains why.
+- **SwitchProbe** (`tools/SwitchProbe`, for developers): finds and checks the memory offsets ShinyForge reads, through ShinyForge's own sys-botbase connection - Pokémon scans, pointer snapshots and offline pointer-path search across two snapshots, live chain checks, button/stick input and a keep-awake.
+
 ## 2.2.0
 
 ### Added

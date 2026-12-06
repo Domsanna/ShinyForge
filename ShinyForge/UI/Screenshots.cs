@@ -76,6 +76,7 @@ public static class Screenshots
             await Window(new HealthWindow(), Path.Combine(dir, "5_health.png"), log);
             await Window(new BackupsWindow(), Path.Combine(dir, "5_backups.png"), log);
             await Window(new PokeldnWindow(), Path.Combine(dir, "5_pokeldn.png"), log, 8000);
+            await Window(new EncounterViewerWindow(GameCatalog.Get("sw_sword"), () => new DemoEncounters()), Path.Combine(dir, "6_encounter_viewer.png"), log, 2500);
             log.Add("ALL SCREENS RENDERED");
         }
         catch (Exception e) { log.Add("FAILED: " + e); }

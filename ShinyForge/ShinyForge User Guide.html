@@ -313,6 +313,18 @@
     <li><b>Shiny</b> means shiny the way <b>Pokémon Bank</b> sees it after Poké Transporter, which uses the Gold/Silver rule. Defense, Speed and Special DVs must all be 10, and Attack must be 2, 3, 6, 7, 10, 11, 14 or 15. Red, Blue and Yellow never show shinies in the game itself, but a Pokémon with those DVs comes out shiny in Bank.</li>
   </ul>
 
+  <h3 id="encounter-viewer">Encounter viewer: everything about the wild Pokémon in front of you</h3>
+  <p>The <b>Encounter viewer</b> button on every game's Shiny Hunt card opens a window that reads the wild Pokémon straight from the game's memory, the same way the hunts do, and shows everything about it: species and <b>form</b>, shiny (star or square), gender, level, nature, ability, IVs, EVs, stats, moves, held item, Tera Type, alpha, Gigantamax Factor, encounter marks, size (Mini / Jumbo), PID and more. It only reads; it never presses a button on its own. It's made for things the game barely shows, like <b>Antique</b> Sinistea / Polteageist (Sword/Shield) and <b>Artisan</b> Poltchageist / Sinistcha (Scarlet/Violet): the rare form gets a green ✔ line and a sound.</p>
+  <ul>
+    <li><b>Watch live</b> reads every 2 seconds. Each new Pokémon is added to <b>This session</b> on the right (gold = shiny, green = Antique / Artisan form). Pick which finds play the alert sound: shiny, Antique / Artisan form, or alpha / mark / Mini / Jumbo size.</li>
+    <li><b>Sword / Shield:</b> the Pokémon in the current (or last) wild battle, or the legendary / static one, plus the Pokémon <b>walking on the map</b> (species, form, shiny, nature, ability, mark, brilliant aura). Their IVs are only rolled when the battle starts.</li>
+    <li><b>Scarlet / Violet:</b> the <b>Pokémon spawned around you</b> with all their data, form included - the one you walk into is one of them. The list is as of the game's last save; with <b>Auto Save</b> on, the game saves after every battle. <b>Save &amp; read the map</b> saves now (X, R, A, B; it asks first; stand in the overworld with no menu open). The Pokémon you're battling isn't read on its own: Scarlet/Violet keep it somewhere new in memory for every battle. Look it up in the map list - it was spawned on the map before you walked into it.</li>
+    <li><b>Brilliant Diamond / Shining Pearl, Let's Go</b> (plus the last Pokémon that appeared on the map and whether it was shiny), <b>Legends: Arceus</b> (the battle plus the Pokémon near you), <b>FireRed / LeafGreen on the Switch</b>: the current or last battle.</li>
+    <li><b>3DS:</b> X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon and the Virtual Console Red to Crystal, through ShinyForge Link or Rosalina's debugger.</li>
+    <li><b>Not possible:</b> Legends: Z-A (nobody has found where it keeps wild Pokémon yet) and DS / GBA cartridges on a 3DS (Luma3DS can't read their memory). The button says so.</li>
+    <li>Memory locations come from SysBot.NET, Sys-EncounterBot.NET, PokeViewer.NET and NotForkBot.NET; they fit the latest game versions (Sword/Shield 1.3.2, BD/SP 1.3.0, Legends: Arceus 1.1.1, Scarlet/Violet 4.0.0).</li>
+  </ul>
+
   <div class="callout"><strong>Shiny after moving up to later games</strong>A game's Pokédex shows, for each Pokémon you own:
     <ul>
       <li><b>Gen 1 / Gen 2:</b> its DVs, and whether it will be shiny in Pokémon Bank (the rule above).</li>
@@ -948,6 +960,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>makerom (Project_CTR)</td><td>3DSGuy (jakcron). MIT</td><td>Builds ShinyForge Link's <code>.cxi</code></td></tr>
     <tr><td>TPPFLUSH</td><td>hlixed (original), u93132 (fork used); thanks to TuxSH and Stary2001 for the clients it builds on. MIT</td><td>The packet layout of the <b>3DS controller</b> window (ShinyForge sends the packets itself).</td></tr>
     <tr><td>3DSShinyHunter</td><td>SirSnorealot. GPL-2.0</td><td>Reference for the InputRedirection and debugger protocols and 3DS memory layout</td></tr>
+    <tr><td>PokeViewer.NET &amp; NotForkBot.NET</td><td>zyro670 and contributors. GPL-3.0 / AGPL-3.0</td><td>Where the games keep their wild Pokémon (Let's Go, BD/SP, Legends: Arceus, Sword/Shield map Pokémon, Scarlet/Violet map list), re-implemented in the Encounter viewer</td></tr>
     <tr><td>PKMN-NTR</td><td>drgoku282 and contributors</td><td>3DS game memory offsets</td></tr>
     <tr><td>pret disassemblies (pokered, pokeyellow, pokegold, pokecrystal)</td><td>The pret contributors</td><td>The Game Boy RAM addresses of the Virtual Console games</td></tr>
     <tr><td>Pokebot-3ds</td><td>SHGliscor</td><td>Reference for 3DS hunting</td></tr>
