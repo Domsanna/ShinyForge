@@ -24,7 +24,9 @@ public sealed class EventTradeRunner
     public int Successes { get; private set; }
     public int Attempts { get; private set; }
 
-    public static string OutputDir => Directory.CreateDirectory(Path.Combine(OsInfo.DocumentsDir, "ShinyForge", "Event Trades")).FullName;
+    public static string OutputDir => Directory.CreateDirectory(OutputDirOverride ?? Path.Combine(OsInfo.DocumentsDir, "ShinyForge", "Event Trades")).FullName;
+    /// <summary>Tests only: keeps their files out of the user's Documents.</summary>
+    internal static string? OutputDirOverride { get; set; }
     public static string TradeLog => Path.Combine(OutputDir, "trades.csv");
 
     private void Say(string s) { Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {s}"); AppPaths.Log("Event trade bot: " + s); }
@@ -52,15 +54,14 @@ public sealed class EventTradeRunner
     {
         if (!Enum.TryParse<GameVersion>(o.Game, out var version) || !TradeGames.For(version).CanTrade)
             throw new InvalidOperationException("Choose a game the bot can trade in.");
-        var events = Selected(o, version);
-        if (events.Count == 0) throw new InvalidOperationException("No events match your choices - pick other regions or events.");
+        if (!o.Giveaway && !o.DexTrade && Selected(o, version).Count == 0) throw new InvalidOperationException("No events match your choices - pick other regions or events.");
         var fixedCode = string.IsNullOrWhiteSpace(o.LinkCode) ? (int?)null : ParseCode(o.LinkCode)
                         ?? throw new InvalidOperationException("The Link Trade code must have 8 digits (or leave it blank for a random code per trade).");
 
         if (!o.Online)
         {
             if (!TradeGames.For(version).Board) throw new InvalidOperationException($"Pokémon {TradeGames.Name(version)} can't be traded over local wireless.");
-            new BoardDistributor(o, version, events, fixedCode, Say, s => Status?.Invoke(s), r => { Write(r); if (r.Success) Successes++; Attempts++; Traded?.Invoke(r); })
+            new BoardDistributor(o, version, fixedCode, Say, s => Status?.Invoke(s), r => { Write(r); if (r.Success) Successes++; Attempts++; Traded?.Invoke(r); })
                 .Run(ct);
             return;
         }
@@ -76,10 +77,15 @@ public sealed class EventTradeRunner
         var need = TradeGames.For(version).GameVersion;
         if (gameVer != null && need != null && gameVer != need)
             throw new InvalidOperationException($"The game is on update {gameVer}; the trade bot only knows update {need}'s memory layout. Update the game to {need}.");
-        Say($"Pokémon {TradeGames.Name(version)} {gameVer ?? "(update unknown)"} running - {events.Count} event(s) to give out in online trades.");
+        Say($"Pokémon {TradeGames.Name(version)} {gameVer ?? "(update unknown)"} running - giving out " +
+            (o.DexTrade ? "the whole Pokédex" : o.Giveaway ? "random giveaway Pokémon" : $"{Selected(o, version).Count} event(s)") + " in online trades" +
+            (o.TouchTrade && !o.DexTrade ? ", touch trades on." : "."));
         game.Init();
+        game.TouchTrade = o.TouchTrade && !o.DexTrade;
+        game.BackSeconds = o.WaitSeconds;
         var trainer = game.ReadTrainer() ?? FallbackTrainer(o, version);
         Say($"Bot trainer: {trainer.OT} (cards without their own OT get this one).");
+        var offers = o.DexTrade ? null : OfferQueue.Create(o, version, trainer, Say);
 
         // box 1 slot 1 holds the Pokémon to send - keep the user's own Pokémon and put it back afterwards
         var original = game.ReadSlotRaw();
@@ -90,44 +96,34 @@ public sealed class EventTradeRunner
             Say("Saved what was in box 1 slot 1 (put back when the bot stops): " + Path.GetFileName(backup));
         }
 
-        var generated = new Dictionary<string, PKM>();
-        var order = o.RandomOrder ? events.OrderBy(_ => Random.Shared.Next()).ToList() : events.ToList();
-        var index = 0;
-        var filter = Filter(o);
         HealthMonitor.Clear(Feature);
         try
         {
+            if (o.DexTrade) { DexOnline(o, version, game, fixedCode, ct); return; }
             while (!ct.IsCancellationRequested && (o.MaxTrades <= 0 || Successes < o.MaxTrades))
             {
-                var e = order[index % order.Count];
-                if (!generated.TryGetValue(e.Key, out var pk))
-                {
-                    pk = EventCatalog.Generate(e, version, trainer, EventCatalog.LanguageFor(e, filter), out var problem)!;
-                    if (pk == null)
-                    {
-                        Say($"Skipped {e}: PKHeX says it isn't legal ({problem}).");
-                        order.Remove(e);
-                        if (order.Count == 0) throw new InvalidOperationException("None of the chosen events could be made legal.");
-                        continue;
-                    }
-                    generated[e.Key] = pk;
-                }
+                var offer = offers!.Next();
                 var code = fixedCode ?? RandomCode();
                 Attempts++;
-                Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - giving out {e.SpeciesName}{(e.Shiny ? " ★" : "")} ({e.Title})");
-                Say($"Trade {Attempts}: {e} with code {code / 10000:0000} {code % 10000:0000}.");
-                var result = game.Trade(pk.Clone(), code, o.WaitSeconds, ct);
-                var record = new TradeRecord(DateTime.Now, e.ToString(), $"{code:00000000}", result.Success, result.Message, result.Received?.OriginalTrainerName);
+                Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - giving out {offer.Name}" + (o.TouchTrade ? " (touch trades on)" : ""));
+                Say($"Trade {Attempts}: {offer.Label} with code {code / 10000:0000} {code % 10000:0000}.");
+                var result = game.Trade(offer.Pk.Clone(), code, o.WaitSeconds, ct);
+                var record = new TradeRecord(DateTime.Now, offer.Label, $"{code:00000000}", result.Success, result.Back ?? result.Message, result.Received?.OriginalTrainerName);
                 Write(record);
                 Traded?.Invoke(record);
                 if (result.Success)
                 {
                     Successes++;
-                    index++;
-                    Say($"Traded! {e.SpeciesName} went to {result.Received?.OriginalTrainerName ?? "someone"} ({Successes} so far).");
-                    if (o.KeepReceived && result.Received is { } got) SaveReceived(got);
+                    Say($"Traded! {offer.Name} went to {result.Received?.OriginalTrainerName ?? "someone"} ({Successes} so far).");
+                    if (result.Back != null) Say(result.Back);
+                    // what the bot ends up with: the player's Pokémon, or (touch trade) what they sent back for it
+                    if (o.KeepReceived && (result.Kept ?? result.Received) is { } got) SaveReceived(got);
                 }
-                else Say(result.Message);
+                else
+                {
+                    offers.PutBack(offer);
+                    Say(result.Message);
+                }
                 if (result.Fatal) throw new InvalidOperationException(result.Message);
             }
         }
@@ -140,6 +136,46 @@ public sealed class EventTradeRunner
             catch (Exception ex) { Say("Couldn't put box 1 slot 1 back: " + ex.Message + " - the backup file is in the Event Trades folder."); }
             Status?.Invoke($"Stopped - {Successes} successful trade(s) of {Attempts}.");
         }
+    }
+
+    /// <summary>
+    /// The Pokédex trade over sys-botbase: one Link Trade the player stays in, the bot writing the next species into box 1 slot 1
+    /// after every trade (TradeRoutine.Chain); if the player leaves, the next Link Trade carries on where it was.
+    /// </summary>
+    private void DexOnline(EventTradeOptions o, GameVersion v, TradeRoutine game, int? fixedCode, CancellationToken ct)
+    {
+        var plan = BoardDistributor.DexPlan(o, v, Say, st => Status?.Invoke(st));
+        var progress = DexTrade.Progress.Load(v);
+        var offeringTheirs = false;
+        game.Chain = got =>
+        {
+            var gave = offeringTheirs ? "their own Pokémon" : plan[progress.Given].Name;
+            progress.Traded(v, plan, got, null, offeringTheirs);
+            Successes++;
+            var record = new TradeRecord(DateTime.Now, $"Pokédex trade: {gave}", "", true, "Traded", got.OriginalTrainerName);
+            Write(record);
+            Traded?.Invoke(record);
+            Say(progress.Returned ? $"The player's own Pokémon went back - Pokédex trade finished ({plan.Count} species)."
+                                  : $"Traded! {gave} went to {got.OriginalTrainerName} ({progress.Given} of {plan.Count} species).");
+            offeringTheirs = progress.GivingTheirs(plan);
+            Status?.Invoke(progress.Returned ? "Pokédex trade finished." : $"Pokédex trade: {progress.Given} of {plan.Count} species given");
+            return progress.Next(plan);
+        };
+        while (!ct.IsCancellationRequested && !progress.Returned)
+        {
+            offeringTheirs = progress.GivingTheirs(plan);
+            var next = progress.Next(plan) ?? throw new InvalidOperationException(
+                "Every species was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
+            var code = fixedCode ?? RandomCode();
+            Attempts++;
+            Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - Pokédex trade: {progress.Given} of {plan.Count} species given");
+            Say($"Pokédex trade with code {code / 10000:0000} {code % 10000:0000}: " +
+                (progress.Given == 0 ? "the player trades the Pokémon in their box 1 slot 1, then each one they get back for the next." : $"carrying on at species {progress.Given + 1}."));
+            var result = game.Trade(next, code, o.WaitSeconds, ct);
+            Say(result.Success ? result.Back ?? "Traded." : result.Message);
+            if (result.Fatal) throw new InvalidOperationException(result.Message);
+        }
+        if (progress.Returned) DexTrade.Progress.Reset(v);
     }
 
     internal static ITrainerInfo FallbackTrainer(EventTradeOptions o, GameVersion v)
@@ -201,6 +237,10 @@ internal static class Bytes
 /// <summary>How a trade ended.</summary>
 internal sealed record TradeOutcome(bool Success, string Message, PKM? Received = null, bool Fatal = false)
 {
+    /// <summary>Touch trade: how the trade back went (null = no trade back).</summary>
+    public string? Back { get; init; }
+    /// <summary>Touch trade: what the player sent in the trade back - the Pokémon the bot keeps.</summary>
+    public PKM? Kept { get; init; }
     public static TradeOutcome Ok(PKM received) => new(true, "Traded", received);
     public static TradeOutcome Fail(string why) => new(false, why);
 
@@ -218,6 +258,16 @@ internal abstract class TradeRoutine
     protected int Language = (int)LanguageID.English;
 
     protected TradeRoutine(SysBotSession s, GameVersion v, Action<string> say) { S = s; Version = v; Say = say; }
+
+    /// <summary>Touch trade: after each trade, trade the player's Pokémon back (evolved by this game if it evolves by trade).</summary>
+    public bool TouchTrade { get; set; }
+    /// <summary>How long the player has to start the trade back (seconds).</summary>
+    public int BackSeconds { get; set; } = 60;
+    /// <summary>
+    /// Pokédex trade: after every trade, gets what arrived and answers the next Pokémon to offer in the same trade box (null = the
+    /// run is over). Takes over from touch trades.
+    /// </summary>
+    public Func<PKM, PKM?>? Chain { get; set; }
 
     public static TradeRoutine? Create(GameVersion v, string? title, SysBotSession s, Action<string> say)
     {
@@ -245,6 +295,8 @@ internal abstract class TradeRoutine
     public abstract string State();
     /// <summary>Box 1 slot 1 as a Pokémon (null = empty or unreadable).</summary>
     public abstract PKM? ReadSlot();
+    /// <summary>Writes the Pokémon to offer into box 1 slot 1, in the format this game keeps there.</summary>
+    protected abstract void Inject(PKM pk);
 
     // ---------------------------------------------------------------- helpers
     protected void Click(string button, int waitMs) => S.Tap(button, Math.Max(0, waitMs - 160));
@@ -332,10 +384,40 @@ internal abstract class TradeRoutine
     /// </summary>
     protected TradeOutcome ConfirmTrade(PKM sent, Func<bool> partnerGone, int animationMs, Func<byte[]?> readSlotHead, Func<PKM?> readSlot, CancellationToken ct)
     {
+        var first = OneTrade(sent, partnerGone, animationMs, readSlotHead, readSlot, 25, ct);
+        if (!first.Success || first.Received is not { } got) return first;
+        if (Chain != null) return Chained(got, partnerGone, animationMs, readSlotHead, readSlot, ct);
+        if (!TouchTrade) return first;
+        return TradeBack(sent, got, partnerGone, animationMs, readSlotHead, readSlot, ct);
+    }
+
+    /// <summary>
+    /// Pokédex trade over sys-botbase: the player stays in the trade box, so after each trade the next Pokémon is written into box 1
+    /// slot 1 (where the one they sent arrived) and offered, until <see cref="Chain"/> says the run is over or the player leaves.
+    /// </summary>
+    private TradeOutcome Chained(PKM firstReceived, Func<bool> partnerGone, int animationMs, Func<byte[]?> readSlotHead, Func<PKM?> readSlot, CancellationToken ct)
+    {
+        var got = firstReceived;
+        var trades = 1;
+        while (Chain!(got) is { } next)
+        {
+            Inject(next);
+            Wait(500, ct);
+            var r = OneTrade(next, partnerGone, animationMs, readSlotHead, readSlot, Math.Max(25, BackSeconds), ct);
+            if (!r.Success || r.Received == null)
+                return TradeOutcome.Ok(firstReceived) with { Back = $"The trade box closed after {trades} trade(s) ({r.Message}) - the next trade carries on.", Kept = got };
+            got = r.Received;
+            trades++;
+        }
+        return TradeOutcome.Ok(firstReceived) with { Back = $"{trades} trade(s) in this trade box.", Kept = got };
+    }
+
+    private TradeOutcome OneTrade(PKM sent, Func<bool> partnerGone, int animationMs, Func<byte[]?> readSlotHead, Func<PKM?> readSlot, int tries, CancellationToken ct)
+    {
         var oldEc = readSlotHead();
         Click("A", 3000);
         var started = false;
-        for (var i = 0; i < 25 && !started; i++)
+        for (var i = 0; i < tries && !started; i++)
         {
             if (partnerGone()) return TradeOutcome.Fail("The other trainer left before the trade.");
             Click("A", 1000);
@@ -350,6 +432,40 @@ internal abstract class TradeRoutine
         if (got.EncryptionConstant == sent.EncryptionConstant && got.Species == sent.Species && got.PID == sent.PID)
             return TradeOutcome.Fail("The other trainer didn't complete the trade.");
         return TradeOutcome.Ok(got);
+    }
+
+    /// <summary>
+    /// Touch trade, still in the same trade with the same player: this game evolves a trade evolution it received in its own
+    /// animation (PKHeX's evolution data says whether it will), then the Pokémon - evolved or as it came - is offered back. The
+    /// player trades again to get it (offering any Pokémon, normally the one the bot gave), or leaves and keeps the bot's.
+    /// </summary>
+    private TradeOutcome TradeBack(PKM gave, PKM got, Func<bool> partnerGone, int animationMs, Func<byte[]?> readSlotHead, Func<PKM?> readSlot, CancellationToken ct)
+    {
+        var evo = TradeEvolution.Check(got, Version, botIsGame: true, botOffered: gave.Species);
+        var theirs = TradeEvolutionInfo.SpeciesName(got.Species);
+        Say("Touch trade: " + evo.Why + ".");
+        var back = got;
+        if (evo.OnBot)
+        {
+            // the evolution plays after the trade animation; A only speeds up its text (B would stop the evolution)
+            var until = DateTime.UtcNow.AddSeconds(45);
+            for (var i = 0; DateTime.UtcNow < until; i++)
+            {
+                if (readSlot() is { } now && now.Species == evo.IntoSpecies) { back = now; break; }
+                if (i >= 15) Click("A", 1500); else Wait(1000, ct);
+            }
+            Say(back.Species == evo.IntoSpecies ? $"{theirs} evolved into {evo.IntoName} on the bot's side."
+                                                : $"{theirs} didn't evolve on the bot's side - it goes back as it came.");
+        }
+        Say($"Trading {TradeEvolutionInfo.SpeciesName(back.Species)} back - the player trades again to get it, or leaves to keep the {TradeEvolutionInfo.SpeciesName(gave.Species)}.");
+        var r = OneTrade(back, partnerGone, animationMs, readSlotHead, readSlot, Math.Max(25, BackSeconds), ct);
+        var evolved = back.Species != got.Species ? $" as {TradeEvolutionInfo.SpeciesName(back.Species)}" : "";
+        var note = r.Success
+            ? $"Touch trade done: {theirs} went back{evolved}" +
+              (back.Species == got.Species && evo.OnPlayer ? $" and evolves into {evo.IntoName} on their screen" : "") +
+              $"; they sent {TradeEvolutionInfo.SpeciesName(r.Received!.Species)} for it."
+            : $"No trade back ({r.Message}) - the player keeps the {TradeEvolutionInfo.SpeciesName(gave.Species)} and the bot keeps their {TradeEvolutionInfo.SpeciesName(back.Species)}.";
+        return TradeOutcome.Ok(got) with { Back = note, Kept = r.Success ? r.Received : back };
     }
 }
 
@@ -398,8 +514,7 @@ internal sealed class SwshTrade : TradeRoutine
     public override TradeOutcome Trade(PKM pk, int code, int waitSeconds, CancellationToken ct)
     {
         Connect(ct);
-        pk.ResetPartyStats();
-        S.Poke(BoxStart, Bytes.Party(pk));
+        Inject(pk);
         if (!OnOverworld()) { Exit(); if (!OnOverworld()) return TradeOutcome.Fail("Couldn't get back to the overworld - walk out of any menu in Sword/Shield."); }
         if (S.Peek(LinkTradeSearching, 1) is [1]) { Click("Y", 2000); for (var i = 0; i < 5; i++) Click("A", 1500); Click("B", 1500); Click("B", 1500); }
         Click("Y", 2000);
@@ -440,6 +555,8 @@ internal sealed class SwshTrade : TradeRoutine
         Exit();
         return result;
     }
+
+    protected override void Inject(PKM pk) { pk.ResetPartyStats(); S.Poke(BoxStart, Bytes.Party(pk)); }
 
     private void ResetSearch()
     {
@@ -488,6 +605,7 @@ internal sealed class SvTrade : TradeRoutine
 
     public override string State() => $"overworld {OnOverworld()}, Poké Portal {InPortal()}, box open {InBox()}, online {Connected()}, portal/box byte 0x{PortalBox():X2}";
     public override PKM? ReadSlot() => Parse(S.PeekAbsolute(_box, SlotSize), d => new PK9(d));
+    protected override void Inject(PKM pk) { pk.Heal(); pk.RefreshChecksum(); S.PokeAbsolute(_box, Bytes.Stored(pk)); }
     private bool OnOverworld() => S.PeekAbsolute(_overworld, 1) is [0x11];
     private byte PortalBox() => S.PeekAbsolute(_portalBox, 1) is [var b] ? b : (byte)0;
     private bool InPortal() => PortalBox() == 0x10;
@@ -538,9 +656,7 @@ internal sealed class SvTrade : TradeRoutine
     public override TradeOutcome Trade(PKM pk, int code, int waitSeconds, CancellationToken ct)
     {
         EnterPortal(ct);
-        pk.Heal();
-        pk.RefreshChecksum();
-        S.PokeAbsolute(_box, Bytes.Stored(pk));
+        Inject(pk);
         Click("A", 1500);    // Link Trade
         Click("X", 1000);    // set a code
         Click("PLUS", 1000);
@@ -613,6 +729,7 @@ internal sealed class LaTrade : TradeRoutine
     private bool OnOverworld() => S.PeekAbsolute(_overworld, 1) is [1];
     public override string State() => $"overworld {OnOverworld()}, trade status {Status()}";
     public override PKM? ReadSlot() => Parse(S.PeekAbsolute(_box, SlotSize), d => new PA8(d));
+    protected override void Inject(PKM pk) { pk.Heal(); pk.RefreshChecksum(); S.PokeAbsolute(_box, Bytes.Stored(pk)); }
 
     private int Status()
     {
@@ -637,9 +754,7 @@ internal sealed class LaTrade : TradeRoutine
         var ban = S.PointerAll(SoftbanPointer);
         if (ban != 0 && S.PeekAbsolute(ban, 4) is { } b && BinaryPrimitives.ReadInt32LittleEndian(b) != 0) { Say("Lifting a trade soft-ban."); S.PokeAbsolute(ban, new byte[4]); }
         if (!OnOverworld()) { Exit(ct); if (!OnOverworld()) return TradeOutcome.Fail("Couldn't get back to the overworld - close any menu in Legends: Arceus."); }
-        pk.Heal();
-        pk.RefreshChecksum();
-        S.PokeAbsolute(_box, Bytes.Stored(pk));
+        Inject(pk);
         Say("Talking to Simona...");
         Click("A", 1000);
         Click("A", 600);
@@ -725,6 +840,7 @@ internal sealed class BdspTrade : TradeRoutine
     private bool Flag(ulong at) => S.PeekAbsolute(at, 1) is [1];
     public override string State() => $"overworld {OnField()}, in Union Room {Flag(_gaming)}, talking/box {Flag(_talking)}, language {Language}";
     public override PKM? ReadSlot() => Parse(S.PeekAbsolute(_box, SlotSize), d => new PB8(d));
+    protected override void Inject(PKM pk) { pk.ResetPartyStats(); S.PokeAbsolute(_box, Bytes.Party(pk)); }
     private bool OnField() { var a = S.PointerAll(_o.Scene); return a != 0 && S.PeekAbsolute(a, 1) is [0]; }
 
     private void HoldA(int holdMs) { Click("A", 50); S.PressAndHold("A", holdMs, 0); }
@@ -773,8 +889,7 @@ internal sealed class BdspTrade : TradeRoutine
         if (Flag(_gaming)) LeaveRoom(ct);
         if (!OnField()) return TradeOutcome.Fail("Brilliant Diamond / Shining Pearl isn't on the overworld - close any menu.");
         if (S.PeekAbsolute(_penalty, 4) is { } p && BitConverter.ToSingle(p) != 0) { Say("Lifting a trade soft-ban."); S.PokeAbsolute(_penalty, new byte[4]); }
-        pk.ResetPartyStats();
-        S.PokeAbsolute(_box, Bytes.Party(pk));
+        Inject(pk);
         EnterRoom(code, ct);
         Say("Searching for a trade partner...");
         Click("Y", 1000); Click("A", 400); Click("DDOWN", 400); Click("DDOWN", 400); Click("A", 100);
@@ -825,6 +940,7 @@ internal sealed class ZaTrade : TradeRoutine
     private byte Menu() => S.PeekMain(MenuOffset, 1) is [var b] ? b : (byte)255;
     public override string State() => $"overworld {OnOverworld()}, menu {Menu()} (0 overworld, 2 Link Play, 4 box), online {Connected()}";
     public override PKM? ReadSlot() => Parse(S.PeekAbsolute(_box, SlotSize), d => new PA9(d));
+    protected override void Inject(PKM pk) { pk.ResetPartyStats(); S.PokeAbsolute(_box, Bytes.Party(pk)); }
     private bool OnOverworld() => S.PeekMain(OverworldOffset, 1) is [1];
     private bool Connected() => S.PeekMain(ConnectedOffset, 1) is [1];
 
@@ -855,8 +971,7 @@ internal sealed class ZaTrade : TradeRoutine
     public override TradeOutcome Trade(PKM pk, int code, int waitSeconds, CancellationToken ct)
     {
         if (_fromOverworld ? !OnOverworld() : Menu() != LinkPlay) ToOverworld();
-        pk.ResetPartyStats();
-        S.PokeAbsolute(_box, Bytes.Party(pk));
+        Inject(pk);
         if (_fromOverworld) { Click("X", 800); Click("DUP", 300); Click("A", 800); }
         Click("DLEFT", 400); Click("A", 800); Click("DRIGHT", 400);
         if (!Connected())

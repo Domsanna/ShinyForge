@@ -11,13 +11,20 @@ namespace ShinyForge.Services.EventTrade;
 /// headless (<c>pokeldn.exe --module pokeldn --radio esp32:PORT &lt;game&gt;-host -- ...</c>, the same presets its app uses) with
 /// up to six legal event files queued per session, one per trade; the console of whoever wants the event searches nearby and
 /// trades with it. When a session ends (time up or queue done) the next one starts with the next events. Each Pokémon the
-/// console sends back is a finished trade.
+/// console sends back is a finished trade. Touch trades use pokeldn's own trade back (<c>--trade-back</c>): every queued trade
+/// is followed by one that offers the console's Pokémon back byte for byte - the board is no game, so a trade evolution
+/// evolves on the player's screen when it arrives home.
 /// </summary>
 internal sealed class BoardDistributor
 {
     /// <summary>pokeldn trades a party's worth per session.</summary>
     public const int Queue = 6;
     private const int SessionSeconds = 900;
+    /// <summary>Pokédex trade: species per pokeldn session (a long run; the console searches again between sessions).</summary>
+    public const int DexChunk = 100;
+    private const int DexSessionSeconds = 3 * 3600;
+    /// <summary>How long the board stays up after the last trade for the console to finish (animation, save, trade back) and leave.</summary>
+    private static readonly TimeSpan LastTradeGrace = TimeSpan.FromMinutes(3);
 
     /// <summary>How pokeldn's trade host for a game takes its offers, code and received Pokémon.</summary>
     internal sealed record Host(string Tool, string OfferFlag, string? MoreFlag, string? CodeFlag, string? DefaultCode, string ReceivedFlag,
@@ -43,17 +50,15 @@ internal sealed class BoardDistributor
 
     private readonly EventTradeOptions _o;
     private readonly GameVersion _v;
-    private readonly IReadOnlyList<EventEntry> _events;
     private readonly int? _code;
     private readonly Action<string> _say;
     private readonly Action<string> _status;
     private readonly Action<TradeRecord> _traded;
     private int _successes;
 
-    public BoardDistributor(EventTradeOptions o, GameVersion v, IReadOnlyList<EventEntry> events, int? code,
-                            Action<string> say, Action<string> status, Action<TradeRecord> traded)
+    public BoardDistributor(EventTradeOptions o, GameVersion v, int? code, Action<string> say, Action<string> status, Action<TradeRecord> traded)
     {
-        (_o, _v, _events, _code, _say, _status, _traded) = (o, v, events, code, say, status, traded);
+        (_o, _v, _code, _say, _status, _traded) = (o, v, code, say, status, traded);
     }
 
     /// <summary>The link code the console enters, as the window shows it.</summary>
@@ -67,60 +72,59 @@ internal sealed class BoardDistributor
         return c == null ? "no code" : $"{c[..4]} {c[4..]}";
     }
 
+    /// <summary>
+    /// A warning when a Link Trade code is set but the game's board trade runs without one (Scarlet/Violet: pokeldn's search has no
+    /// code) - a console that searches with the code looks for another group and never finds the board. Null = nothing to warn.
+    /// </summary>
+    public static string? UnusedCode(GameVersion v, int? code) =>
+        code is { } c && HostFor(v) is { CodeFlag: null } && v is not (GameVersion.GP or GameVersion.GE)
+            ? $"The Link Code {c / 10000:0000} {c % 10000:0000} isn't used in {(v is GameVersion.SL or GameVersion.VL ? "Pokémon Scarlet and Violet" : $"Pokémon {TradeGames.Name(v)}")} local trades - search on the console with NO Link Code, or it never finds the board."
+            : null;
+
     public void Run(CancellationToken ct)
     {
         var host = HostFor(_v) ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(_v)} can't be traded over local wireless.");
+        if (UnusedCode(_v, _code) is { } unused) _say(unused);
         var exe = PokeldnService.FindApp() ?? throw new InvalidOperationException(
             "pokeldn isn't installed - open a Switch game's page → Wireless trades (pokeldn) and install it, flash the board and choose prod.keys there.");
         if (Process.GetProcessesByName("pokeldn").Length > 0)
             throw new InvalidOperationException("pokeldn is open - close it first (the board can only be used by one program at a time).");
         if (string.IsNullOrWhiteSpace(AppSettings.Current.ProdKeysPath) || !File.Exists(AppSettings.Current.ProdKeysPath))
             _say("ShinyForge doesn't know where prod.keys is - pokeldn uses the one set in its own Settings.");
+        if (Touch && !SupportsTradeBack(exe, host))
+            throw new InvalidOperationException($"Your pokeldn ({PokeldnService.InstalledAppTag(exe) ?? "unknown version"}) can't trade back in Pokémon {TradeGames.Name(_v)} yet - " +
+                                                "update pokeldn (Switch game page → Wireless trades (pokeldn)) or untick Touch trade.");
         _status("Looking for the ESP32 board...");
         var port = FindRadio();
         _say($"ESP32 board with pokeldn's radio firmware on {port}.");
+        var receivedDir = Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Received")).FullName;
+        if (_o.DexTrade) { RunDex(exe, port, host, receivedDir, ct); return; }
 
         var trainer = EventTradeRunner.FallbackTrainer(_o, _v);
-        var filter = EventTradeRunner.Filter(_o);
-        var order = _o.RandomOrder ? _events.OrderBy(_ => Random.Shared.Next()).ToList() : _events.ToList();
-        var made = new Dictionary<string, string>();   // event key -> file
+        var offers = OfferQueue.Create(_o, _v, trainer, _say);
+        if (_o.TouchTrade) _say("Touch trades on: after each trade the board offers the player's Pokémon back (pokeldn's trade back).");
         var offersDir = Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Offers")).FullName;
-        var receivedDir = Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Received")).FullName;
-        var next = 0;
         var idle = 0;
         while (!ct.IsCancellationRequested && (_o.MaxTrades <= 0 || _successes < _o.MaxTrades))
         {
-            // the next session's queue: up to six events in turn (fewer when only that many trades are left)
+            // the next session's queue: up to six offers in turn (fewer when only that many trades are left)
             var room = _o.MaxTrades > 0 ? Math.Min(Queue, _o.MaxTrades - _successes) : Queue;
-            var queue = new List<(EventEntry Event, string File)>();
-            for (var tries = 0; queue.Count < room && tries < order.Count * 2 && order.Count > 0; tries++)
+            var queue = new List<(TradeOffer Offer, string File)>();
+            while (queue.Count < room)
             {
-                var e = order[next % order.Count];
-                next++;
-                if (!made.TryGetValue(e.Key, out var file))
-                {
-                    var pk = EventCatalog.Generate(e, _v, trainer, EventCatalog.LanguageFor(e, filter), out var problem);
-                    if (pk == null)
-                    {
-                        _say($"Skipped {e}: PKHeX says it isn't legal ({problem}).");
-                        order.Remove(e);
-                        continue;
-                    }
-                    file = Path.Combine(offersDir, Safe($"{e.CardID:0000} {e.SpeciesName}{(e.Shiny ? " shiny" : "")}.{host.Extension}"));
-                    var data = new byte[pk.SIZE_PARTY];
-                    pk.WriteDecryptedDataParty(data);
-                    File.WriteAllBytes(file, data);
-                    made[e.Key] = file;
-                }
-                queue.Add((e, file));
+                var offer = offers.Next();
+                var file = Path.Combine(offersDir, Safe($"{offer.FileName}.{host.Extension}"));
+                var data = new byte[offer.Pk.SIZE_PARTY];
+                offer.Pk.WriteDecryptedDataParty(data);
+                File.WriteAllBytes(file, data);
+                queue.Add((offer, file));
             }
-            if (queue.Count == 0) throw new InvalidOperationException("None of the chosen events could be made legal.");
 
             var traded = RunSession(exe, port, host, queue, receivedDir, ct);
             idle = traded == 0 ? idle + 1 : 0;
             if (traded == 0 && !ct.IsCancellationRequested) _say("Nobody traded in this session - starting a new one.");
-            // pokeldn starts the next queue where the console left off: events not traded in this session come again first
-            next -= queue.Count - traded;
+            // pokeldn starts the next queue where the console left off: offers not traded in this session come again first
+            for (var i = queue.Count - 1; i >= traded; i--) offers.PutBack(queue[i].Offer);
             if (idle >= 3 && SessionFailedFast) throw new InvalidOperationException(
                 "pokeldn's trade host keeps stopping right after it starts - check the log above (board, firmware or prod.keys).");
         }
@@ -128,9 +132,85 @@ internal sealed class BoardDistributor
     }
 
     private bool SessionFailedFast { get; set; }
+    /// <summary>Touch trades and the trade limit don't apply to a Pokédex trade.</summary>
+    private bool Touch => _o.TouchTrade && !_o.DexTrade;
+    private int Max => _o.DexTrade ? 0 : _o.MaxTrades;
+
+    /// <summary>
+    /// The Pokédex trade through the board: sessions of up to <see cref="DexChunk"/> species in National Dex order, the player
+    /// trading each one back for the next; their own Pokémon (the first trade's) goes up in a session of its own once every
+    /// species was given. Progress is saved after every trade.
+    /// </summary>
+    private void RunDex(string exe, string port, Host host, string receivedDir, CancellationToken ct)
+    {
+        var plan = DexPlan(_o, _v, _say, _status);
+        var progress = DexTrade.Progress.Load(_v);
+        var dir = DexTrade.Folder(_v);
+        var idle = 0;
+        while (!ct.IsCancellationRequested && !progress.Returned)
+        {
+            var theirs = progress.GivingTheirs(plan);
+            var queue = new List<(TradeOffer Offer, string File)>();
+            if (!theirs)
+            {
+                for (var i = progress.Given; i < Math.Min(plan.Count, progress.Given + DexChunk); i++)
+                {
+                    var g = plan[i];
+                    var file = Path.Combine(dir, Safe($"{g.Pk.Species:0000} {TradeEvolutionInfo.SpeciesName(g.Pk.Species)}.{host.Extension}"));
+                    File.WriteAllBytes(file, Bytes.PlainParty(g.Pk));
+                    queue.Add((new TradeOffer($"{g.Name} ({i + 1} of {plan.Count})", $"Pokédex trade {i + 1} of {plan.Count}: {g.Name}", Path.GetFileNameWithoutExtension(file), g.Pk), file));
+                }
+            }
+            else
+            {
+                var mine = progress.PlayerPokemon() ?? throw new InvalidOperationException(
+                    "Every species was given, but the player's own Pokémon (from the first trade) isn't in the Pokédex trade folder any more.");
+                var name = TradeEvolutionInfo.SpeciesName(mine.Species);
+                _say($"Every species was given - the player's own {name} goes back now (search again on the console if the last session ended).");
+                queue.Add((new TradeOffer($"their own {name}", $"Pokédex trade: the player's own {name} back", "player", mine), progress.PlayerFile!));
+            }
+            var traded = RunSession(exe, port, host, queue, receivedDir, ct, DexSessionSeconds, (got, file) =>
+            {
+                progress.Traded(_v, plan, got, file, theirs);
+                _status(progress.Returned ? "Pokédex trade finished - the player's own Pokémon went back."
+                      : progress.GivingTheirs(plan) ? $"Every one of {plan.Count} species given - next: the player's own Pokémon back"
+                      : $"Pokédex trade: {progress.Given} of {plan.Count} species given");
+            });
+            idle = traded == 0 ? idle + 1 : 0;
+            if (traded == 0 && !ct.IsCancellationRequested) _say("Nobody traded in this session - starting a new one.");
+            else if (!progress.Returned && !ct.IsCancellationRequested)
+                _say($"Session over after {traded} trade(s) - {progress.Given} of {plan.Count} species given. The console searches again to carry on.");
+            if (idle >= 3 && SessionFailedFast) throw new InvalidOperationException(
+                "pokeldn's trade host keeps stopping right after it starts - check the log above (board, firmware or prod.keys).");
+        }
+        if (progress.Returned)
+        {
+            _say($"Pokédex trade finished: {plan.Count} species given, and the player's own Pokémon went back.");
+            DexTrade.Progress.Reset(_v);
+        }
+        _status(progress.Returned ? "Pokédex trade finished." : $"Stopped - {progress.Given} of {plan.Count} species given (Start carries on from there).");
+    }
+
+    /// <summary>The Pokédex trade's species list for the game, from the RoCs-PC folder in the options.</summary>
+    internal static List<Giveaway> DexPlan(EventTradeOptions o, GameVersion v, Action<string> say, Action<string> status)
+    {
+        var gameId = Giveaways.GameIdOf(v) ?? throw new InvalidOperationException($"No ShinyForge page for Pokémon {TradeGames.Name(v)}.");
+        var root = Giveaways.FindRoot(o.GiveawayFolder)
+                   ?? throw new InvalidOperationException("Choose your RoCs-PC folder for the Pokédex trade (the folder with \"38 - Gen IX - SV Collection\" and the others).");
+        status("Making the Pokédex list: one legal Pokémon per species...");
+        var skipped = 0;
+        var plan = DexTrade.Plan(root, gameId, v, _ => skipped++);
+        if (plan.Count == 0) throw new InvalidOperationException($"The RoCs-PC folder has no legal Pokémon for {TradeGames.Name(v)}.");
+        var progress = DexTrade.Progress.Load(v);
+        say($"Pokédex trade: {plan.Count} species for {TradeGames.Name(v)} from RoCs-PC" + (skipped > 0 ? $" ({skipped} files skipped as not legal)" : "") + ". " +
+            (progress.Given > 0 && !progress.Returned ? $"Carrying on: {progress.Given} given so far." :
+             "The player trades the Pokémon in their box 1 slot 1 first, then trades each Pokémon they get back for the next; theirs comes back after the last species."));
+        return plan;
+    }
 
     /// <summary>One pokeldn session; returns how many trades went through.</summary>
-    private int RunSession(string exe, string port, Host host, List<(EventEntry Event, string File)> queue, string receivedDir, CancellationToken ct)
+    private int RunSession(string exe, string port, Host host, List<(TradeOffer Offer, string File)> queue, string receivedDir, CancellationToken ct,
+                           int seconds = SessionSeconds, Action<PKM?, string>? onTrade = null)
     {
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var received = Path.Combine(receivedDir, $"{host.Tool.Split('-')[0]}-{stamp}" + (host.ReceivedIsPrefix ? "" : "." + host.Extension));
@@ -151,14 +231,15 @@ internal sealed class BoardDistributor
             var code = _v is GameVersion.GP or GameVersion.GE ? _o.LgpeCode : _code is { } c ? $"{c:00000000}" : host.DefaultCode;
             if (code != null) { psi.ArgumentList.Add(host.CodeFlag); psi.ArgumentList.Add(code); }
         }
-        psi.ArgumentList.Add("--seconds"); psi.ArgumentList.Add(SessionSeconds.ToString());
+        if (Touch) psi.ArgumentList.Add("--trade-back");
+        psi.ArgumentList.Add("--seconds"); psi.ArgumentList.Add(seconds.ToString());
         psi.ArgumentList.Add(host.ReceivedFlag); psi.ArgumentList.Add(received);
         psi.Environment["POKELDN_MANAGED_RUN"] = "1";   // closing stdin stops it cleanly (pokeldn.app.runner)
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
 
         var codeText = CodeText(_v, _o, _code);
-        _status($"Waiting for a trainer nearby - {queue[0].Event.FullName}{(queue[0].Event.Shiny ? " ★" : "")}; link code: {codeText}");
-        _say($"pokeldn session: {queue.Count} trade(s) queued ({string.Join(", ", queue.Select(q => q.Event.FullName + (q.Event.Shiny ? " ★" : "")))}). " +
+        _status($"Waiting for a trainer nearby - {queue[0].Offer.Name}; link code: {codeText}" + (Touch ? " (touch trades on)" : ""));
+        _say($"pokeldn session: {queue.Count} trade(s) queued ({string.Join(", ", queue.Take(8).Select(q => q.Offer.Name))}{(queue.Count > 8 ? ", ..." : "")}). " +
              $"On the console: {HostFor(_v)!.ConsoleSteps} Link code: {codeText}.");
         var started = DateTime.UtcNow;
         using var p = Process.Start(psi) ?? throw new IOException("pokeldn didn't start.");
@@ -167,20 +248,42 @@ internal sealed class BoardDistributor
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
 
+        // received files in trade order: without touch trades one per queued offer; with them the queued trade and its trade back
+        // alternate (file 1: what the console sent for offer 1, file 2: what it sent to get that back, file 3: for offer 2 ...)
+        var step = Touch ? 2 : 1;
+        DateTime? finished = null;
+        var files = 0;
         var counted = 0;
+        PKM? theirs = null;
         void Count()
         {
-            var files = ReceivedFiles(received, host);
-            while (counted < files.Count && counted < queue.Count)
+            var list = ReceivedFiles(received, host);
+            while (files < list.Count && files < queue.Count * step)
             {
-                var e = queue[counted].Event;
                 PKM? got = null;
-                try { got = EntityFormat.GetFromBytes(File.ReadAllBytes(files[counted])); } catch { }
+                try { got = EntityFormat.GetFromBytes(File.ReadAllBytes(list[files])); } catch { }
+                var back = Touch && files % 2 == 1;
+                var path = list[files];
+                files++;
+                if (back)
+                {
+                    var name = theirs == null ? "their Pokémon" : TradeEvolutionInfo.SpeciesName(theirs.Species);
+                    var evo = theirs == null ? null : TradeEvolution.Check(theirs, _v, botIsGame: false);
+                    _say($"Touch trade done: {name} went back to {theirs?.OriginalTrainerName ?? "the player"}" +
+                         (evo is { OnPlayer: true } ? $" and evolves into {evo.IntoName} on their screen" : "") +
+                         (got != null ? $"; they sent {TradeEvolutionInfo.SpeciesName(got.Species)} for it." : "."));
+                    continue;
+                }
+                var o = queue[counted].Offer;
                 counted++;
                 _successes++;
-                _say($"Traded! {e.FullName}{(e.Shiny ? " ★" : "")} went to {got?.OriginalTrainerName ?? "someone"} ({_successes} so far).");
-                _traded(new TradeRecord(DateTime.Now, e.ToString(), codeText, true, "Traded (local wireless)", got?.OriginalTrainerName));
-                if (_o.MaxTrades > 0 && _successes >= _o.MaxTrades) break;
+                theirs = got;
+                _say($"Traded! {o.Name} went to {got?.OriginalTrainerName ?? "someone"} ({_successes} so far).");
+                _traded(new TradeRecord(DateTime.Now, o.Label, codeText, true, "Traded (local wireless)", got?.OriginalTrainerName));
+                onTrade?.Invoke(got, path);
+                if (Touch && got != null)
+                    _say($"Touch trade: {TradeEvolution.Check(got, _v, botIsGame: false).Why}. The player trades again to get it back, or leaves to keep the {o.Name}.");
+                if (Max > 0 && _successes >= Max && !Touch) break;
             }
         }
         try
@@ -189,7 +292,15 @@ internal sealed class BoardDistributor
             {
                 if (ct.WaitHandle.WaitOne(1000)) break;
                 Count();
-                if (_o.MaxTrades > 0 && _successes >= _o.MaxTrades) { Thread.Sleep(3000); break; }   // let the last trade's save finish
+                // The last trade: pokeldn's "trade complete" comes when the Pokémon are swapped, but the console still plays the trade
+                // animation and saves (about 30 s). Stopping the board then cuts the console off mid-trade and it shows a
+                // communication error. The queue only held the trades that were left, so pokeldn closes by itself once the console
+                // leaves (or, with touch trades, after the trade back); it is only stopped if the console never leaves.
+                if (Max > 0 && _successes >= Max)
+                {
+                    finished ??= DateTime.UtcNow;
+                    if (DateTime.UtcNow - finished > LastTradeGrace) { _say("The console didn't leave after the last trade - closing the board's session."); break; }
+                }
             }
         }
         finally
@@ -199,6 +310,14 @@ internal sealed class BoardDistributor
         Count();
         SessionFailedFast = DateTime.UtcNow - started < TimeSpan.FromSeconds(20) && counted == 0;
         return counted;
+    }
+
+    /// <summary>Whether the installed pokeldn's trade host for the game takes --trade-back (older releases lack it for some games).</summary>
+    internal static bool SupportsTradeBack(string exe, Host host)
+    {
+        var script = Path.Combine(Path.GetDirectoryName(exe)!, "_internal", "bin", host.Tool.Replace('-', '_') + ".py");
+        try { return !File.Exists(script) || File.ReadAllText(script).Contains("trade_back.add_arguments"); }
+        catch { return true; }   // can't tell: let pokeldn itself answer
     }
 
     /// <summary>The files the host wrote for the Pokémon it received, in trade order.</summary>

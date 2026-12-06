@@ -29,6 +29,20 @@ public sealed class EventTradeOptions
     public bool Online { get; set; }
     /// <summary>Let's Go's link code for local trades: three Pokémon pictures (pokeldn names, comma-separated).</summary>
     public string LgpeCode { get; set; } = "pikachu,pikachu,pikachu";
+    /// <summary>Give away random Pokémon from a RoCs-PC collection (the game's folders) instead of event Pokémon.</summary>
+    public bool Giveaway { get; set; }
+    /// <summary>The RoCs-PC folder; blank = look for one.</summary>
+    public string GiveawayFolder { get; set; } = "";
+    /// <summary>
+    /// Touch trade: after each trade, trade again and offer the player's Pokémon back (a trade evolution comes back evolved). The
+    /// player chooses: trade again (offering the bot's Pokémon back) to get theirs back, or leave and keep what the bot gave.
+    /// </summary>
+    public bool TouchTrade { get; set; }
+    /// <summary>
+    /// Pokédex trade: one of every species the game has (from the RoCs-PC folder) to one player, each traded back for the next;
+    /// the player's own Pokémon (their first trade's) goes back only after the last species. Overrides touch trades and the limit.
+    /// </summary>
+    public bool DexTrade { get; set; }
     /// <summary>The user read the local wireless notes.</summary>
     public bool LocalNoteAccepted { get; set; }
     /// <summary>The user read the online / ban warning.</summary>

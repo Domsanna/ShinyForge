@@ -4333,6 +4333,9 @@ if (tests.Contains("events"))
     Check(BoardDistributor.CodeText(GameVersion.PLA, new EventTradeOptions(), null) == "0000 0000" && BoardDistributor.CodeText(GameVersion.SW, new EventTradeOptions(), 48261937) == "4826 1937"
           && BoardDistributor.CodeText(GameVersion.VL, new EventTradeOptions(), 48261937) == "no Link Code" && BoardDistributor.CodeText(GameVersion.GP, new EventTradeOptions(), null) == "pikachu, pikachu, pikachu",
         "board link codes per game (PLA default 0000 0000, SV none, Let's Go pictures)");
+    Check(BoardDistributor.UnusedCode(GameVersion.VL, 48261937) is { } svWarn && svWarn.Contains("4826 1937") && svWarn.Contains("Scarlet and Violet") && BoardDistributor.UnusedCode(GameVersion.SL, 48261937) == svWarn && BoardDistributor.UnusedCode(GameVersion.VL, null) == null
+          && BoardDistributor.UnusedCode(GameVersion.SW, 48261937) == null && BoardDistributor.UnusedCode(GameVersion.PLA, 48261937) == null && BoardDistributor.UnusedCode(GameVersion.GP, 48261937) == null,
+        "a Link Code set for Scarlet/Violet board trades (which search without one) is warned about; games that use the code aren't");
     // the files pokeldn writes per trade: FILE, FILE-2, FILE-3 (BDSP: PREFIX_1, PREFIX_2) -> trades in order
     var recvDir = Directory.CreateDirectory(Path.Combine(work, "board-received")).FullName;
     foreach (var f in Directory.GetFiles(recvDir)) File.Delete(f);
@@ -4362,6 +4365,150 @@ if (tests.Contains("events"))
         if (typed != code.ToString("00000000")) { codesOk = false; Console.WriteLine($"   code {code:00000000} typed as {typed}"); }
     }
     Check(codesOk, "Link Trade code presses type every code correctly");
+}
+
+// Touch trades and giveaways for the trade bot: trade evolutions from PKHeX's evolution data, the RoCs-PC folders of every game,
+// random legal giveaways per game. Offline - no Switch or board needed.
+if (tests.Contains("touchtrade"))
+{
+    PKM Mon(PKM pk, ushort species, int item = 0) { pk.Species = species; pk.HeldItem = item; return pk; }
+    var haunterSv = TradeEvolution.Check(Mon(new PK9(), 93), GameVersion.VL, botIsGame: true);
+    Check(haunterSv is { ByTrade: true, OnBot: true, OnPlayer: true, IntoSpecies: 94 }, $"Violet, sys-botbase: Haunter evolves into Gengar on the bot ({haunterSv.Why})");
+    var haunterBoard = TradeEvolution.Check(Mon(new PK9(), 93), GameVersion.VL, botIsGame: false);
+    Check(haunterBoard is { ByTrade: true, OnBot: false, OnPlayer: true }, $"Violet, ESP32 board: Haunter goes back as it came, evolves on the player's screen ({haunterBoard.Why})");
+    var everstone = TradeEvolution.Check(Mon(new PK9(), 75, TradeEvolution.Everstone), GameVersion.SL, botIsGame: true);
+    Check(everstone is { ByTrade: true, OnBot: false, OnPlayer: false }, $"Graveler holding an Everstone evolves nowhere ({everstone.Why})");
+    var metalCoat = Array.IndexOf(GameInfo.Strings.itemlist, "Metal Coat");
+    var onix = TradeEvolution.Check(Mon(new PK8(), 95), GameVersion.SW, botIsGame: true);
+    var onixCoat = TradeEvolution.Check(Mon(new PK8(), 95, metalCoat), GameVersion.SW, botIsGame: true);
+    Check(onix is { ByTrade: true, OnBot: false, OnPlayer: false } && onixCoat is { OnBot: true, IntoSpecies: 208 },
+        $"Sword: Onix needs a Metal Coat ({onix.Why} | {onixCoat.Why})");
+    var karrablast = TradeEvolution.Check(Mon(new PK8(), 588), GameVersion.SH, botIsGame: true, botOffered: 616);
+    var karrablastAlone = TradeEvolution.Check(Mon(new PK8(), 588), GameVersion.SH, botIsGame: true, botOffered: 25);
+    Check(karrablast is { OnBot: true, IntoSpecies: 589 } && karrablastAlone is { ByTrade: true, OnBot: false },
+        $"Shield: Karrablast only evolves traded for Shelmet ({karrablast.Why} | {karrablastAlone.Why})");
+    var pikachu = TradeEvolution.Check(Mon(new PK9(), 25), GameVersion.SL, botIsGame: true);
+    var egg = Mon(new PK9(), 93);
+    egg.IsEgg = true;
+    Check(!pikachu.ByTrade && !TradeEvolution.Check(egg, GameVersion.SL, botIsGame: true).ByTrade, $"no trade evolution: Pikachu ({pikachu.Why}), an Egg");
+    // Legends: Arceus has the Linking Cord, but a trade still evolves Kadabra (PKHeX keeps both ways)
+    var laKadabra = TradeEvolution.Check(Mon(new PA8(), 64), GameVersion.PLA, botIsGame: true);
+    Check(laKadabra is { ByTrade: true, OnBot: true, IntoSpecies: 65 }, $"Legends: Arceus: Kadabra evolves by trade too ({laKadabra.Why})");
+    var haunter = TradeEvolution.Check(Mon(new PB7(), 93), GameVersion.GP, botIsGame: true);
+    var bdHaunter = TradeEvolution.Check(Mon(new PB8(), 93), GameVersion.BD, botIsGame: false);
+    var zaHaunter = TradeEvolution.Check(Mon(new PA9(), 93), GameVersion.ZA, botIsGame: true);
+    Check(haunter is { ByTrade: true, IntoSpecies: 94 } && bdHaunter is { ByTrade: true, OnPlayer: true }, $"Let's Go and BDSP: Haunter evolves by trade ({haunter.Why} | {bdHaunter.Why})");
+    Console.WriteLine($"   Legends: Z-A Haunter: {zaHaunter.Why}");
+
+    // RoCs-PC: every ShinyForge game has its folders, and they all exist in the real collection
+    var games = GameCatalog.All.Where(g => !g.AutomationOnly).ToList();
+    var unmapped = games.Where(g => Giveaways.FolderNames(g.Id).Length == 0).Select(g => g.Id).ToList();
+    Check(unmapped.Count == 0, $"every one of {games.Count} games has RoCs-PC folders" + (unmapped.Count > 0 ? ": missing " + string.Join(", ", unmapped) : ""));
+    var outer = Path.Combine(devFiles, "RoCs-PC-master");
+    var rocsRoot = Giveaways.Normalize(outer);
+    Check(rocsRoot != null && Giveaways.Normalize(rocsRoot) == rocsRoot && Giveaways.Normalize(work) == null,
+        $"RoCs-PC folder found from the zip's outer folder or the inner one ({rocsRoot})");
+    if (rocsRoot != null)
+    {
+        var missingDirs = games.SelectMany(g => Giveaways.FolderNames(g.Id).Where(n => !Giveaways.Folders(rocsRoot, g.Id).Any(d => Path.GetFileName(d).EndsWith(" - " + n))).Select(n => $"{g.Id}: {n}")).ToList();
+        Check(missingDirs.Count == 0, "every mapped folder exists in the RoCs-PC collection" + (missingDirs.Count > 0 ? ": " + string.Join("; ", missingDirs.Distinct()) : ""));
+        Check(Giveaways.Folders(rocsRoot, "sw_violet").Select(Path.GetFileName).SequenceEqual(new[] { "38 - Gen IX - SV Collection", "39 - Gen IX - SV RNG & Shiny" })
+              && Giveaways.Folders(rocsRoot, "sw_za").Select(Path.GetFileName).SequenceEqual(new[] { "41 - Gen IX - PLZA Collection", "42 - Gen IX - PLZA Shinies" })
+              && Giveaways.Folders(rocsRoot, "sw_lge").Select(Path.GetFileName).SequenceEqual(new[] { "29 - Gen VII - LGPE Collection", "30 - Gen VII - LGPE RNG & Shiny" }),
+            "Violet -> 38 SV Collection + 39 SV RNG & Shiny, Z-A -> 41 + 42, Let's Go Eevee -> 29 + 30");
+
+        // a random legal file per trade game, always of that game's format, never from Save Data
+        var rng = new Random(1234);
+        foreach (var v in new[] { GameVersion.SW, GameVersion.SH, GameVersion.BD, GameVersion.SP, GameVersion.PLA, GameVersion.SL, GameVersion.VL, GameVersion.ZA, GameVersion.GP, GameVersion.GE })
+        {
+            var id = Giveaways.GameIdOf(v)!;
+            var files = Giveaways.Files(rocsRoot, id);
+            var dirs = Giveaways.Folders(rocsRoot, id);
+            var picks = new List<Giveaway>();
+            var skipped = 0;
+            for (var i = 0; i < 6; i++) if (Giveaways.Pick(files, v, rng, _ => skipped++) is { } g) picks.Add(g);
+            var ok = picks.Count == 6 && picks.All(g => g.Pk.Context == v.Context && new LegalityAnalysis(g.Pk).Valid
+                                                       && dirs.Any(d => g.File.StartsWith(d + Path.DirectorySeparatorChar)) && !g.File.Contains("Save Data"));
+            Check(ok && files.Count > 100, $"{TradeGames.Name(v)}: {files.Count} RoCs-PC files, 6 random legal giveaways ({string.Join(", ", picks.Select(g => g.Name))}; {skipped} illegal skipped)");
+        }
+        var bad = Path.Combine(work, "giveaway-bad.pk9");
+        File.WriteAllBytes(bad, new byte[0x158]);
+        Check(Giveaways.Load(bad, GameVersion.VL, out var why) == null, $"an empty / broken file is never offered ({why})");
+
+        // the trade bot's giveaway queue: picked from the folder in the options, legal, a new one every trade
+        var opts = new EventTradeOptions { Game = "VL", Giveaway = true, GiveawayFolder = outer, TouchTrade = true };
+        var queue = OfferQueue.Create(opts, GameVersion.VL, new SimpleTrainerInfo(GameVersion.VL), _ => { });
+        var a = queue.Next();
+        var b = queue.Next();
+        queue.PutBack(b);
+        var c = queue.Next();
+        Check(a.Pk is PK9 && new LegalityAnalysis(a.Pk).Valid && ReferenceEquals(b, c) && a.FileName.StartsWith("giveaway "),
+            $"giveaway queue for Violet: {a.Label}; an untraded offer comes back first");
+        var eventQueue = OfferQueue.Create(new EventTradeOptions { Game = "VL" }, GameVersion.VL, new SimpleTrainerInfo(GameVersion.VL) { OT = "Forge" }, _ => { });
+        var e1 = eventQueue.Next();
+        Check(new LegalityAnalysis(e1.Pk).Valid, $"event queue still works: {e1.Label}");
+
+        // the Pokédex trade: one legal Pokémon per species in National Dex order, for every board / online game
+        foreach (var v in new[] { GameVersion.VL, GameVersion.SW, GameVersion.ZA, GameVersion.BD, GameVersion.PLA, GameVersion.GP })
+        {
+            var started = DateTime.Now;
+            var dropped = new List<string>();
+            var plan = DexTrade.Plan(rocsRoot, Giveaways.GameIdOf(v)!, v, dropped.Add);
+            var species = plan.Select(g => g.Pk.Species).ToList();
+            var ordered = species.Zip(species.Skip(1)).All(x => x.First < x.Second);
+            var allLegal = plan.All(g => g.Pk.Context == v.Context && new LegalityAnalysis(g.Pk).Valid);
+            var shinies = plan.Count(g => g.Pk.IsShiny);
+            var files = Giveaways.Files(rocsRoot, Giveaways.GameIdOf(v)!);
+            var inFolders = files.Select(f => { var n = new string(Path.GetFileName(f).TakeWhile(char.IsDigit).ToArray()); return n; }).Where(n => n.Length > 0).Distinct().Count();
+            Check(plan.Count > 100 && ordered && allLegal && plan.Count >= inFolders * 9 / 10,
+                $"{TradeGames.Name(v)} Pokédex trade: {plan.Count} species (of {inFolders} dex numbers in the folders), National Dex order, all legal, {shinies} shiny " +
+                $"(first {plan[0].Name}, last {plan[^1].Name}; {(DateTime.Now - started).TotalSeconds:0.0} s)");
+            var have = species.Select(x => (int)x).ToHashSet();
+            var missing = dropped.Where(d => int.TryParse(new string(d.TakeWhile(char.IsDigit).ToArray()), out var n) && !have.Contains(n)).ToList();
+            foreach (var m in missing.Take(12)) Console.WriteLine("     no legal file for " + m);
+        }
+
+        // a run: the first trade keeps the player's Pokémon, every species goes out in turn, then theirs goes back, then it's over
+        var dexDir = Path.Combine(work, "dex-out");
+        if (Directory.Exists(dexDir)) Directory.Delete(dexDir, true);
+        EventTradeRunner.OutputDirOverride = dexDir;
+        try
+        {
+            var small = DexTrade.Plan(rocsRoot, "sw_violet", GameVersion.VL).Take(3).ToList();
+            var theirs = Giveaways.Load(Giveaways.Files(rocsRoot, "sw_violet").First(f => Path.GetFileName(f).StartsWith("0025")), GameVersion.VL, out _)!;
+            var run = DexTrade.Progress.Load(GameVersion.VL);
+            var order = new List<ushort>();
+            var next = run.Next(small);
+            var steps = 0;
+            for (PKM? received = theirs; next != null && steps < 10; steps++)
+            {
+                order.Add(next.Species);
+                var givingTheirs = run.GivingTheirs(small);
+                next = run.Traded(GameVersion.VL, small, received, null, givingTheirs);
+                received = givingTheirs ? null : next != null && !run.GivingTheirs(small) ? small[run.Given - 1].Pk : small[^1].Pk;
+                if (steps == 1)
+                {
+                    // stopped and started again: carries on at the same species, the player's Pokémon still kept
+                    var reloaded = DexTrade.Progress.Load(GameVersion.VL);
+                    Check(reloaded.Given == 2 && reloaded.PlayerPokemon()?.Species == 25 && reloaded.Next(small)?.Species == small[2].Pk.Species,
+                        $"a stopped Pokédex trade carries on at species 3 with the player's Pikachu kept ({reloaded.Given} given)");
+                }
+            }
+            var expected = small.Select(g => g.Pk.Species).Append((ushort)25).ToList();
+            Check(order.SequenceEqual(expected) && run.Returned && DexTrade.Progress.Load(GameVersion.VL).Given == 0,
+                $"Pokédex trade order: {string.Join(" -> ", order.Select(TradeEvolutionInfo.SpeciesName))} (their own Pikachu only after the last species), then a fresh run");
+            DexTrade.Progress.Reset(GameVersion.VL);
+        }
+        finally { EventTradeRunner.OutputDirOverride = null; }
+
+        // pokeldn's trade back: only hosts whose script takes --trade-back (v0.66.4 lacks it for Sword/Shield and Z-A)
+        var fakeBin = Directory.CreateDirectory(Path.Combine(work, "pokeldn-fake", "_internal", "bin")).FullName;
+        File.WriteAllText(Path.Combine(fakeBin, "sv_host.py"), "    trade_back.add_arguments(ap)");
+        File.WriteAllText(Path.Combine(fakeBin, "swsh_host.py"), "    ap.add_argument('--offer-file')");
+        var fakeExe = Path.Combine(work, "pokeldn-fake", "pokeldn.exe");
+        Check(BoardDistributor.SupportsTradeBack(fakeExe, BoardDistributor.HostFor(GameVersion.VL)!) && !BoardDistributor.SupportsTradeBack(fakeExe, BoardDistributor.HostFor(GameVersion.SW)!),
+            "touch trades through the board only start when pokeldn's trade host takes --trade-back");
+    }
 }
 
 // Event trade bot against the real Switch, READ-ONLY: running game + update, the bot's memory addresses, trainer, box 1 slot 1.

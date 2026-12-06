@@ -64,6 +64,13 @@ public static class Screenshots
             (main.Width, main.Height) = (w0, h0);
             await Window(new HomeSorterWindow(), Path.Combine(dir, "6_home_sorter.png"), log, 2000);
             await Window(new EventTradeWindow("sw_violet"), Path.Combine(dir, "6_event_trade.png"), log, 4000);
+            // the same window giving away RoCs-PC Pokémon with touch trades on (the user's own choices are put back after)
+            var trade = AppSettings.Current.EventTrade;
+            var (give, touch) = (trade.Giveaway, trade.TouchTrade);
+            (trade.Giveaway, trade.TouchTrade) = (true, true);
+            await Window(new EventTradeWindow("sw_violet"), Path.Combine(dir, "6_trade_giveaways.png"), log, 4000);
+            (trade.Giveaway, trade.TouchTrade) = (give, touch);
+            AppSettings.Current.Save();
             await Window(new FullDexWindow(GameCatalog.Get("nds_heartgold"), _ => { }), Path.Combine(dir, "6_fulldex.png"), log, 3000);
             await Window(new MgbaWindow(GameCatalog.Get("gbc_crystal"), _ => { }), Path.Combine(dir, "6_mgba.png"), log, 3000);
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);

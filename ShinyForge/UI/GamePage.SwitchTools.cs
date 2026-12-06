@@ -24,10 +24,10 @@ public sealed partial class GamePage
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
         pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
         var row = Skin.Wrap(sbb, pa);
-        // event distribution trade bot (local wireless through the ESP32 board, or online) for the games it can trade in
+        // trade bot: events, giveaways and touch trades (local wireless through the ESP32 board, or online) for the games it can trade in
         if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
         {
-            var events = new FancyButton("Event trade bot", Skin.GlyphSparkle, Skin.PanelHi);
+            var events = new FancyButton("Trade bot", Skin.GlyphSparkle, Skin.PanelHi);
             events.Click += (_, _) => EventTradeWindow.ShowFor(this, _game.Id);
             row.Children.Add(events);
         }
