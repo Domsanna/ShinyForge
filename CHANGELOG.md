@@ -2,14 +2,24 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 2.3.0
 
 ### Added
+- **Pokédex trade (Trade bot).** Fills one player's Pokédex. The player trades the Pokémon in their box 1 slot 1, then gets one of every species the game has, in National Dex order, from the game's RoCs-PC folders (one legal Pokémon per species). They trade each one straight back for the next, and their own Pokémon goes back only after the last species. Progress is saved per game, so a stopped run carries on where it was; **Start over (new player)** begins a fresh one. Through the ESP32 board the console searches again every 100 trades.
+- **Giveaways (Trade bot).** Give away random Pokémon from your RoCs-PC (RoC's PC) collection, from the chosen game's folders, instead of event Pokémon. Only files PKHeX calls legal go out. ShinyForge finds an unzipped RoCs-PC folder by itself, or you choose it.
+- **Touch trades (Trade bot).** After each trade the bot offers the player's Pokémon back: trade again to get it back, or leave and keep what the bot gave. A Pokémon that evolves by trade comes back evolved. Online, the bot's own game evolves it, following PKHeX's evolution data (held items, Everstone, Karrablast and Shelmet). Through the board it evolves on the player's screen, using pokeldn's trade back.
 - **Encounter viewer.** A new button on every game's Shiny Hunt card opens a window that reads the wild Pokémon live from the game's memory and shows everything about it: species and form, shiny, gender, level, nature, ability, IVs, EVs, stats, moves, Tera Type, alpha, marks, size and more. It is made for spotting **Antique** Sinistea / Polteageist (Sword/Shield) and **Artisan** Poltchageist / Sinistcha (Scarlet/Violet), which get a green line and an alert sound.
   - Switch: FireRed/LeafGreen, Let's Go, Sword/Shield (battle + Pokémon walking on the map), BD/SP, Legends: Arceus (battle + nearby), Scarlet/Violet (every Pokémon spawned around you, with its form - the game refreshes that list on every save, and with Auto Save on it saves after every battle; **Save & read the map** saves now. The Pokémon you're battling is one of them; Scarlet/Violet's battle Pokémon itself isn't read, because on 4.0.0 the game keeps it somewhere new in every battle). 3DS: X/Y to Ultra Sun/Ultra Moon and Virtual Console Red to Crystal.
   - Read only: it never presses anything except when you click **Save & read the map**. Watch live, a session list and sound alerts for shiny, rare form, or alpha / mark / Mini / Jumbo.
   - Legends: Z-A and DS / GBA cartridges can't be read; the button explains why.
 - **SwitchProbe** (`tools/SwitchProbe`, for developers): finds and checks the memory offsets ShinyForge reads, through ShinyForge's own sys-botbase connection - Pokémon scans, pointer snapshots and offline pointer-path search across two snapshots, live chain checks, button/stick input and a keep-awake.
+
+### Changed
+- The event trade bot is now the **Trade bot** (button and window), since it gives out more than events.
+- The Trade bot warns when a Link Code is set for Scarlet / Violet local trades. Those search with no code, so a console that enters one never finds the board.
+
+### Fixed
+- **Error on the Switch after the last trade through the board.** ShinyForge stopped pokeldn a few seconds after the trade, while the console was still finishing and saving, and the Switch showed a communication error. ShinyForge now waits for pokeldn to finish by itself.
 
 ## 2.2.0
 
