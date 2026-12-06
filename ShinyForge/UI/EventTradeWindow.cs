@@ -53,6 +53,10 @@ public sealed class EventTradeWindow : Window
         "on in the same trade box. Progress is saved after every trade - Start carries on, Start over is for a new player. " +
         "Touch trade and Stop after don't apply.";
 
+    private const string TurboTip =
+        "Tip: a full Pokédex trade is hundreds of trades, and the player presses A through the trade screens every time. A turbo " +
+        "controller (hold A with turbo on) presses it for them, so they don't have to press A by hand for every trade.";
+
     private const string PickNote =
         "Tick the Pokémon to trade - every species, form, gender and shiny the game's RoCs-PC folders hold is listed. Without " +
         "\"Trade each one back\" the player keeps them: one per trade, in National Dex order (starting over after the last). With it, " +
@@ -193,7 +197,10 @@ public sealed class EventTradeWindow : Window
         var pickNone = new FancyButton("None", Skin.GlyphStop, Skin.PanelHi);
         foreach (var c in new Control[] { Skin.Row(Note("Search:"), _pickSearch), _pickList, _pickCount, Skin.Wrap(pickAll, pickNone), _pickBack, Skin.Small(PickNote) })
             _pickPanel.Children.Add(c);
-        foreach (var c in new Control[] { _dexInfo, Skin.Wrap(_dexReset), dexNote })
+        // the player's side of a whole-Pokédex run is pressing A hundreds of times: a turbo controller does it for them
+        var turboTip = Skin.Small(TurboTip);
+        turboTip.Foreground = Skin.B(Skin.Gold);
+        foreach (var c in new Control[] { _dexInfo, Skin.Wrap(_dexReset), dexNote, turboTip })
             _dexPanel.Children.Add(c);
         foreach (var c in new Control[] { Skin.Wrap(Note("RoCs-PC folder (blank = find it):"), _rocs, browse), _rocsInfo, _dexForms, _pickPanel, _dexPanel })
             _giveawayPanel.Children.Add(c);

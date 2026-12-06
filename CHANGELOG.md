@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.3
+
+### Changed
+- The Trade bot shows the turbo controller tip under the Pokédex trade: a full Pokédex trade is hundreds of trades, and a turbo controller (hold A with turbo on) presses A through the trade screens for the player.
+
 ## 2.3.2
 
 ### Added
