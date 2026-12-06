@@ -156,7 +156,7 @@ public sealed partial class GamePage
     {
         if (!string.IsNullOrWhiteSpace(_gs.SaveFilePath) && File.Exists(_gs.SaveFilePath) && SaveUtil.TryGetSaveFile(_gs.SaveFilePath, out var chosen) && chosen != null)
             return new FoundSave(_gs.SaveFilePath, chosen);
-        return _save ?? SaveService.FindSaves(_gs.GameFolder, _game).FirstOrDefault();
+        return _save ?? SaveService.FindSaves(_game, _gs).FirstOrDefault();
     }
 
     private void UpdateTrackerSaveLabel()
@@ -167,14 +167,14 @@ public sealed partial class GamePage
             var picked = !string.IsNullOrWhiteSpace(_gs.SaveFilePath) && s?.Path == _gs.SaveFilePath;
             _trackSaveLabel.Foreground = Skin.B(s != null ? Skin.Good : Skin.Warn);
             _trackSaveLabel.Text = s == null
-                ? "Save file: none found - choose one, use Find in Checkpoint, or set the game folder in the Pokémon HOME card."
+                ? "Save file: none found - choose one, use Find in Checkpoint, or put it in the game's save folder (Pokémon HOME card)."
                 : $"Save file ({(picked ? "chosen by you" : "auto-detected")}): {Path.GetFileName(s.Path)} - {s.Save.OT}, {s.Save.Version}, {s.Save.PlayedHours}h {s.Save.PlayedMinutes:00}m\n    {Path.GetDirectoryName(s.Path)}";
         }));
     }
 
     private async Task ChooseTrackerSave()
     {
-        if (await Dialogs.PickFile(this, $"Choose a Pokémon {_game.Title} save file", Directory.Exists(_gs.GameFolder) ? _gs.GameFolder : null,
+        if (await Dialogs.PickFile(this, $"Choose a Pokémon {_game.Title} save file", Directory.Exists(_gs.GameFolder) ? _gs.GameFolder : GameSaveFolders.For(_game),
                 ("Save files", new[] { "*.sav", "*.dsv", "*.sa1", "*.srm", "*.bin", "main" })) is not { } file) return;
         if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav == null) { await Dialogs.Info(this, "That file isn't a Pokémon save file PKHeX can read.", "Choose save file"); return; }
         if (!_game.Versions.Contains(sav.Version) && !await Dialogs.YesNo(this, $"This save is from Pokémon {sav.Version}, not {_game.Title}. Use it anyway?", "Choose save file")) return;
@@ -201,11 +201,13 @@ public sealed partial class GamePage
             Log("Monitoring the live game every 5 minutes.");
             return;
         }
-        if (!Directory.Exists(_gs.GameFolder)) { Log("Set the game folder (Pokémon HOME card) first, then turn monitoring on."); _autoMonitor.IsChecked = false; return; }
-        _watcher = new FileSystemWatcher(_gs.GameFolder) { IncludeSubdirectories = true, EnableRaisingEvents = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+        // the chosen game folder, else the game's own save folder
+        var watch = Directory.Exists(_gs.GameFolder) ? _gs.GameFolder : GameSaveFolders.For(_game);
+        if (!Directory.Exists(watch)) { Log("Set the game folder (Pokémon HOME card) first, then turn monitoring on."); _autoMonitor.IsChecked = false; return; }
+        _watcher = new FileSystemWatcher(watch) { IncludeSubdirectories = true, EnableRaisingEvents = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
         _watcher.Changed += OnSaveChanged;
         _watcher.Created += OnSaveChanged;
-        Log($"Watching {_gs.GameFolder} - the tracker updates whenever a new save is exported there.");
+        Log($"Watching {watch} - the tracker updates whenever a new save is exported there.");
     }
 
     private void OnSaveChanged(object? sender, FileSystemEventArgs e)
@@ -241,7 +243,7 @@ public sealed partial class GamePage
             else
             {
                 var save = await Task.Run(ResolveTrackerSave);
-                if (save == null) { Log("No save file found - use 'Choose save file...' or set the game folder in the Pokémon HOME card."); return; }
+                if (save == null) { Log("No save file found - use 'Choose save file...' or put it in the game's save folder (Pokémon HOME card)."); return; }
                 Log($"Reading {save.Path}");
                 owned = Collection.FromSave(save.Save, save.Path);
             }

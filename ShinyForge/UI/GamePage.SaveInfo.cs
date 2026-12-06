@@ -16,7 +16,7 @@ public sealed partial class GamePage
     private Card BuildSaveCard()
     {
         var card = new Card(Skin.GlyphSave, "Pokémon HOME folder + Game Info", Skin.Accent2);
-        card.Body.Children.Add(Info("Point ShinyForge at the folder where this game's files / exported saves are stored."));
+        card.Body.Children.Add(Info($"Put this game's save in its save folder ({GameSaveFolders.FolderName(_game)}), or point ShinyForge at another folder where its files / exported saves are stored (both are searched)."));
         _folderBox = Skin.Input(_gs.GameFolder, 380);
         var browse = new FancyButton("Browse", Skin.GlyphFolder, Skin.PanelHi);
         browse.Click += async (_, _) =>
@@ -40,7 +40,13 @@ public sealed partial class GamePage
             if (File.Exists(p)) OsInfo.Open(p);
             else await Dialogs.Info(this, "Export first - the Game Info document is created together with the Pokémon HOME folder.", "Game Info");
         };
-        var row = Skin.Wrap(info);
+        var saveFolder = new FancyButton("Open save folder", Skin.GlyphFolder, Skin.PanelHi);
+        saveFolder.Click += (_, _) =>
+        {
+            GameSaveFolders.EnsureAll();
+            OsInfo.OpenFolder(GameSaveFolders.For(_game));
+        };
+        var row = Skin.Wrap(info, saveFolder);
         if (OsInfo.IsWindows)
         {
             var pkhex = new FancyButton("Open in PKHeX", Skin.GlyphTools, Skin.PanelHi);
@@ -76,8 +82,8 @@ public sealed partial class GamePage
         card.Body.Children.Add(buttons);
         _saveStatus = Info("", Skin.Text);
         card.Body.Children.Add(_saveStatus);
-        if (Directory.Exists(_gs.GameFolder)) Dispatcher.UIThread.Post(ScanSaves);
-        else Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
+        // the game's own save folder is always searched, so there's always something to look in
+        Dispatcher.UIThread.Post(ScanSaves);
         return card;
     }
 
@@ -448,13 +454,13 @@ public sealed partial class GamePage
         AppSettings.Current.Save();
         _saveStatus.Foreground = Skin.B(Skin.Muted);
         _saveStatus.Text = "Searching for save files...";
-        Task.Run(() => SaveService.FindSaves(_gs.GameFolder, _game)).ContinueWith(t => Dialogs.Ui(() =>
+        Task.Run(() => SaveService.FindSaves(_game, _gs)).ContinueWith(t => Dialogs.Ui(() =>
         {
             var saves = t.IsFaulted ? new List<FoundSave>() : t.Result;
             _save = saves.FirstOrDefault();
             _saveStatus.Foreground = Skin.B(_save != null ? Skin.Good : Skin.Warn);
             _saveStatus.Text = _save == null
-                ? "No save file for this game was found in that folder (searched 3 folder levels deep)."
+                ? $"No save file for this game was found in its save folder ({GameSaveFolders.FolderName(_game)})" + (string.IsNullOrWhiteSpace(_gs.GameFolder) ? "" : " or the folder above") + " (searched 3 folder levels deep)."
                 : $"✔ Save found: {Path.GetFileName(_save.Path)}\n    Trainer {_save.Save.OT}  •  TID {_save.Save.DisplayTID}  •  {_save.Save.Version}  •  " +
                   $"{_save.Save.PlayedHours}h {_save.Save.PlayedMinutes:00}m" + (saves.Count > 1 ? $"  ({saves.Count} saves found, newest used)" : "");
             UpdateTrackerSaveLabel();
@@ -484,6 +490,9 @@ public sealed partial class GamePage
     {
         if (!await EnsureDependency("PKHeX")) return;
         if (DependencyService.PathOf("PKHeX") is not { } exe) return;
+        // PKHeX's File > Open and its save folder list look in this game's save folder too
+        GameSaveFolders.EnsureAll();
+        GameSaveFolders.AddToPkhex(exe, GameSaveFolders.For(_game));
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, _save != null ? $"\"{_save.Path}\"" : "") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
     }
 }

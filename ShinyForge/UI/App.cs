@@ -47,6 +47,7 @@ public sealed class App : Application
         };
         AppPaths.Log($"ShinyForge {AppInfo.Display} started on {OsInfo.Name} (portable={AppPaths.IsPortable})");
         AppPaths.EnsureBackupToolsDir();
+        GameSaveFolders.EnsureAll();
         HealthMonitor.RegisterBuiltIns();
         if (ScreenshotDir == null) HealthMonitor.Start();
         NotifyService.Attach();

@@ -48,8 +48,8 @@ public static class HomeMissing
         foreach (var g in GameCatalog.All)
         {
             var gs = AppSettings.Current.Games.GetValueOrDefault(g.Id);
-            if (gs == null) continue;
-            var folders = new[] { gs.GameFolder, System.IO.Path.GetDirectoryName(gs.SaveFilePath) ?? "" }
+            // the game's own save folder (even for a game never opened in ShinyForge), the chosen game folder, the chosen save's folder
+            var folders = new[] { GameSaveFolders.For(g), gs?.GameFolder ?? "", System.IO.Path.GetDirectoryName(gs?.SaveFilePath ?? "") ?? "" }
                 .Where(f => f.Length > 0 && Directory.Exists(f)).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var folder in folders)
             {

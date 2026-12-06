@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.1
+
+### Added
+- **A save folder for every game.** `Documents\ShinyForge\Pokemon Game Save files` (portable: next to ShinyForge.exe) holds one folder per game, named after the game and the kind of save that goes in it: `Pokemon Scarlet (Switch save)`, `Pokemon X (3DS save)`, `Pokemon HeartGold (DS .sav)`, `Pokemon FireRed (GBA .sav)`, `Pokemon Crystal (Game Boy Color .sav)`... Drop a save there and the game's page, Collection Tracker, automatic monitoring, achievements and the HOME sorter find it, with no folder to set. The game folder you chose before still works: both are searched and the newest save is used. Move the whole folder in Settings → Paths → **Game save files folder**; **Open save folder** on the Pokémon HOME card opens the game's folder.
+- **Open in PKHeX** adds the game's save folder to PKHeX's own save folder list, so PKHeX's Open dialog finds the saves there too.
+
 ## 2.3.0
 
 ### Added

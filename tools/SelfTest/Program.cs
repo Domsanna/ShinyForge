@@ -4730,5 +4730,55 @@ if (tests.Contains("mgba"))
         "mGBA: an empty save beside Yellow's ROM is reported, not listed");
 }
 
+if (tests.Contains("savefolders"))
+{
+    // one save folder per game: clear unique names, saves found from the selected game's folder (and the chosen game folder), PKHeX told
+    var names = GameCatalog.All.Select(GameSaveFolders.FolderName).ToList();
+    Check(names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == GameCatalog.All.Length, $"{names.Count} game save folder names, all different");
+    Check(names.All(n => n.StartsWith("Pokemon ") && n.EndsWith(")") && n.IndexOfAny(Path.GetInvalidFileNameChars()) < 0), "folder names are valid and say the save kind");
+    Console.WriteLine("   " + string.Join(" | ", names));
+    var root = Path.Combine(work, "game-saves");
+    if (Directory.Exists(root)) Directory.Delete(root, true);
+    var oldRoot = AppSettings.Current.GameSavesRoot;
+    try
+    {
+        AppSettings.Current.GameSavesRoot = root;
+        GameSaveFolders.EnsureAll();
+        Check(GameCatalog.All.All(g => Directory.Exists(GameSaveFolders.For(g))) && File.Exists(Path.Combine(root, "README.txt")), "EnsureAll made every game's folder and the README");
+        var lgSav = Path.Combine(devFiles, "PKHeX (26.12.02)", "LeafGreen_e.sav");
+        if (!File.Exists(lgSav)) Console.WriteLine("   no LeafGreen test save - save search left out");
+        else
+        {
+            var lg = GameCatalog.Get("gba_leafgreen");
+            var inFolder = Path.Combine(GameSaveFolders.For(lg), "LeafGreen.sav");
+            File.Copy(lgSav, inFolder);
+            File.SetLastWriteTime(inFolder, DateTime.Now.AddDays(-1));
+            var found = SaveService.FindSaves(lg, new GameSettings());
+            Check(found.Count == 1 && found[0].Path == inFolder, "LeafGreen's save is found in its own folder with no game folder set");
+            Check(SaveService.FindSaves(GameCatalog.Get("gba_firered"), new GameSettings()).Count == 0, "FireRed doesn't take LeafGreen's save");
+            var other = Path.Combine(work, "game-saves-other");
+            Directory.CreateDirectory(other);
+            File.Copy(lgSav, Path.Combine(other, "newer.sav"), true);
+            File.SetLastWriteTime(Path.Combine(other, "newer.sav"), DateTime.Now);
+            var both = SaveService.FindSaves(lg, new GameSettings { GameFolder = other });
+            Check(both.Count == 2 && Path.GetFileName(both[0].Path) == "newer.sav", "the chosen game folder still works too (newest first)");
+            Check(SaveService.FindSaves(lg, new GameSettings { GameFolder = GameSaveFolders.For(lg) + Path.DirectorySeparatorChar }).Count == 1, "no double when the game folder is the save folder");
+            Directory.Delete(other, true);
+        }
+        // PKHeX's cfg.json: the folder is added once, everything else kept
+        var pk = Path.Combine(work, "pkhex-cfg");
+        Directory.CreateDirectory(pk);
+        File.WriteAllText(Path.Combine(pk, "cfg.json"), "{\"Startup\":{\"Language\":\"en\"},\"Backup\":{\"BAKEnabled\":true,\"OtherBackupPaths\":[\"C:\\\\Elsewhere\"]}}");
+        var sw = GameSaveFolders.For(GameCatalog.Get("sw_scarlet"));
+        var exe = Path.Combine(pk, "PKHeX-selftest.exe");
+        Check(GameSaveFolders.AddToPkhex(exe, sw) && GameSaveFolders.AddToPkhex(exe, sw), "added to PKHeX's save folder list");
+        var cfg = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(pk, "cfg.json")))!;
+        var paths = cfg["Backup"]!["OtherBackupPaths"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
+        Check(paths.Count == 2 && paths[0] == @"C:\Elsewhere" && paths[1] == Path.GetFullPath(sw) && cfg["Startup"]!["Language"]!.GetValue<string>() == "en" && cfg["Backup"]!["BAKEnabled"]!.GetValue<bool>(),
+            "PKHeX cfg.json: folder added once, the user's paths and settings kept");
+    }
+    finally { AppSettings.Current.GameSavesRoot = oldRoot; }
+}
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures;

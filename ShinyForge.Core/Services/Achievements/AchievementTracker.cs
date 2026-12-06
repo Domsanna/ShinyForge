@@ -106,7 +106,8 @@ public static class AchievementTracker
         {
             var gs = AppSettings.Current.For(game.Id);
             var folder = Directory.Exists(gs.GameFolder) ? gs.GameFolder
-                : File.Exists(gs.SaveFilePath) ? Path.GetDirectoryName(gs.SaveFilePath) : null;
+                : File.Exists(gs.SaveFilePath) ? Path.GetDirectoryName(gs.SaveFilePath)
+                : Directory.Exists(GameSaveFolders.For(game)) ? GameSaveFolders.For(game) : null;
             if (folder == null) continue;
             try
             {
@@ -133,7 +134,7 @@ public static class AchievementTracker
     private static string _folders = "";
 
     private static string FolderSignature() => string.Join("|", GameCatalog.All.Where(g => AchievementSets.ForGame(g.Id) != null)
-        .Select(g => AppSettings.Current.For(g.Id)).Select(gs => gs.GameFolder + ">" + gs.SaveFilePath));
+        .Select(g => AppSettings.Current.For(g.Id)).Select(gs => gs.GameFolder + ">" + gs.SaveFilePath)) + "|" + GameSaveFolders.Root;
 
     public static void Stop()
     {
@@ -280,8 +281,8 @@ public static class AchievementTracker
         FoundSave? save = null;
         if (File.Exists(gs.SaveFilePath) && SaveUtil.TryGetSaveFile(gs.SaveFilePath, out var chosen) && chosen != null)
             save = new FoundSave(gs.SaveFilePath, chosen);
-        else if (Directory.Exists(gs.GameFolder))
-            save = SaveService.FindSaves(gs.GameFolder, game).FirstOrDefault();
+        else
+            save = SaveService.FindSaves(game, gs).FirstOrDefault();
 
         if (save != null)
         {

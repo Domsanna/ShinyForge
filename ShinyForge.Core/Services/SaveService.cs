@@ -12,6 +12,18 @@ public static class SaveService
     private static readonly string[] SkipExt = { ".exe", ".dll", ".png", ".jpg", ".mp4", ".txt", ".xlsx", ".xlsm", ".pk1", ".pk2",
         ".pk3", ".pk4", ".pk5", ".pk6", ".pk7", ".pk8", ".pk9", ".pa8", ".pa9", ".pb7", ".pb8", ".json", ".zip", ".nds", ".gba", ".gb", ".gbc", ".3ds", ".cia" };
 
+    /// <summary>
+    /// The game's saves: from its own save folder (<see cref="GameSaveFolders"/>) and the game folder chosen on its page
+    /// (<paramref name="gs"/>), newest first.
+    /// </summary>
+    public static List<FoundSave> FindSaves(Game game, GameSettings? gs)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return GameSaveFolders.SearchFolders(game, gs).SelectMany(f => FindSaves(f, game))
+            .Where(s => seen.Add(Path.GetFullPath(s.Path)))
+            .OrderByDescending(s => File.GetLastWriteTime(s.Path)).ToList();
+    }
+
     /// <summary>Searches <paramref name="folder"/> (and up to 3 sub-folder levels) for save files of <paramref name="game"/>.</summary>
     public static List<FoundSave> FindSaves(string folder, Game? game)
     {

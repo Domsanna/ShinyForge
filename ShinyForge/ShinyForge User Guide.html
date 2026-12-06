@@ -207,7 +207,7 @@
     <li><b>Open ShinyForge</b> and pick <b>Nintendo Switch</b> or <b>Nintendo 3DS</b>. ShinyForge asks for the console's IP address (pre-filled with the last one, which it remembers). On the Switch it's under <b>System Settings → Internet</b>; on the 3DS, Rosalina shows it. <b>Cancel</b> still opens the games (recording, trackers and saves don't need the console online); anything that does need it asks again.</li>
     <li>If a yellow banner says programs are missing, click <b>Review</b> → <b>Install all</b>.</li>
     <li><b>Click your game.</b> Its page has a card for each job: <i>Shiny Hunt (automatic)</i>, <i>Record Gameplay</i>, <i>Collection Tracker → DexTracker</i> and <i>Pokémon HOME folder + Game Info</i> (FireRed / LeafGreen on the Switch also show <i>Hunter output</i>, the HOME tile shows the <i>HOME Box Sorter</i> and the live console screen).</li>
-    <li><b>Point it at your save</b> so the Collection Tracker, Game Info and <a href="#achievements">Achievements</a> work: on the Pokémon HOME card, <b>Browse</b> to the folder your save backups go to (Checkpoint / JKSV) and click <b>Find save</b>, or use <b>Find in Checkpoint</b>.</li>
+    <li><b>Point it at your save</b> so the Collection Tracker, Game Info and <a href="#achievements">Achievements</a> work: drop the save in the game's own save folder (Pokémon HOME card → <b>Open save folder</b>), or on the Pokémon HOME card <b>Browse</b> to the folder your save backups go to (Checkpoint / JKSV) and click <b>Find save</b>, or use <b>Find in Checkpoint</b>.</li>
     <li>For hunting, make sure your console is set up (see <a href="#hardware">Switch &amp; 3DS setup</a>). Stand in front of the Pokémon, <b>save in-game</b>, then click <b>Start hunting</b>.</li>
     <li>Optional: open <b>Settings</b> and add a Discord webhook or ntfy topic so your phone buzzes when a shiny appears. Use <b>Test notification</b> to check it works.</li>
   </ol>
@@ -454,14 +454,15 @@
   <h2><span class="num">9</span> Saves, HOME folder &amp; Game Info</h2>
   <p>The <b>Pokémon HOME folder + Game Info</b> card works with your exported save files.</p>
   <ol class="steps">
-    <li><b>Browse</b> to the folder where this game's save files are kept (e.g. backups from Checkpoint or JKSV), then click <b>Find save</b>. Sub-folders are searched too.</li>
+    <li>Every game has its own save folder inside <code>Documents\ShinyForge\Pokemon Game Save files</code> (move it in Settings → Paths → <b>Game save files folder</b>), named after the game and the kind of save: <i>Pokemon Scarlet (Switch save)</i>, <i>Pokemon X (3DS save)</i>, <i>Pokemon HeartGold (DS .sav)</i>, <i>Pokemon FireRed (GBA .sav)</i>, <i>Pokemon Crystal (Game Boy Color .sav)</i>... <b>Open save folder</b> opens it: put the save there and click <b>Find save</b>.</li>
+    <li>Or <b>Browse</b> to another folder where this game's save files are kept (e.g. backups from Checkpoint or JKSV). Both folders are searched, sub-folders too, and the newest save is used.</li>
     <li><b>Export Pokémon + Game Info</b> writes every Pokémon in the save to its own file. They're sorted into a folder you can use with Pokémon HOME transfer tools and PKHeX.</li>
     <li><b>View Game Info</b> shows a readable report:
       <ul>
         <li>Trainer name and IDs, play time and money.</li>
         <li>Pokédex counts, party, box totals and every shiny.</li>
       </ul></li>
-    <li><b>Open in PKHeX</b> opens the save in PKHeX, if it's installed.</li>
+    <li><b>Open in PKHeX</b> opens the save in PKHeX, if it's installed, and adds the game's save folder to PKHeX's own save folder list.</li>
   </ol>
   <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them and never writes to them.</p>
 
@@ -659,7 +660,7 @@
   <p>Click <b>Achievements</b> in the top bar. Every game has achievements in four tiers: <b>Bronze</b> (easy, 15 points), <b>Silver</b> (30), <b>Gold</b> (90) and <b>Platinum</b> (the hardest, 180). <b>Pop out</b> opens the same page in a window of its own, which you can keep next to the game (tick <b>Keep on top</b> there).</p>
   <h3>Getting started</h3>
   <ol class="steps">
-    <li><b>Tell ShinyForge where your save is.</b> On the game's page, Pokémon HOME card: <b>Browse</b> to the folder your save backups go to and click <b>Find save</b> (or use <b>Find in Checkpoint</b>, or <b>Choose save file</b> on the Collection Tracker card). For FireRed / LeafGreen on the Switch, ShinyForge can also read the live game over sys-botbase.</li>
+    <li><b>Tell ShinyForge where your save is.</b> Put it in the game's save folder (Pokémon HOME card → <b>Open save folder</b>), or on that card <b>Browse</b> to the folder your save backups go to and click <b>Find save</b> (or use <b>Find in Checkpoint</b>, or <b>Choose save file</b> on the Collection Tracker card). For FireRed / LeafGreen on the Switch, ShinyForge can also read the live game over sys-botbase.</li>
     <li><b>Open Achievements and press Check now.</b> The first time ShinyForge reads a game, everything you've already done is recorded quietly, with one summary pop-up instead of dozens.</li>
     <li><b>Play.</b> Whenever a newer save appears in that folder (back up your save with Checkpoint / JKSV, or let FullDex save), ShinyForge checks the achievements by itself and shows a pop-up for each new one. FireRed / LeafGreen on the Switch is also read live every few minutes while no hunt is running, and the hunt achievements count your hunters' encounters and shinies.</li>
     <li>Optional: <b>Stream pop-ups</b> puts the pop-ups on your stream (below).</li>
@@ -911,7 +912,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>"Couldn't start the FTP app on the Switch"</td><td>ShinyForge needs sys-botbase, Atmosphère's Homebrew Menu (a game started while holding R), and ftpd or Checkpoint in the Homebrew Menu. It uses the default Homebrew Menu theme to recognise the apps. If it can't, start the FTP app yourself; ShinyForge then carries on.</td></tr>
     <tr><td>ESP32-S3 not found</td><td>Make sure you have an <a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">ESP32-S3 board</a> (other ESP32 chips don\'t work for wireless trades). Use a USB <b>data</b> cable and the board's native USB socket. The board appears as a COM port in Device Manager; ESP32-S3 boards need no driver on Windows 10/11.</td></tr>
     <tr><td>Firmware "not answering"</td><td>Close pokeldn (it holds the port), then click <b>Check again</b>. If it still doesn't answer, use <b>Install firmware on the board</b>.</td></tr>
-    <tr><td>Achievements don't update</td><td>ShinyForge reads the game's save: set the game folder (Pokémon HOME card → <b>Browse</b>) or choose the save in the Collection Tracker, make a fresh backup of your save, then press <b>Check now</b> on the Achievements page. The page says which save it last read and when. Make sure <b>Track achievements</b> is ticked.</td></tr>
+    <tr><td>Achievements don't update</td><td>ShinyForge reads the game's save: put it in the game's save folder or set the game folder (Pokémon HOME card → <b>Open save folder</b> / <b>Browse</b>) or choose the save in the Collection Tracker, make a fresh backup of your save, then press <b>Check now</b> on the Achievements page. The page says which save it last read and when. Make sure <b>Track achievements</b> is ticked.</td></tr>
     <tr><td>Achievement pop-ups don't show on stream</td><td>Open Streamlabs Desktop first, then press <b>Stream pop-ups</b>. The <i>ShinyForge Achievements</i> source must be visible in the scene, and ShinyForge must be running (it serves the pop-ups). Press <b>Test pop-up</b> to check.</td></tr>
     <tr><td>RetroAchievements unlocks don't register</td><td>Log in to RetroAchievements in your emulator (RetroArch: Settings → Achievements) as well as on the website; FullDex, mGBA and cartridges can't unlock them. For ShinyForge to show them, link your account with your user name and Web API key (<b>RetroAchievements account</b>).</td></tr>
     <tr><td>RNG mode keeps missing</td><td>A miss of a frame or two is normal, and the bot adjusts its timing. Fewer nature or IV requirements make matching frames more common.</td></tr>
