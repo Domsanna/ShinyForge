@@ -73,6 +73,8 @@ public sealed class SettingsWindow : Window
         Text("Pokédex spreadsheets folder", () => s.SpreadsheetRoot, v => s.SpreadsheetRoot = v, "Folder containing the Gen 1 ... Gen 9 tracker workbooks.", folder: true);
         Text("Game save files folder (blank = in Documents)", () => s.GameSavesRoot, v => s.GameSavesRoot = v,
             $"Holds one folder per game ('Pokemon Scarlet (Switch save)', 'Pokemon FireRed (GBA .sav)'...) - drop each game's save in its folder. Blank = {GameSaveFolders.DefaultRoot}", folder: true);
+        Text("Event files folder (blank = in Documents)", () => s.EventFilesRoot, v => s.EventFilesRoot = v,
+            $"Wonder cards from Project Pokémon's Event Gallery, one folder per game ('Pokemon Scarlet & Violet'...). The trade bot gives them out next to PKHeX's own events (read at start - restart ShinyForge after changing). Blank = {ShinyForge.Services.EventTrade.EventFiles.DefaultRoot}", folder: true);
         Text("Backup Tools folder", () => AppPaths.BackupToolsDir, _ => { }, "Programs not found on this computer are looked for in this folder (open it from Tools & Updates).", readOnly: true);
         Text("FFmpeg (blank = auto-detect)", () => s.FfmpegPath, v => s.FfmpegPath = v);
         if (OsInfo.IsWindows)

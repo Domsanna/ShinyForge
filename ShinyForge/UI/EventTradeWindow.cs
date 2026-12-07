@@ -135,7 +135,7 @@ public sealed class EventTradeWindow : Window
         _keep = Skin.Check("Keep the Pokémon people send", _o.KeepReceived);
         _online = Skin.Check("Trade online through this Switch's sys-botbase instead (Internet - ban risk with custom firmware)", _o.Online);
         _touch = Skin.Check("Touch trade: after each trade, trade the player's Pokémon back (trade evolutions come back evolved)", _o.TouchTrade);
-        _giveEvents = new RadioButton { Content = Skin.T("Event Pokémon (PKHeX's event database)", 13, Skin.Text), GroupName = "trade-give", IsChecked = !_o.Giveaway && !_o.DexTrade && !_o.Pick };
+        _giveEvents = new RadioButton { Content = Skin.T("Event Pokémon (PKHeX's event database + your Event Files folder)", 13, Skin.Text), GroupName = "trade-give", IsChecked = !_o.Giveaway && !_o.DexTrade && !_o.Pick };
         _giveRandom = new RadioButton { Content = Skin.T("Giveaways: a random Pokémon from your RoCs-PC collection (the game's folders)", 13, Skin.Text), GroupName = "trade-give", IsChecked = _o.Giveaway && !_o.DexTrade && !_o.Pick };
         _giveDex = new RadioButton
         {

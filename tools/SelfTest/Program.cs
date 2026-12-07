@@ -4245,6 +4245,46 @@ if (tests.Contains("homeplan"))
     var crc = ~ShinyForge.Services.HomeSorter.PaBotBase2.Crc32C(0xFFFFFFFF, "123456789"u8);
     Check(crc == 0xE3069283, $"CRC32C check value {crc:X8}");
 }
+// Event files folder (Project Pokémon's Event Gallery, one folder per game): its cards join PKHeX's event database and the
+// trade bot's catalogue, legal by PKHeX. Args: eventfiles [root=<folder>] (default D:\ShinyForge Files\Pokemon Event Files).
+// Run it on its own: the catalogue is read once per process.
+if (tests.Contains("eventfiles"))
+{
+    var root = args.FirstOrDefault(a => a.StartsWith("root="))?[5..] ?? Path.Combine(devFiles, ShinyForge.Services.EventTrade.EventFiles.RootName);
+    var oldRoot = AppSettings.Current.EventFilesRoot;
+    AppSettings.Current.EventFilesRoot = root;
+    try
+    {
+        var folders = ShinyForge.Services.EventTrade.EventFiles.CardFolders(root);
+        Check(folders.Length > 0 && !folders.Any(f => f.Contains(Path.DirectorySeparatorChar + "_") || f.Contains("Raid Events") || f.Contains("Outbreak") || f.Contains("Wild Area")),
+            $"event files: {folders.Length} card folders, none from '_' folders or raid / outbreak data");
+        var cardFiles = folders.Sum(f => Directory.EnumerateFiles(f, "*", SearchOption.AllDirectories)
+            .Count(x => Path.GetExtension(x).ToLowerInvariant() is ".pcd" or ".pgt" or ".wc4" or ".pgf" or ".wc5full" or ".wc6" or ".wc6full" or ".wc7" or ".wc7full" or ".wb7" or ".wb7full" or ".wc8" or ".wb8" or ".wa8" or ".wc9" or ".wa9"));
+        var builtIn = EventCatalog.All.Count;   // loads the folder too
+        var external = ShinyForge.Services.EventTrade.EventFiles.All().ToHashSet();
+        Check(ShinyForge.Services.EventTrade.EventFiles.Loaded > cardFiles / 2,
+            $"PKHeX read {ShinyForge.Services.EventTrade.EventFiles.Loaded} cards (incl. sub-folders) from {cardFiles} card files");
+        var added = EventCatalog.All.Where(e => external.Contains(e.Gift)).ToList();
+        var builtInKeys = EventCatalog.All.Where(e => !external.Contains(e.Gift)).Select(e => e.Key + "|" + e.Title).ToHashSet();
+        Console.WriteLine($"   catalogue: {builtIn} event Pokémon; {added.Count} of them only in the event files folder");
+        foreach (var v in TradeGames.EventGames)
+        {
+            var tr = new SimpleTrainerInfo(v) { OT = "Forge", TID16 = 12345, SID16 = 54321, Language = 2 };
+            var mine = EventCatalog.For(v, new EventFilter()).Where(e => external.Contains(e.Gift)).ToList();
+            int legal = 0;
+            string firstWhy = "";
+            foreach (var e in mine.Take(40))
+                if (EventCatalog.Generate(e, v, tr, EventCatalog.LanguageFor(e, new EventFilter()), out var why) is { } pk && new LegalityAnalysis(pk).Valid) legal++;
+                else if (firstWhy.Length == 0) firstWhy = why;
+            if (firstWhy.Length > 0) Console.WriteLine("     why not: " + firstWhy);
+            Console.WriteLine($"   {TradeGames.Name(v)}: {mine.Count} cards only in the folder, {legal} of the first {Math.Min(40, mine.Count)} generate legal" +
+                              (mine.Count > 0 ? $" (e.g. {mine[0]})" : ""));
+            // cards newer than this PKHeX (or PKHeX's own "fix" copies) can fail - Generate returns null and they're never offered
+            Check(mine.All(e => !builtInKeys.Contains(e.Key + "|" + e.Title)), $"{TradeGames.Name(v)}: no folder card repeats one PKHeX already has");
+        }
+    }
+    finally { AppSettings.Current.EventFilesRoot = oldRoot; }
+}
 // Event distribution trade bot: the catalogue's game / region filters, PKHeX legality of what it offers, the Link Trade code
 // presses. Offline - no Switch needed.
 if (tests.Contains("events"))

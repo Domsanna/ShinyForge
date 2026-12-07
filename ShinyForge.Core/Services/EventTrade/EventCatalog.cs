@@ -112,17 +112,29 @@ public static class EventCatalog
 
     private static IReadOnlyList<EventEntry> Load()
     {
+        // PKHeX's own database first, then the cards from the event files folder (same cards are dropped below)
+        EventFiles.EnsureLoaded();
         IEnumerable<MysteryGift> cards = EncounterEvent.MGDB_G4.Cast<MysteryGift>()
             .Concat(EncounterEvent.MGDB_G5).Concat(EncounterEvent.MGDB_G6).Concat(EncounterEvent.MGDB_G7).Concat(EncounterEvent.MGDB_G7GG)
             .Concat(EncounterEvent.MGDB_G8).Concat(EncounterEvent.MGDB_G8A).Concat(EncounterEvent.MGDB_G8B)
             .Concat(EncounterEvent.MGDB_G9).Concat(EncounterEvent.MGDB_G9A);
         var seen = new HashSet<string>();
+        var builtIn = new HashSet<string>();
         var list = new List<EventEntry>();
         foreach (var g in cards)
         {
             if (!g.IsEntity || g.Species == 0) continue;
             var e = new EventEntry(g, LanguagesOf(g));
+            builtIn.Add(e.Key + "|" + e.Title);
             if (e.Languages.Length > 0 && seen.Add(e.Key + "|" + string.Join(",", e.Languages) + "|" + e.Title)) list.Add(e);
+        }
+        // a folder card PKHeX already has is left out: PKHeX's copy keeps the language lock some downloaded files lack
+        // (e.g. Gen 5 .wc5full cards of Japan-only events read as "any language")
+        foreach (var g in EventFiles.All())
+        {
+            if (!g.IsEntity || g.Species == 0) continue;
+            var e = new EventEntry(g, LanguagesOf(g));
+            if (e.Languages.Length > 0 && !builtIn.Contains(e.Key + "|" + e.Title) && seen.Add(e.Key + "|" + string.Join(",", e.Languages) + "|" + e.Title)) list.Add(e);
         }
         return list;
     }

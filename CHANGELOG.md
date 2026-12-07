@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.4
+
+### Added
+- **Event Files folder (Trade bot).** Settings → Paths → **Event files folder**: wonder cards in it (for example Project Pokémon's Event Gallery, one folder per game such as "Pokemon Scarlet & Violet") are given out under **Event Pokémon** next to PKHeX's own event database. PKHeX reads them like its "mgdb" folder, so its legality check knows them. A card PKHeX already has isn't listed twice (PKHeX's copy keeps its language lock), folders starting with "_" (unreleased / debug cards) are skipped, and a card PKHeX can't make legal is never traded. The folder is read when ShinyForge starts.
+
 ## 2.3.3
 
 ### Changed

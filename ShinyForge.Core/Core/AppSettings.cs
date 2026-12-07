@@ -108,6 +108,8 @@ public sealed class AppSettings
     public string PKHeXPath { get; set; } = "";
     /// <summary>The folder holding one save folder per game (blank = Documents\ShinyForge\Pokemon Game Save files) - see GameSaveFolders.</summary>
     public string GameSavesRoot { get; set; } = "";
+    /// <summary>The folder of downloaded event cards, one folder per game (blank = Documents\ShinyForge\Pokemon Event Files) - see EventFiles.</summary>
+    public string EventFilesRoot { get; set; } = "";
     public string PythonBotFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Switch 1 Pokemon Bot");
     public string SysBotPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads",
         "Sys-EncounterBot.NET-2.7.1", "Sys-EncounterBot.NET-2.7.1", "SysBot.Pokemon.WinForms", "bin", "x64", "Release", "net47", "SysBot.exe");
