@@ -28,6 +28,8 @@ public static class UpdateWatcher
     /// <summary>The check at start (tools only - the app itself is offered in its own window then). Returns the banner text, or null.</summary>
     public static async Task<string?> CheckAtStart()
     {
+        // the trade bot's event files (Project Pokémon's Event Gallery) update by themselves, in the background
+        _ = Task.Run(EventTrade.EventGallery.UpdateQuietly);
         var updates = await DependencyService.CheckUpdates();
         lock (Gate) foreach (var u in updates) Told.Add(u.Item);
         return BannerText();
@@ -55,6 +57,7 @@ public static class UpdateWatcher
         try
         {
             var news = false;
+            _ = Task.Run(EventTrade.EventGallery.UpdateQuietly);
             // ShinyForge itself: only named in the banner (no window pops up in the middle of a hunt); Tools & Updates installs it
             try
             {

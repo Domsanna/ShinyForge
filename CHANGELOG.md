@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.5
+
+### Added
+- **Event files download and update by themselves.** ShinyForge now downloads Project Pokémon's Event Gallery (from Project Pokémon's own GitHub page, github.com/projectpokemon/EventsGallery - about 25 MB) into the Event Files folder and sorts it into one folder per game. The update checks at start and every hour look for a newer gallery and update the folder, so every computer gets the newest event Pokémon without a ShinyForge update. Cards you added yourself are never removed or replaced. The Trade bot shows which gallery you have, with **Check for event file updates** and **Open folder** buttons, and its list refreshes after an update.
+
 ## 2.3.4
 
 ### Added

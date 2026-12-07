@@ -4285,6 +4285,63 @@ if (tests.Contains("eventfiles"))
     }
     finally { AppSettings.Current.EventFilesRoot = oldRoot; }
 }
+// Event Gallery download / update (real GitHub, ~25 MB): sorting per game, up-to-date check, the user's own files kept,
+// files a newer gallery dropped removed, the trade bot's catalogue reloaded. Args: eventgallery [root=<folder>].
+if (tests.Contains("eventgallery"))
+{
+    Check(EventGallery.MapPath("Released/Gen 9/ZA/Wondercards/HOME Simulated/9034 ZA - Simulated HOME Shiny Volcanion.wa9")
+          == Path.Combine(EventGallery.ZA, "Wondercards", "HOME Simulated", "9034 ZA - Simulated HOME Shiny Volcanion.wa9")
+          && EventGallery.MapPath("Released/Gen 8/HOME Simulated WCs/x.wb8") == Path.Combine(EventGallery.BDSP, "HOME Simulated Wondercards", "x.wb8")
+          && EventGallery.MapPath("Released/Gen 3/ENG/Aura Mew/a.pk3") == Path.Combine(EventGallery.G3, "ENG", "Aura Mew", "a.pk3")
+          && EventGallery.MapPath("Released/Gen 10/NewGame/Wondercards/a.wc10") == Path.Combine(EventGallery.Other, "Gen 10", "NewGame", "Wondercards", "a.wc10")
+          && EventGallery.MapPath("Unreleased/Gen 4/x.pk4") == Path.Combine(EventGallery.Unreleased, "Gen 4", "x.pk4")
+          && EventGallery.MapPath("PKHeX Legality/0146 SWSH - Fix.wc8") == Path.Combine(EventGallery.SWSH, "PKHeX Legality Fixes", "0146 SWSH - Fix.wc8")
+          && EventGallery.MapPath("PKHeX Legality/README.md") == null && EventGallery.MapPath(".gitignore") == null,
+        "gallery paths go to the right game folders (Shiny Volcanion -> Legends Z-A, HOME .wb8 -> BDSP, new games -> Other Events)");
+
+    // a deep folder on purpose: gallery paths are long (Japanese event names), so this also tests paths over 260 characters
+    var root = args.FirstOrDefault(a => a.StartsWith("root="))?[5..]
+               ?? Path.Combine(work, "gallery", new string('g', 120), "Pokemon Event Files");
+    if (Directory.Exists(root)) Directory.Delete(root, true);
+    Directory.CreateDirectory(Path.Combine(root, EventGallery.SV));
+    var mine = Path.Combine(root, EventGallery.SV, "my own card.wc9");
+    File.WriteAllBytes(mine, new byte[] { 1, 2, 3 });
+    var oldAppRoot = AppSettings.Current.EventFilesRoot;
+    AppSettings.Current.EventFilesRoot = root;
+    try
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var said = await EventGallery.UpdateAsync(s => { if (!s.Contains("MB")) Console.WriteLine("   " + s); });
+        var st = EventGallery.ReadState(root);
+        Console.WriteLine($"   {said} in {sw.Elapsed.TotalSeconds:N0} s");
+        Check(st != null && st.Files.Count > 15000 && st.Commit.Length == 40, $"gallery downloaded: {st?.Files.Count} files, commit {st?.Commit[..7]}");
+        var volc = Path.Combine(root, EventGallery.ZA, "Wondercards", "HOME Simulated", "9034 ZA - Simulated HOME Shiny Volcanion.wa9");
+        Check(File.Exists(volc), "Shiny Volcanion card is in the Legends Z-A folder");
+        Check(st!.Files.Any(f => Path.Combine(root, f).Length > 260) && st.Files.All(f => File.Exists(Path.Combine(root, f))),
+            $"every file written, also past 260 characters (longest {st.Files.Max(f => Path.Combine(root, f).Length)})");
+        Check(EventFiles.Loaded > 4000, $"trade bot reads {EventFiles.Loaded} cards from it");
+        var volcEntry = EventCatalog.For(PKHeX.Core.GameVersion.ZA, new EventFilter()).FirstOrDefault(e => e.Species == 721 && e.Shiny);
+        Check(volcEntry != null, "Legends Z-A trade bot lists Shiny Volcanion");
+        if (volcEntry != null)
+        {
+            var tr = new PKHeX.Core.SimpleTrainerInfo(PKHeX.Core.GameVersion.ZA) { OT = "Forge", TID16 = 12345, SID16 = 54321, Language = 2 };
+            var pk = EventCatalog.Generate(volcEntry, PKHeX.Core.GameVersion.ZA, tr, EventCatalog.LanguageFor(volcEntry, new EventFilter()), out var why);
+            Console.WriteLine($"   Shiny Volcanion ({volcEntry}, from {(EventFiles.All().Contains(volcEntry.Gift) ? "the event files" : "PKHeX's own database")}): " +
+                              (pk != null ? "legal, tradeable" : "not legal with this PKHeX: " + why));
+        }
+        Check(await EventGallery.UpdateAsync(_ => { }) == null, "second check: already up to date, nothing downloaded");
+
+        // a newer gallery that no longer has a file: it goes, the user's own card stays
+        var gone = Path.Combine(EventGallery.SV, "removed upstream.wc9");
+        File.WriteAllBytes(Path.Combine(root, gone), new byte[] { 9 });
+        st.Files.Add(gone);
+        st.Commit = new string('0', 40);
+        File.WriteAllText(Path.Combine(root, EventGallery.StateFile), System.Text.Json.JsonSerializer.Serialize(st));
+        Check(await EventGallery.UpdateAsync(_ => { }) != null, "an older commit in the folder is updated");
+        Check(!File.Exists(Path.Combine(root, gone)) && File.Exists(mine), "file the gallery dropped is removed; the user's own card is kept");
+    }
+    finally { AppSettings.Current.EventFilesRoot = oldAppRoot; }
+}
 // Event distribution trade bot: the catalogue's game / region filters, PKHeX legality of what it offers, the Link Trade code
 // presses. Offline - no Switch needed.
 if (tests.Contains("events"))

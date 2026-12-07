@@ -105,10 +105,17 @@ public sealed class EventFilter
 /// </summary>
 public static class EventCatalog
 {
-    private static readonly Lazy<IReadOnlyList<EventEntry>> AllEntries = new(Load);
+    private static Lazy<IReadOnlyList<EventEntry>> _allEntries = new(Load);
 
     /// <summary>Every event Pokémon card PKHeX knows (Gen 4 and newer), duplicates removed.</summary>
-    public static IReadOnlyList<EventEntry> All => AllEntries.Value;
+    public static IReadOnlyList<EventEntry> All => _allEntries.Value;
+
+    /// <summary>Builds the list again at its next use (the event files folder was updated).</summary>
+    public static void Reset()
+    {
+        _allEntries = new Lazy<IReadOnlyList<EventEntry>>(Load);
+        lock (Receivable) Receivable.Clear();
+    }
 
     private static IReadOnlyList<EventEntry> Load()
     {

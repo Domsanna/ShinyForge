@@ -183,8 +183,28 @@ public sealed class EventTradeWindow : Window
         var regions = new WrapPanel();
         foreach (var cb in _regions.Values) { cb.Margin = new Thickness(0, 0, 14, 2); regions.Children.Add(cb); }
         var browse = new FancyButton("Choose...", Skin.GlyphFolder, Skin.PanelHi);
+        // the Event Files folder = Project Pokémon's Event Gallery, kept up to date by the update checks (start + hourly)
+        var galleryInfo = Skin.Small(GalleryText());
+        var galleryCheck = new FancyButton("Check for event file updates", Skin.GlyphSync, Skin.PanelHi);
+        var galleryOpen = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
+        galleryOpen.Click += (_, _) => { Directory.CreateDirectory(EventFiles.Root); OsInfo.OpenFolder(EventFiles.Root); };
+        galleryCheck.Click += async (_, _) =>
+        {
+            galleryCheck.IsEnabled = false;
+            try
+            {
+                var said = await Task.Run(() => EventGallery.UpdateAsync(s => Dialogs.Ui(() => galleryInfo.Text = s)));
+                galleryInfo.Text = said ?? EventGallery.Status;
+            }
+            catch (Exception ex) { galleryInfo.Text = "Couldn't check for event file updates: " + ex.Message; }
+            finally { galleryCheck.IsEnabled = true; }
+        };
+        Action galleryUpdated = () => Dialogs.Ui(() => { galleryInfo.Text = GalleryText(); Refill(); });
+        EventGallery.Updated += galleryUpdated;
+        Closed += (_, _) => EventGallery.Updated -= galleryUpdated;
         foreach (var c in new Control[]
                  {
+                     galleryInfo, Skin.Wrap(galleryCheck, galleryOpen),
                      Head("Regions: their own events + worldwide events (none ticked = every region)"), regions,
                      Head("Events (none ticked = every event in the list)"),
                      Skin.Row(Note("Search:"), _search, _shinyOnly),
@@ -403,6 +423,16 @@ public sealed class EventTradeWindow : Window
             _dexInfo.Foreground = Skin.B(other ? Skin.Warn : Skin.Text);
             _dexReset.IsEnabled = p.Given > 0 && _cts == null;
         }
+    }
+
+    /// <summary>"Event files: Project Pokémon's Event Gallery of 13 Nov 2026, 4,443 cards" - or why there are none.</summary>
+    private static string GalleryText()
+    {
+        if (EventGallery.ReadState() is not { } st)
+            return EventGallery.Status.Length > 0 ? EventGallery.Status
+                : $"Event files: Project Pokémon's Event Gallery is downloaded into {EventFiles.Root} with the update check (needs Internet).";
+        return $"Event files: Project Pokémon's Event Gallery of {st.CommitDate.ToLocalTime():d MMM yyyy} in {EventFiles.Root}" +
+               (EventFiles.Loaded > 0 ? $" ({EventFiles.Loaded:N0} cards)" : "") + " - checked for updates at start and every hour.";
     }
 
     private void Refill()

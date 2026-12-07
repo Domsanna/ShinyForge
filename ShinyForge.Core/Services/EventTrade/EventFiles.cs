@@ -34,7 +34,7 @@ public static class EventFiles
     /// <summary>How many cards the folder added to PKHeX's event database (0 before <see cref="EnsureLoaded"/>).</summary>
     public static int Loaded { get; private set; }
 
-    /// <summary>Adds the folder's cards to PKHeX's event database (once per start).</summary>
+    /// <summary>Adds the folder's cards to PKHeX's event database (once per start, and after <see cref="Reload"/>).</summary>
     public static void EnsureLoaded()
     {
         lock (Gate)
@@ -44,13 +44,21 @@ public static class EventFiles
             try
             {
                 var folders = CardFolders(Root);
-                if (folders.Length == 0) return;
+                if (folders.Length == 0 && Loaded == 0) return;
                 EncounterEvent.RefreshMGDB(folders);
                 Loaded = All().Count();
                 AppPaths.Log($"Event files: {Loaded} cards from {folders.Length} folders in {Root}");
             }
             catch (Exception e) { AppPaths.Log("Event files: " + e.Message); }
         }
+    }
+
+    /// <summary>Reads the folder again (after an Event Gallery update) - the trade bot's list follows at its next refresh.</summary>
+    public static void Reload()
+    {
+        lock (Gate) _loaded = false;
+        EnsureLoaded();
+        EventCatalog.Reset();
     }
 
     /// <summary>The cards read from the folder (PKHeX's external event database).</summary>
