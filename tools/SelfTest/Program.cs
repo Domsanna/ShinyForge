@@ -3309,6 +3309,54 @@ if (tests.Contains("audit"))
     Console.WriteLine("   summary: " + DependencyService.CheckSummary(found.Count));
 }
 
+if (tests.Contains("supportfiles"))
+{
+    // The parts the tools need besides their program (packages, runtimes, drivers, missing files). On this computer: what's
+    // missing (run via explorer.exe to see the user's real settings), then the repair rules on stand-in folders.
+    var found = await SupportFiles.Find();
+    foreach (var p in found) Console.WriteLine($"   MISSING {p.Item}: {p.Message} (quiet repair: {p.Quiet && p.Fix != null})");
+    Console.WriteLine($"   {found.Count} missing part(s) on this computer");
+    Check(SupportFiles.VcRuntimeInstalled(), "the Visual C++ runtime is seen as installed here");
+    Check(TextRecognition.Languages().Count > 0, "Windows text recognition has a language here");
+
+    var bundled = Path.Combine(work, "sf-bundled-bot");
+    var userBot = Path.Combine(work, "sf-user-bot");
+    if (Directory.Exists(bundled)) Directory.Delete(bundled, true);
+    if (Directory.Exists(userBot)) Directory.Delete(userBot, true);
+    foreach (var rel in new[] { "config.yaml", "requirements.txt", @"shinybot\__init__.py", @"shinybot\hunt.py", @"shinybot\__pycache__\hunt.cpython-313.pyc", @"assets\a.png" })
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(bundled, rel))!);
+        File.WriteAllText(Path.Combine(bundled, rel), "bundled " + rel);
+    }
+    Directory.CreateDirectory(Path.Combine(userBot, "shinybot"));
+    File.WriteAllText(Path.Combine(userBot, "config.yaml"), "host: the user's own");
+    File.WriteAllText(Path.Combine(userBot, "shinybot", "__init__.py"), "user");
+    var miss = SupportFiles.MissingBotFiles(bundled, userBot).OrderBy(x => x).ToList();
+    Check(miss.SequenceEqual(new[] { @"assets\a.png", "requirements.txt", @"shinybot\hunt.py" }), "missing hunter files found, caches skipped: " + string.Join(", ", miss));
+    Check(SupportFiles.CopyMissingBotFiles(bundled, userBot) == 3 && SupportFiles.MissingBotFiles(bundled, userBot).Count == 0, "the 3 missing files were copied in");
+    Check(File.ReadAllText(Path.Combine(userBot, "config.yaml")) == "host: the user's own", "the user's config.yaml was kept (never overwritten)");
+    Check(SupportFiles.MissingBotFiles(bundled, bundled).Count == 0, "the bundled hunter itself is never compared with itself");
+
+    // the banner tells missing parts apart from updates
+    var prop = typeof(DependencyService).GetProperty(nameof(DependencyService.Updates))!;
+    var keep = DependencyService.Updates;
+    prop.GetSetMethod(true)!.Invoke(null, new object[] { new List<DependencyService.UpdateInfo>
+    {
+        new("pokeldn", "Installed v1, latest is v2.", null),
+        new("Visual C++ runtime", "Pokémon Automation needs it.", null),
+    } });
+    try
+    {
+        var text = UpdateWatcher.BannerText() ?? "";
+        Console.WriteLine("   banner: " + text);
+        Check(text.Contains("1 update(s) available (pokeldn)") && text.Contains("1 missing part(s) the tools need (Visual C++ runtime)"), "the banner lists updates and missing parts separately");
+        var rows = await DependencyService.CheckSupportFiles(announce: false);
+        Check(DependencyService.Updates.Any(u => u.Item == "pokeldn") && DependencyService.Updates.Count(u => SupportFiles.IsSupportItem(u.Item)) == rows.Count,
+            "a support-files re-check replaces only the missing-part rows (the pokeldn update stays)");
+    }
+    finally { prop.GetSetMethod(true)!.Invoke(null, new object[] { keep }); }
+}
+
 if (tests.Contains("updateall"))
 {
     // "Install all updates" (offline, with stand-in updates - nothing is downloaded): every installable update runs in turn,

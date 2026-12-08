@@ -346,11 +346,19 @@ public sealed class MainWindow : Window
             ToolsWindow.OpenBackupFolder();
     }
 
-    /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates.</summary>
+    /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates (and the tools' support files).</summary>
     private async Task StartupChecks()
     {
         await Task.Run(() => { foreach (var d in DependencyService.All) DependencyService.Refresh(d); });
-        if (!AppSettings.Current.CheckUpdatesOnStart) return;
+        if (!AppSettings.Current.CheckUpdatesOnStart)
+        {
+            // update checks are off: the parts the tools need are still checked (and this user's own files repaired) every start
+            SetStatus("Checking the tools' files...");
+            await Task.Run(() => DependencyService.CheckSupportFiles());
+            if (UpdateWatcher.BannerText() is { } missing) ShowBanner(missing);
+            SetStatus("");
+            return;
+        }
         SetStatus("Checking for updates...");
         await CheckAppUpdate(quiet: true);
         SetStatus("Checking for updates...");

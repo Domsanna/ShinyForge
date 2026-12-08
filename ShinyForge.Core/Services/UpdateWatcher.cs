@@ -85,8 +85,10 @@ public static class UpdateWatcher
     {
         var parts = new List<string>();
         if (AppUpdateText is { } app) parts.Add(app);
-        var updates = DependencyService.Updates;
+        var updates = DependencyService.Updates.Where(u => !SupportFiles.IsSupportItem(u.Item)).ToList();
         if (updates.Count > 0) parts.Add($"{updates.Count} update(s) available ({string.Join(", ", updates.Select(u => u.Item))})");
+        var needed = DependencyService.Updates.Where(u => SupportFiles.IsSupportItem(u.Item)).ToList();
+        if (needed.Count > 0) parts.Add($"{needed.Count} missing part(s) the tools need ({string.Join(", ", needed.Select(u => u.Item))})");
         var missing = DependencyService.All.Where(d => d.State == DepState.Missing && d.Wanted).ToList();
         if (missing.Count > 0) parts.Add($"{missing.Count} optional tool(s) not installed ({string.Join(", ", missing.Select(m => m.Name))})");
         return parts.Count == 0 ? null : string.Join("   •   ", parts);

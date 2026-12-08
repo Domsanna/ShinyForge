@@ -511,8 +511,22 @@ public static class DependencyService
             try { dep.Version = await ReadVersion(dep); } catch { }
         }
         if (u.Item == "SysBot.exe") ForgetSysBotCheck();
+        // after every update (a new tool version may need other parts) the tools' support files are checked again
+        await CheckSupportFiles(announce: false);
         UpdatesChanged?.Invoke();
         return msg;
+    }
+
+    /// <summary>
+    /// Checks (and quietly repairs) the tools' support files only - at start when update checks are off, and after each update.
+    /// Their rows in <see cref="Updates"/> are replaced by what's still missing.
+    /// </summary>
+    public static async Task<List<UpdateInfo>> CheckSupportFiles(bool announce = true)
+    {
+        var missing = await SupportFiles.CheckAndRepair();
+        Updates = Updates.Where(x => !SupportFiles.IsSupportItem(x.Item)).Concat(missing).ToList();
+        if (announce) UpdatesChanged?.Invoke();
+        return missing;
     }
 
     /// <summary>The updates ShinyForge can install itself (the others only say what to do, e.g. a self-built SysBot).</summary>
@@ -652,6 +666,10 @@ public static class DependencyService
         // The other tools, all at once (each check is independent and logs its own failure).
         foreach (var found in await Task.WhenAll(CheckSysBot(), CheckEsptool(), CheckPokemonAutomation(), Check3DSCapture(), CheckSwitchSysBotBase(), CheckUnixPackages()))
             list.AddRange(found);
+
+        // The parts the tools need besides their program file (Python packages, runtimes, drivers, missing files): this user's
+        // own files are repaired right here, the rest is listed like an update.
+        list.AddRange(await SupportFiles.CheckAndRepair());
 
         // Tile artwork files: re-download anything missing.
         var missing = GameCatalog.All.Select(g => g.Mascot).Distinct().Where(m => !File.Exists(Path.Combine(AppPaths.ArtDir, $"{m}.png"))).ToList();

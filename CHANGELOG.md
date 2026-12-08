@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.6
+
+### Added
+- **Missing parts the tools need are found and fixed.** At every start (also with update checks turned off), with every update check and after every update, ShinyForge checks what the outside programs need besides their program file: the Python hunter's packages and files, the Visual C++ runtime (Pokémon Automation), Pokémon Automation's program and Resources folder, .NET Framework 4.7 (SysBot), pokeldn's files and radio firmware, the 3DS capture board's FTDI driver and Windows' text recognition (HOME sorter). Your own files are repaired at once without asking (pip packages, missing hunter files copied in without replacing yours, pokeldn downloaded again); the rest shows in the banner as missing parts and is fixed by **Install all updates**.
+
 ## 2.3.5
 
 ### Added
