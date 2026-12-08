@@ -86,6 +86,99 @@ public sealed partial class HomeSorterRunner
         finally { Release(); _logFile?.Dispose(); _logFile = null; }
     }, _ct);
 
+    /// <summary>
+    /// The name a box gets from what's in it: one species = its name ("Pikachu", "Shiny Pikachu" when all are shiny), several =
+    /// the National Dex numbers they span ("25-151", "Shiny 1-30"), empty = "HOME n". "" = can't be named (nothing was read).
+    /// Names are made typable on the Switch keyboard (Flabébé -> Flabebe, Nidoran♀ -> Nidoran F) and kept to 16 characters.
+    /// </summary>
+    public static string ContentName(int box, IEnumerable<HomeMon?> mons)
+    {
+        var all = mons.ToList();
+        if (all.All(m => m == null)) return EmptyName(box);
+        var read = all.OfType<HomeMon>().Where(m => !m.Unread).ToList();
+        if (read.Count == 0) return "";
+        var shiny = read.All(m => m.Shiny) ? "Shiny " : "";
+        var species = read.Select(m => Typable(m.Species)).Where(s => s.Length > 0).Distinct().ToList();
+        if (species.Count == 1 && read.Select(m => m.Species).Distinct().Count() == 1)
+            return Fit(shiny + species[0], species[0]);
+        var dex = read.Where(m => m.Dex > 0).Select(m => m.Dex).ToList();
+        if (dex.Count == 0) return "";
+        var range = dex.Min() == dex.Max() ? $"{dex.Min()}" : $"{dex.Min()}-{dex.Max()}";
+        return Fit(shiny + range, range);
+    }
+
+    private static string Fit(string name, string shorter) => name.Length <= 16 ? name : shorter.Length <= 16 ? shorter : shorter[..16].TrimEnd();
+
+    /// <summary>A species name as the Switch keyboard can type it: accents dropped, ♀/♂ as F/M, other characters left out.</summary>
+    public static string Typable(string name)
+    {
+        var s = name.Replace("♀", " F").Replace("♂", " M").Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in s)
+            if (ch == ' ' || KeyRows.Any(r => r.Contains(char.ToLowerInvariant(ch)))) sb.Append(ch);
+        return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// Names every box in a range after what's in it (<see cref="ContentName"/>). Each box is read like the sorter reads it
+    /// (a box that looks as when it was last read comes from memory); nothing is moved.
+    /// </summary>
+    public async Task<int> NameBoxesByContents(int firstBox, int lastBox) => await Task.Run(() =>
+    {
+        LogFile = Path.Combine(OutputDir, $"name boxes {DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
+        _logFile = new StreamWriter(LogFile);
+        try
+        {
+            Connect();
+            ExitMenus();
+            NormalMode();
+            var memory = _o.QuickRescan ? LoadCatalog() : null;
+            var renamed = 0;
+            var boxes = SweepOrder(Enumerable.Range(firstBox, lastBox - firstBox + 1).ToList(), CurrentBox());
+            var n = 0;
+            foreach (var box in boxes)
+            {
+                _ct.ThrowIfCancellationRequested();
+                Status($"Box {box + 1} ({++n}/{boxes.Count}): reading what's in it...");
+                var read = ReadOrRecall(box, memory);
+                SaveCatalog(read.ToDictionary(r => r.Item1, r => r.Item2));
+                var name = ContentName(box, read.Select(r => r.Item2));
+                if (name.Length == 0) { _log($"  box {box + 1}: its Pokémon couldn't be read - name left as it is."); continue; }
+                if (RenameBox(box, name)) renamed++;
+            }
+            Status($"Done: {renamed} box(es) named after what's in them.");
+            return renamed;
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { _log("STOPPED: " + e.Message); throw; }
+        finally { Release(); _logFile?.Dispose(); _logFile = null; }
+    }, _ct);
+
+    /// <summary>Gives every box in a range its default name back: "HOME n" (n = box number), full or empty. Nothing is moved.</summary>
+    public async Task<int> ResetBoxNames(int firstBox, int lastBox) => await Task.Run(() =>
+    {
+        LogFile = Path.Combine(OutputDir, $"reset names {DateTime.Now:yyyy-MM-dd HH-mm-ss}.log");
+        _logFile = new StreamWriter(LogFile);
+        try
+        {
+            Connect();
+            ExitMenus();
+            NormalMode();
+            var renamed = 0;
+            var boxes = SweepOrder(Enumerable.Range(firstBox, lastBox - firstBox + 1).ToList(), CurrentBox());
+            var n = 0;
+            foreach (var box in boxes)
+            {
+                _ct.ThrowIfCancellationRequested();
+                Status($"Box {box + 1} ({++n}/{boxes.Count}): resetting its name...");
+                if (RenameBox(box, EmptyName(box))) renamed++;
+            }
+            Status($"Done: {renamed} box name(s) reset to \"HOME n\".");
+            return renamed;
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { _log("STOPPED: " + e.Message); throw; }
+        finally { Release(); _logFile?.Dispose(); _logFile = null; }
+    }, _ct);
+
     /// <summary>The Switch keyboard's letter keys, row by row (row 0 = digits); the key under the cursor starts at "1".</summary>
     private static readonly string[] KeyRows = { "1234567890-", "qwertyuiop/", "asdfghjkl:'", "zxcvbnm,.?!" };
 

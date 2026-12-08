@@ -97,7 +97,7 @@ internal sealed class BoardDistributor
         _status("Looking for the ESP32 board...");
         var port = FindRadio();
         _say($"ESP32 board with pokeldn's radio firmware on {port}.");
-        var receivedDir = Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Received")).FullName;
+        var receivedDir = EventTradeRunner.ReceivedDir;
         if (_o.DexStyle) { RunDex(exe, port, host, receivedDir, ct); return; }
 
         var trainer = EventTradeRunner.FallbackTrainer(_o, _v);

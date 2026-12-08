@@ -51,12 +51,18 @@ public sealed class HomeSorterWindow : Window
         var test = new FancyButton("Check setup", Skin.GlyphInfo, Skin.PanelHi);
         var memory = new FancyButton("What's missing?", Skin.GlyphSparkle, Skin.PanelHi);
         var rename = new FancyButton("Rename empty boxes", Skin.GlyphSync, Skin.PanelHi);
+        var nameByContents = new FancyButton("Name boxes by contents", Skin.GlyphSync, Skin.PanelHi);
+        var resetNames = new FancyButton("Reset box names", Skin.GlyphSync, Skin.PanelHi);
+        ToolTip.SetTip(nameByContents, "Reads each box and names it after what's in it: the species (\"Pikachu\", \"Shiny Pikachu\") or the Pokédex numbers it holds (\"25-151\"). Empty boxes become \"HOME n\".");
+        ToolTip.SetTip(resetNames, "Renames every box back to its default name \"HOME n\" (n = its box number), full or empty.");
         var folder = new FancyButton("Files", Skin.GlyphFolder, Skin.PanelHi);
         _start.Click += async (_, _) => await StartRun();
         _stop.Click += async (_, _) => await AskStop();
         test.Click += async (_, _) => await CheckSetup();
         memory.Click += async (_, _) => await CheckFromMemory();
         rename.Click += async (_, _) => await RenameEmptyRun();
+        nameByContents.Click += async (_, _) => await NameByContentsRun();
+        resetNames.Click += async (_, _) => await ResetNamesRun();
         folder.Click += (_, _) => OsInfo.OpenFolder(HomeSorterRunner.OutputDir);
 
         var right = new DockPanel { Margin = new Thickness(6, 12, 16, 16) };
@@ -65,7 +71,7 @@ public sealed class HomeSorterWindow : Window
             Spacing = 8,
             Children =
             {
-                Skin.Wrap(_start, _stop, memory, test, rename, folder),
+                Skin.Wrap(_start, _stop, memory, test, rename, nameByContents, resetNames, folder),
                 new ConsoleScreenView(() => _o.Device.Length > 0 ? _o.Device : CaptureCard.HomeDevice()) { Height = 300 }, // what the console shows, live
                 _status, _past,
             },
@@ -506,13 +512,53 @@ public sealed class HomeSorterWindow : Window
         Save();
         if (!await Dialogs.YesNo(this, "Go through all of HOME's boxes and rename every EMPTY box to \"HOME n\" (its box number)?\n\n" +
                 "Nothing is moved. Boxes that already have that name are skipped. It takes a few seconds per box.", Title!)) return;
+        await RunNaming(r => r.RenameEmptyBoxes(0, HomeSortPlanner.Boxes - 1), n => $"Renamed {n} empty box(es).");
+    }
+
+    /// <summary>Names boxes after what's in them (all boxes, or the sorter's box range) - nothing is sorted or moved.</summary>
+    private async Task NameByContentsRun()
+    {
+        Save();
+        // the boxes the chosen program works on: the living dex boxes (up to the reject boxes), or the Box Sorter's range
+        var dex = _o.Mode == SortMode.LivingDex;
+        var (a, b) = dex ? (_o.LivingDexStartBox, _o.RejectBoxStart > _o.LivingDexStartBox ? _o.RejectBoxStart - 1 : HomeSortPlanner.Boxes)
+                         : (_o.SortStartBox, _o.SortStartBox + _o.BoxCount - 1);
+        int first = Math.Clamp(a, 1, HomeSortPlanner.Boxes), last = Math.Clamp(b, first, HomeSortPlanner.Boxes);
+        var range = $"{(dex ? "Living dex boxes" : "Sorted boxes")} {first}-{last}";
+        var all = $"All {HomeSortPlanner.Boxes} boxes";
+        var pick = await Dialogs.Show(this,
+            "Name the boxes after what's in them?\n\n" +
+            "• One species in a box: its name, e.g. \"Pikachu\" (\"Shiny Pikachu\" when they're all shiny).\n" +
+            "• Several species: the National Dex numbers they span, e.g. \"25-151\" or \"Shiny 1-30\".\n" +
+            "• An empty box: \"HOME n\" (its box number).\n\n" +
+            "Each box is read like the sorter reads it (a box that hasn't changed since it was last read is quick). Nothing is moved, " +
+            $"and boxes that already have the right name are skipped. {range} are the boxes the chosen program (above) works on.",
+            Title!, range, all, "Cancel");
+        if (pick != range && pick != all) return;
+        int from = pick == all ? 0 : first - 1, to = pick == all ? HomeSortPlanner.Boxes - 1 : last - 1;
+        await RunNaming(r => r.NameBoxesByContents(from, to), n => $"Named {n} box(es) after what's in them.");
+    }
+
+    /// <summary>Renames every box in HOME back to "HOME n" - nothing is sorted or moved.</summary>
+    private async Task ResetNamesRun()
+    {
+        Save();
+        if (!await Dialogs.YesNo(this, $"Rename ALL {HomeSortPlanner.Boxes} of HOME's boxes back to their default name \"HOME n\" (n = the box number), " +
+                "full boxes too? Every name you gave a box is replaced.\n\n" +
+                "Nothing is moved. Boxes that already have that name are skipped. It takes a few seconds per box.", Title!)) return;
+        await RunNaming(r => r.ResetBoxNames(0, HomeSortPlanner.Boxes - 1), n => $"Reset {n} box name(s) to \"HOME n\".");
+    }
+
+    /// <summary>Runs one of the box-naming jobs with the Stop button, status line and error report of a sort.</summary>
+    private async Task RunNaming(Func<HomeSorterRunner, Task<int>> job, Func<int, string> done)
+    {
         _cts = new CancellationTokenSource();
         SetRunning(true);
         _log.Clear();
         var runner = new HomeSorterRunner(_o, Log, _cts.Token);
         runner.Progress += s => Dialogs.Ui(() => _status.Text = s);
         string result;
-        try { result = $"Renamed {await runner.RenameEmptyBoxes(0, HomeSortPlanner.Boxes - 1)} empty box(es)."; }
+        try { result = done(await job(runner)); }
         catch (OperationCanceledException) { result = "Stopped."; }
         catch (Exception e)
         {

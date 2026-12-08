@@ -3357,6 +3357,28 @@ if (tests.Contains("supportfiles"))
     finally { prop.GetSetMethod(true)!.Invoke(null, new object[] { keep }); }
 }
 
+if (tests.Contains("boxnames"))
+{
+    // HOME sorter: "Name boxes by contents" and "Reset box names" - the names they give (no board needed)
+    static ShinyForge.Services.HomeSorter.HomeMon M(string s, int dex, bool shiny = false, bool unread = false) => new() { Species = s, Dex = dex, Shiny = shiny, Unread = unread };
+    string N(int box, params ShinyForge.Services.HomeSorter.HomeMon?[] mons) => ShinyForge.Services.HomeSorter.HomeSorterRunner.ContentName(box, mons.Concat(Enumerable.Repeat<ShinyForge.Services.HomeSorter.HomeMon?>(null, 30 - mons.Length)));
+    var cases = new (string Got, string Want, string What)[]
+    {
+        (N(9), "HOME 10", "an empty box 10"),
+        (N(0, M("Pikachu", 25), M("Pikachu", 25)), "Pikachu", "one species"),
+        (N(0, M("Pikachu", 25, true), M("Pikachu", 25, true)), "Shiny Pikachu", "one species, all shiny"),
+        (N(0, M("Pikachu", 25, true), M("Pikachu", 25)), "Pikachu", "one species, not all shiny"),
+        (N(0, M("Bulbasaur", 1), M("Mew", 151), M("Pikachu", 25)), "1-151", "several species: the dex range"),
+        (N(0, M("Bulbasaur", 1, true), M("Charmander", 4, true)), "Shiny 1-4", "several shiny species"),
+        (N(0, M("Crabominable", 740, true)), "Crabominable", "Shiny + a long name doesn't fit 16: the name alone"),
+        (N(0, M("Flabébé", 669)), "Flabebe", "accents are left out (the Switch keyboard can't type them)"),
+        (N(0, M("Nidoran♀", 29)), "Nidoran F", "♀ becomes F"),
+        (N(0, M("(unread)", 0, unread: true)), "", "a box whose Pokémon couldn't be read keeps its name"),
+        (ShinyForge.Services.HomeSorter.HomeSorterRunner.EmptyName(199), "HOME 200", "reset name of box 200"),
+    };
+    foreach (var (got, want, what) in cases) Check(got == want, $"box name, {what}: \"{got}\"" + (got == want ? "" : $" (wanted \"{want}\")"));
+}
+
 if (tests.Contains("updateall"))
 {
     // "Install all updates" (offline, with stand-in updates - nothing is downloaded): every installable update runs in turn,
@@ -4643,6 +4665,10 @@ if (tests.Contains("touchtrade"))
             Check(order.SequenceEqual(expected) && run.Returned && DexTrade.Progress.Load(GameVersion.VL).Given == 0,
                 $"Pokédex trade order: {string.Join(" -> ", order.Select(TradeEvolutionInfo.SpeciesName))} (their own Pikachu only after the last species), then a fresh run");
             DexTrade.Progress.Reset(GameVersion.VL);
+            // the Pokémon players trade to the bot are saved in the folder the "Received Pokémon" button opens
+            EventTradeRunner.SaveReceived(theirs);
+            Check(Path.GetFullPath(EventTradeRunner.ReceivedDir) == Path.GetFullPath(Path.Combine(dexDir, "Received")) && Directory.EnumerateFiles(EventTradeRunner.ReceivedDir, "*Pikachu*").Any(),
+                "a received Pokémon is saved in the Received folder (opened by the Received Pokémon button)");
         }
         finally { EventTradeRunner.OutputDirOverride = null; }
 

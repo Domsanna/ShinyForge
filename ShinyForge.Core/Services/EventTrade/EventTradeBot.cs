@@ -28,6 +28,8 @@ public sealed class EventTradeRunner
     /// <summary>Tests only: keeps their files out of the user's Documents.</summary>
     internal static string? OutputDirOverride { get; set; }
     public static string TradeLog => Path.Combine(OutputDir, "trades.csv");
+    /// <summary>Where the Pokémon players trade to the bot are saved (online and through the board).</summary>
+    public static string ReceivedDir => Directory.CreateDirectory(Path.Combine(OutputDir, "Received")).FullName;
 
     private void Say(string s) { Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {s}"); AppPaths.Log("Event trade bot: " + s); }
 
@@ -200,7 +202,7 @@ public sealed class EventTradeRunner
     {
         try
         {
-            var dir = Directory.CreateDirectory(Path.Combine(OutputDir, "Received")).FullName;
+            var dir = ReceivedDir;
             var name = $"{DateTime.Now:yyyyMMdd-HHmmss} {GameInfo.Strings.Species[pk.Species]}.{pk.Extension}";
             File.WriteAllBytes(Path.Combine(dir, string.Concat(name.Split(Path.GetInvalidFileNameChars()))), Bytes.PlainParty(pk));
         }

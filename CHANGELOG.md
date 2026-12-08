@@ -2,6 +2,13 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.7
+
+### Added
+- **Name boxes by contents (HOME Box Sorter).** A new button reads each box and names it after what's in it: the species ("Pikachu", "Shiny Pikachu") or the National Dex numbers it holds ("25-151"), and "HOME n" for an empty box - for the boxes the chosen program works on, or all of HOME. Nothing is moved.
+- **Reset box names (HOME Box Sorter).** A new button renames every box in HOME, full or empty, back to its default name "HOME n" (n = the box number), like Rename empty boxes does for empty ones.
+- **Received Pokémon button (Trade bot).** Opens the folder where the Pokémon players trade to the bot are saved as PKHeX files (`Documents\ShinyForge\Event Trades\Received`), for online trades and trades through the board alike.
+
 ## 2.3.6
 
 ### Added

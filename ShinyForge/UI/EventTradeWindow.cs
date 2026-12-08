@@ -243,11 +243,13 @@ public sealed class EventTradeWindow : Window
         };
 
         var folder = new FancyButton("Trade log + files", Skin.GlyphFolder, Skin.PanelHi);
+        var receivedFolder = new FancyButton("Received Pokémon", Skin.GlyphFolder, Skin.PanelHi);
+        ToolTip.SetTip(receivedFolder, "Opens the folder where the Pokémon players trade to the bot are saved (PKHeX files).");
         var s = AppSettings.Current;
         var connection = Skin.Small("Local: ESP32 board (pokeldn)  ·  Online: " + (s.SwitchUsb ? "Switch by USB (sys-botbase)" : $"Switch {s.SwitchIP}:{s.SwitchPort} (sys-botbase)"));
         connection.VerticalAlignment = VerticalAlignment.Center;
         var right = new DockPanel { Margin = new Thickness(6, 16, 16, 16) };
-        var top = new StackPanel { Spacing = 8, Children = { Skin.Wrap(_start, _stop, folder, connection), _status } };
+        var top = new StackPanel { Spacing = 8, Children = { Skin.Wrap(_start, _stop, folder, receivedFolder, connection), _status } };
         DockPanel.SetDock(top, Dock.Top);
         right.Children.Add(top);
         _log.Height = double.NaN;
@@ -291,6 +293,7 @@ public sealed class EventTradeWindow : Window
         none.Click += (_, _) => SetAll(false);
         export.Click += (_, _) => ExportFiles();
         folder.Click += (_, _) => OsInfo.OpenFolder(EventTradeRunner.OutputDir);
+        receivedFolder.Click += (_, _) => OsInfo.OpenFolder(EventTradeRunner.ReceivedDir);
         _start.Click += async (_, _) => await StartBot();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping after the current step..."; };
         Closing += async (_, e) =>
