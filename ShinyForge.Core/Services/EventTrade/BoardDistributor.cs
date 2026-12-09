@@ -97,7 +97,9 @@ internal sealed class BoardDistributor
         _status("Looking for the ESP32 board...");
         var port = FindRadio();
         _say($"ESP32 board with pokeldn's radio firmware on {port}.");
-        var receivedDir = EventTradeRunner.ReceivedDir;
+        // pokeldn writes what it receives into a staging folder; each file is then kept under the Pokémon's name in the game's folder
+        ReceivedPokemon.Organize(_v);
+        var receivedDir = ReceivedPokemon.IncomingDir;
         if (_o.DexStyle) { RunDex(exe, port, host, receivedDir, ct); return; }
 
         var trainer = EventTradeRunner.FallbackTrainer(_o, _v);
@@ -266,6 +268,7 @@ internal sealed class BoardDistributor
         var files = 0;
         var counted = 0;
         PKM? theirs = null;
+        var notKept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Count()
         {
             var list = ReceivedFiles(received, host);
@@ -274,7 +277,9 @@ internal sealed class BoardDistributor
                 PKM? got = null;
                 try { got = EntityFormat.GetFromBytes(File.ReadAllBytes(list[files])); } catch { }
                 var back = Touch && files % 2 == 1;
-                var path = list[files];
+                var kept = ReceivedPokemon.Store(list[files], got, _v);
+                if (kept == null) notKept.Add(list[files]);
+                var path = kept ?? list[files];
                 files++;
                 if (back)
                 {
@@ -319,6 +324,10 @@ internal sealed class BoardDistributor
             Stop(p);
         }
         Count();
+        // anything past the queue is kept too, then the staging files go (a file that couldn't be kept stays for the next Organize)
+        var staged = ReceivedFiles(received, host);
+        foreach (var f in staged.Skip(files)) if (ReceivedPokemon.Store(f, null, _v) == null) notKept.Add(f);
+        foreach (var f in staged.Where(f => !notKept.Contains(f))) try { File.Delete(f); } catch { }
         SessionFailedFast = DateTime.UtcNow - started < TimeSpan.FromSeconds(20) && counted == 0;
         return counted;
     }

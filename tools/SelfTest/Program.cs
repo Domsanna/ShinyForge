@@ -4681,10 +4681,56 @@ if (tests.Contains("touchtrade"))
             Check(order.SequenceEqual(expected) && run.Returned && DexTrade.Progress.Load(GameVersion.VL).Given == 0,
                 $"Pokédex trade order: {string.Join(" -> ", order.Select(TradeEvolutionInfo.SpeciesName))} (their own Pikachu only after the last species), then a fresh run");
             DexTrade.Progress.Reset(GameVersion.VL);
-            // the Pokémon players trade to the bot are saved in the folder the "Received Pokémon" button opens
-            EventTradeRunner.SaveReceived(theirs);
-            Check(Path.GetFullPath(EventTradeRunner.ReceivedDir) == Path.GetFullPath(Path.Combine(dexDir, "Received")) && Directory.EnumerateFiles(EventTradeRunner.ReceivedDir, "*Pikachu*").Any(),
-                "a received Pokémon is saved in the Received folder (opened by the Received Pokémon button)");
+            // the Pokémon players trade to the bot: one folder per game, each file named after the Pokémon
+            var first = ReceivedPokemon.Save(theirs, GameVersion.VL);
+            var second = ReceivedPokemon.Save(theirs, GameVersion.VL);
+            var violet = Path.GetFullPath(Path.Combine(dexDir, "Received", "Pokémon Violet"));
+            var pika = ReceivedPokemon.NameOf(theirs);
+            Check(first == Path.Combine(violet, pika + ".pk9") && second == Path.Combine(violet, pika + " (2).pk9") && File.Exists(second),
+                $"received Pokémon are saved by name in a game folder: {Path.GetFileName(Path.GetDirectoryName(first))}/{Path.GetFileName(first)}, then {Path.GetFileName(second)}");
+            // files from before (loose in Received, pokeldn's names and the old dated names) are sorted into game folders by name
+            var raw = File.ReadAllBytes(first!);
+            File.WriteAllBytes(Path.Combine(EventTradeRunner.ReceivedDir, "sv-20261206-121424-3.pk9"), raw);
+            File.WriteAllBytes(Path.Combine(EventTradeRunner.ReceivedDir, "20261126-181906 Pikachu.pk9"), raw);
+            File.WriteAllText(Path.Combine(EventTradeRunner.ReceivedDir, "notes.txt"), "not a Pokémon");
+            var moved = ReceivedPokemon.Organize(GameVersion.VL);
+            Check(moved == 2 && File.Exists(Path.Combine(violet, pika + " (3).pk9")) && File.Exists(Path.Combine(violet, pika + " (4).pk9"))
+                  && !Directory.EnumerateFiles(EventTradeRunner.ReceivedDir, "*.pk9").Any() && File.Exists(Path.Combine(EventTradeRunner.ReceivedDir, "notes.txt")),
+                $"older received files are sorted into the game folder by name ({moved} moved, other files left alone)");
+            // pokeldn's staging file is copied in under the Pokémon's name
+            var staged = Path.Combine(ReceivedPokemon.IncomingDir, "sv-20261208-100000.pk9");
+            File.WriteAllBytes(staged, raw);
+            var kept = ReceivedPokemon.Store(staged, null, GameVersion.SL);
+            Check(kept == Path.GetFullPath(Path.Combine(dexDir, "Received", "Pokémon Scarlet", pika + ".pk9")) && ReceivedPokemon.All().Count == 5,
+                $"a board trade's file is kept as {Path.GetFileName(Path.GetDirectoryName(kept))}/{Path.GetFileName(kept)}; the window lists {ReceivedPokemon.All().Count}");
+            // the details: what it is and where it goes in HOME (pictures from Pokémon Automation's HOME sprites)
+            var paRes = Directory.EnumerateDirectories(devFiles, "PA-SerialPrograms*").SelectMany(d => Directory.EnumerateDirectories(d, "Resources", SearchOption.AllDirectories)).FirstOrDefault();
+            ShinyForge.Services.HomeSorter.HomeVision.References.Folder = paRes;
+            var det = PokemonDetails.Of(theirs, new ShinyForge.Services.HomeSorter.HomeSorterOptions());
+            var rows = det.Sections.SelectMany(x => x.Rows).ToDictionary(r => r.Label, r => r.Value);
+            Check(det.Sections[0].Title.Contains("HOME") && rows["Types"] == "Electric" && rows.ContainsKey("Gender") && rows["Form"].Length > 0
+                  && rows["National Dex order"].Contains("#0025") && rows.ContainsKey("Your living dex spot") && rows.ContainsKey("Origin mark in HOME"),
+                $"details: {det.Title} - {det.Subtitle}; living dex: {rows["Your living dex spot"]}");
+            foreach (var sec in det.Sections) { Console.WriteLine("     [" + sec.Title + "]"); foreach (var r in sec.Rows) Console.WriteLine($"       {r.Label}: {r.Value}"); }
+            // with Pokémon Automation's living dex templates (AJP Living Form from box 2, shiny dex after it): the exact spot and its picture
+            if (paRes != null)
+            {
+                var ho = new ShinyForge.Services.HomeSorter.HomeSorterOptions
+                {
+                    LivingDexStyle = "custom", CustomDexFile = Path.Combine(paRes, "PokemonHome", "DexTemplates", "ajp_living_form.json"),
+                    LivingDexStartBox = 2, ShinyDex = true, ShinyAfterRegular = true,
+                };
+                var shinyPika = theirs.Clone(); shinyPika.SetShiny();
+                var vulpix = Giveaways.Files(rocsRoot, "sw_violet").Select(f => Giveaways.Load(f, GameVersion.VL, out _)).FirstOrDefault(p => p is { Species: 37, Form: 1 });
+                foreach (var mon in new[] { theirs, shinyPika, vulpix }.Where(m => m != null))
+                {
+                    var dd = PokemonDetails.Of(mon!, ho);
+                    var spot = dd.Sections[0].Rows[0].Value;
+                    var png = dd.SpriteSlug is { } sl ? ShinyForge.Services.HomeSorter.HomeVision.References.SpritePng(sl) : null;
+                    Check(spot.StartsWith("Box ") && png is { Length: > 100 }, $"{dd.Title} ({(mon!.Gender == 1 ? "female" : "male/none")}): {spot}; picture {dd.SpriteSlug}");
+                }
+            }
+            ShinyForge.Services.HomeSorter.HomeVision.References.Folder = null;
         }
         finally { EventTradeRunner.OutputDirOverride = null; }
 

@@ -20,6 +20,8 @@ public sealed class EventTradeOptions
     public bool RandomOrder { get; set; }
     /// <summary>Keep the Pokémon people send in return (as files in the Received folder).</summary>
     public bool KeepReceived { get; set; } = true;
+    /// <summary>Open the Received Pokémon window with each Pokémon's details (where it goes in HOME) as it arrives.</summary>
+    public bool ShowReceivedDetails { get; set; } = true;
     /// <summary>Trainer for cards without a fixed OT when the game's own trainer can't be read.</summary>
     public string FallbackOT { get; set; } = "ShinyForge";
     /// <summary>

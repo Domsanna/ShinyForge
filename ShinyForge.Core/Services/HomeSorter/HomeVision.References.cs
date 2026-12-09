@@ -99,6 +99,13 @@ public static partial class HomeVision
             }
         }
 
+        /// <summary>A HOME sprite as a PNG (64x64), or null when there's no such sprite / no Pokémon Automation Resources folder.</summary>
+        public static byte[]? SpritePng(string slug)
+        {
+            LoadHome();
+            return _home!.TryGetValue(slug, out var s) ? Images.EncodePng(new RgbaImage(s.Width, s.Height, s.Pixels)) : null;
+        }
+
         /// <summary>The species slug for a national dex number ("bulbasaur" for 1), or "".</summary>
         public static string SpeciesSlug(int dex) { LoadHome(); return dex >= 1 && dex <= _national!.Count ? _national[dex - 1] : ""; }
 

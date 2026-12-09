@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.4.0
+
+### Added
+- **Received Pokémon details (Trade bot).** The **Received Pokémon** button now opens a window listing every Pokémon players traded to the bot. Pick one to see everything that decides where it goes in Pokémon HOME: species and National Dex number, form, gender, shiny (star or square), types, Tera Type, Gigantamax, Alpha, size, origin game and origin mark, event, OT, ball, HOME tracker and PKHeX's legality check, plus level, nature, ability, item, moves, IVs and EVs. **Where it goes in Pokémon HOME** names the exact box, row and column of its spot in the living dex set up in the HOME Box Sorter (style, starting box, shiny dex), its place in National Dex order, and sort notes (shiny, other form, gender difference, G-Max, event, GO). The HOME picture comes from Pokémon Automation's sprites. **Open a file...** shows any PKHeX Pokémon file the same way.
+- **Details as each Pokémon arrives.** With "Show each Pokémon's details as it arrives" ticked (on by default), the window opens during a trade and shows each new Pokémon the moment it is saved.
+
+### Changed
+- **Received Pokémon are named and sorted by game.** Each Pokémon traded to the bot is saved in a folder for the game the trade happened in (`Received\Pokémon Violet`, `Received\Pokémon Shield`...) and named after the Pokémon (`Pikachu.pk9`, `Shiny Vulpix (Alola).pk9`, `Pikachu (2).pk9` for the next one) instead of a date or pokeldn's session name. Files saved by earlier versions are sorted into the game folders under their Pokémon's names the next time the window opens or a board trade starts (for Scarlet/Violet and the other pairs, the game the Trade bot is set to decides).
+
 ## 2.3.8
 
 ### Fixed

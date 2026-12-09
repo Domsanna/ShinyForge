@@ -28,7 +28,7 @@ public sealed class EventTradeRunner
     /// <summary>Tests only: keeps their files out of the user's Documents.</summary>
     internal static string? OutputDirOverride { get; set; }
     public static string TradeLog => Path.Combine(OutputDir, "trades.csv");
-    /// <summary>Where the Pokémon players trade to the bot are saved (online and through the board).</summary>
+    /// <summary>Where the Pokémon players trade to the bot are saved (online and through the board), one folder per game (<see cref="ReceivedPokemon"/>).</summary>
     public static string ReceivedDir => Directory.CreateDirectory(Path.Combine(OutputDir, "Received")).FullName;
 
     private void Say(string s) { Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {s}"); AppPaths.Log("Event trade bot: " + s); }
@@ -119,7 +119,7 @@ public sealed class EventTradeRunner
                     Say($"Traded! {offer.Name} went to {result.Received?.OriginalTrainerName ?? "someone"} ({Successes} so far).");
                     if (result.Back != null) Say(result.Back);
                     // what the bot ends up with: the player's Pokémon, or (touch trade) what they sent back for it
-                    if (o.KeepReceived && (result.Kept ?? result.Received) is { } got) SaveReceived(got);
+                    if (o.KeepReceived && (result.Kept ?? result.Received) is { } got) ReceivedPokemon.Save(got, version);
                 }
                 else
                 {
@@ -196,17 +196,6 @@ public sealed class EventTradeRunner
             if (!File.Exists(TradeLog)) File.AppendAllText(TradeLog, "Time,Event,Code,Success,Result,Received OT\r\n", Encoding.UTF8);
             File.AppendAllText(TradeLog, $"{r.When:yyyy-MM-dd HH:mm:ss},{Csv(r.Event)},{r.Code},{(r.Success ? "yes" : "no")},{Csv(r.Result)},{Csv(r.Received)}\r\n", Encoding.UTF8);
         }
-    }
-
-    internal static void SaveReceived(PKM pk)
-    {
-        try
-        {
-            var dir = ReceivedDir;
-            var name = $"{DateTime.Now:yyyyMMdd-HHmmss} {GameInfo.Strings.Species[pk.Species]}.{pk.Extension}";
-            File.WriteAllBytes(Path.Combine(dir, string.Concat(name.Split(Path.GetInvalidFileNameChars()))), Bytes.PlainParty(pk));
-        }
-        catch { /* a received Pokémon that can't be saved doesn't stop the bot */ }
     }
 
     /// <summary>Saves the chosen events as PKHeX files (any game, also the ones the bot can't trade in).</summary>

@@ -82,7 +82,6 @@ public static class HomeMissing
     {
         var hits = missing.ToDictionary(m => m.Index, _ => new List<SaveHit>());
         var bySpecies = missing.GroupBy(m => m.Entry.NatId).ToDictionary(g => g.Key, g => g.ToList());
-        var ot = Normalize(o.OtName);
         foreach (var (game, sav, _) in saves)
         {
             IEnumerable<(string Where, PKM Pk)> all;
@@ -97,17 +96,29 @@ public static class HomeMissing
                 if (!bySpecies.TryGetValue(pk.Species, out var wanted)) continue;
                 foreach (var (index, e) in wanted)
                 {
-                    if (pk.IsShiny != (e.Shiny ?? o.ShinyDex)) continue;
-                    if (e.GenderDifference && (e.Slug.EndsWith("-female") && pk.Gender != 1 || e.Slug.EndsWith("-male") && pk.Gender != 0)) continue;
-                    if (ot.Length > 0 && o.OtNameLanguage.Length > 0 && Normalize(pk.OriginalTrainerName) != ot) continue;
+                    if (!Fits(e, pk, o)) continue;
                     var formName = FormName(pk);
-                    if (!FormFits(e, pk, formName)) continue; // another form doesn't fill this spot (a Pikachu isn't a Kanto Cap Pikachu)
                     hits[index].Add(new SaveHit(game, where, $"{SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English)}" +
                         $"{(formName.Length > 0 ? $" ({formName})" : "")}{(pk.IsShiny ? " ★" : "")} Lv.{pk.CurrentLevel}"));
                 }
             }
         }
         return hits;
+    }
+
+    /// <summary>
+    /// Does a Pokémon from a save (or a file) fill this living dex spot? Species, shiny-ness, gender difference, OT name (if
+    /// filtered) and form must all fit. <paramref name="gmax"/>: a Gigantamax spot takes a Pokémon that can Gigantamax.
+    /// </summary>
+    public static bool Fits(DexEntry e, PKM pk, HomeSorterOptions o, bool gmax = false)
+    {
+        if (e.IsEmpty || e.NatId != pk.Species) return false;
+        if (pk.IsShiny != (e.Shiny ?? o.ShinyDex)) return false;
+        if (e.GenderDifference && (e.Slug.EndsWith("-female") && pk.Gender != 1 || e.Slug.EndsWith("-male") && pk.Gender != 0)) return false;
+        var ot = Normalize(o.OtName);
+        if (ot.Length > 0 && o.OtNameLanguage.Length > 0 && Normalize(pk.OriginalTrainerName) != ot) return false;
+        // another form doesn't fill this spot (a Pikachu isn't a Kanto Cap Pikachu)
+        return FormFits(e, pk, FormName(pk), gmax && pk is IGigantamax { CanGigantamax: true });
     }
 
     private static string FormName(PKM pk)
@@ -127,12 +138,13 @@ public static class HomeMissing
     };
 
     /// <summary>Do the save Pokémon's form words cover the spot's (a spot without a form wants the first form)?</summary>
-    private static bool FormFits(DexEntry e, PKM pk, string formName)
+    private static bool FormFits(DexEntry e, PKM pk, string formName, bool gmax = false)
     {
         var speciesWords = (e.Species.Length > 0 ? e.Species : e.Slug.Split('-')[0]).Split('-');
         var want = e.Slug.Split('-').Select(t => Aliases.GetValueOrDefault(t, t))
             .Where(t => t.Length > 0 && !speciesWords.Contains(t) && t is not ("male" or "female" or "shiny")).ToHashSet();
-        if (want.Contains("gmax")) return false; // G-Max is a HOME / Sword & Shield thing a save can't show by its form
+        // G-Max isn't a form: only a Pokémon known to Gigantamax fills such a spot (and then the rest of the spot's form counts)
+        if (want.Remove("gmax") && !gmax) return false;
         if (want.Count == 0) return pk.Form == 0;
         var have = formName.ToLowerInvariant().Split(new[] { ' ', '-', '(', ')', '\'' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(t => Aliases.GetValueOrDefault(t, t)).ToHashSet();

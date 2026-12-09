@@ -79,7 +79,7 @@ public sealed class EventTradeWindow : Window
     private readonly List<GameVersion> _versions = TradeGames.EventGames.ToList();
     private readonly TextBlock _support = Skin.T("", 12), _how = Skin.T("", 12, Skin.Accent2), _count = Skin.T("", 12, Skin.Accent2);
     private readonly Dictionary<EventRegion, CheckBox> _regions = new();
-    private readonly CheckBox _shinyOnly, _random, _keep, _online, _touch;
+    private readonly CheckBox _shinyOnly, _random, _keep, _online, _touch, _details;
     private readonly RadioButton _giveEvents, _giveRandom, _giveDex, _givePick;
     private readonly CheckBox _dexForms, _pickBack;
     private readonly TextBox _pickSearch = Skin.Input("", 260);
@@ -133,6 +133,7 @@ public sealed class EventTradeWindow : Window
         _max = Skin.Number(0, 100000, _o.MaxTrades, 150);
         _random = Skin.Check("Random order", _o.RandomOrder);
         _keep = Skin.Check("Keep the Pokémon people send", _o.KeepReceived);
+        _details = Skin.Check("Show each Pokémon's details as it arrives (type, gender, form... and where it goes in HOME)", _o.ShowReceivedDetails);
         _online = Skin.Check("Trade online through this Switch's sys-botbase instead (Internet - ban risk with custom firmware)", _o.Online);
         _touch = Skin.Check("Touch trade: after each trade, trade the player's Pokémon back (trade evolutions come back evolved)", _o.TouchTrade);
         _giveEvents = new RadioButton { Content = Skin.T("Event Pokémon (PKHeX's event database + your Event Files folder)", 13, Skin.Text), GroupName = "trade-give", IsChecked = !_o.Giveaway && !_o.DexTrade && !_o.Pick };
@@ -237,14 +238,14 @@ public sealed class EventTradeWindow : Window
                 _touch, touchNote,
                 Skin.Wrap(Note("Link Trade code (8 digits; blank = online: random every trade, local: the game's default):"), _code),
                 Skin.Wrap(Note("Wait for a trainer (s):"), _wait, Note("Stop after (0 = never):"), _max, Note("trades")),
-                Skin.Wrap(_random, _keep), _online,
+                Skin.Wrap(_random, _keep), _details, _online,
                 Skin.Wrap(Note("OT for events without their own (local wireless, or if the game's trainer can't be read):"), _ot),
             },
         };
 
         var folder = new FancyButton("Trade log + files", Skin.GlyphFolder, Skin.PanelHi);
         var receivedFolder = new FancyButton("Received Pokémon", Skin.GlyphFolder, Skin.PanelHi);
-        ToolTip.SetTip(receivedFolder, "Opens the folder where the Pokémon players trade to the bot are saved (PKHeX files).");
+        ToolTip.SetTip(receivedFolder, "The Pokémon players traded to the bot (PKHeX files, one folder per game) with their details: type, gender, form... and where each goes in HOME.");
         var s = AppSettings.Current;
         var connection = Skin.Small("Local: ESP32 board (pokeldn)  ·  Online: " + (s.SwitchUsb ? "Switch by USB (sys-botbase)" : $"Switch {s.SwitchIP}:{s.SwitchPort} (sys-botbase)"));
         connection.VerticalAlignment = VerticalAlignment.Center;
@@ -293,7 +294,11 @@ public sealed class EventTradeWindow : Window
         none.Click += (_, _) => SetAll(false);
         export.Click += (_, _) => ExportFiles();
         folder.Click += (_, _) => OsInfo.OpenFolder(EventTradeRunner.OutputDir);
-        receivedFolder.Click += (_, _) => OsInfo.OpenFolder(EventTradeRunner.ReceivedDir);
+        receivedFolder.Click += (_, _) => ReceivedPokemonWindow.ShowFor(this);
+        // a Pokémon traded to the bot: its details at once (the window follows each new arrival)
+        Action<string> arrived = f => Dialogs.Ui(() => { if (_cts != null && _details.IsChecked == true) ReceivedPokemonWindow.ShowFor(this, f); });
+        ReceivedPokemon.Saved += arrived;
+        Closed += (_, _) => ReceivedPokemon.Saved -= arrived;
         _start.Click += async (_, _) => await StartBot();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping after the current step..."; };
         Closing += async (_, e) =>
@@ -502,6 +507,7 @@ public sealed class EventTradeWindow : Window
         _o.MaxTrades = (int)(_max.Value ?? 0);
         _o.RandomOrder = _random.IsChecked == true;
         _o.KeepReceived = _keep.IsChecked == true;
+        _o.ShowReceivedDetails = _details.IsChecked == true;
         _o.Online = _online.IsChecked == true;
         _o.FallbackOT = (_ot.Text ?? "").Trim();
         _o.Giveaway = _giveRandom.IsChecked == true;
