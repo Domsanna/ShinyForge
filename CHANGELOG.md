@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.4.1
+
+### Added
+- **Maushold / Dudunsparce prediction (Received Pokémon).** A Tandemaus or Dunsparce now shows which form it will evolve into: Maushold Family of Three or Family of Four, Dudunsparce Three-Segment or Two-Segment. It is decided when the Pokémon is caught (its encryption constant: divisible by 100 = the rare 1-in-100 form) and nothing changes it later.
+
 ## 2.4.0
 
 ### Added

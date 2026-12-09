@@ -4712,6 +4712,13 @@ if (tests.Contains("touchtrade"))
                   && rows["National Dex order"].Contains("#0025") && rows.ContainsKey("Your living dex spot") && rows.ContainsKey("Origin mark in HOME"),
                 $"details: {det.Title} - {det.Subtitle}; living dex: {rows["Your living dex spot"]}");
             foreach (var sec in det.Sections) { Console.WriteLine("     [" + sec.Title + "]"); foreach (var r in sec.Rows) Console.WriteLine($"       {r.Label}: {r.Value}"); }
+            // Tandemaus / Dunsparce: the encryption constant decides the evolved form (divisible by 100 = Family of Three / three segments)
+            string? Evo(ushort sp, uint ec) => PokemonDetails.EvolvesInto(new PK9 { Species = sp, EncryptionConstant = ec });
+            var maus3 = Evo((ushort)Species.Tandemaus, 4_000_000_000); var maus4 = Evo((ushort)Species.Tandemaus, 4_000_000_001);
+            var duns3 = Evo((ushort)Species.Dunsparce, 300); var duns2 = Evo((ushort)Species.Dunsparce, 377);
+            Check(maus3!.Contains("Three") && maus3.Contains("rare one (1") && maus4!.Contains("Four") && duns3!.Contains("Three") && duns2!.Contains("Two")
+                  && Evo(25, 100) == null && rows.ContainsKey("Evolves into") == false,
+                $"evolved form from the encryption constant: {maus3} | {maus4} | {duns3} | {duns2}");
             // with Pokémon Automation's living dex templates (AJP Living Form from box 2, shiny dex after it): the exact spot and its picture
             if (paRes != null)
             {

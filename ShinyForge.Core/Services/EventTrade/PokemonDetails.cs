@@ -85,6 +85,7 @@ public sealed class PokemonDetails
         if (pk is ITeraType tera) look.Add(new("Tera Type", At(s.types, (int)tera.TeraType, "—")));
         if (pk is IGigantamax) look.Add(new("Gigantamax", gmax ? "Yes - can Gigantamax" : "No"));
         if (pk is IAlpha) look.Add(new("Alpha", alpha ? "Yes" : "No"));
+        if (EvolvesInto(pk) is { } evo) look.Add(new("Evolves into", evo));
         if (pk.IsNicknamed) look.Add(new("Nickname", pk.Nickname));
         if (pk is IScaledSize size) look.Add(new("Size", size.HeightScalar == 0 ? "Smallest (XXXS)" : size.HeightScalar == 255 ? "Biggest (XXXL)" : $"Height {size.HeightScalar} of 255"));
         if (pk is IRibbonSetAffixed { AffixedRibbon: >= 0 } affixed)
@@ -130,6 +131,33 @@ public sealed class PokemonDetails
             gmax ? "Gigantamax" : "", alpha ? "Alpha" : "",
         }.Where(x => x.Length > 0));
         return new PokemonDetails { Title = title, Subtitle = sub, Sections = sections, SpriteSlug = slug };
+    }
+
+    /// <summary>
+    /// The form a Tandemaus or Dunsparce will evolve into: fixed when it was caught, by its encryption constant - divisible by
+    /// 100 (1 in 100) = Maushold Family of Three / three-segment Dudunsparce, otherwise Family of Four / two-segment.
+    /// Null for every other species.
+    /// </summary>
+    public static string? EvolvesInto(PKM pk)
+    {
+        var (into, rareWord) = pk.Species switch
+        {
+            (ushort)Species.Tandemaus => (Species.Maushold, "Three"),
+            (ushort)Species.Dunsparce => (Species.Dudunsparce, "Three"),
+            _ => (Species.None, ""),
+        };
+        if (into == Species.None) return null;
+        var rare = pk.EncryptionConstant % 100 == 0;
+        string[] forms;
+        try { forms = FormConverter.GetFormList((ushort)into, GameInfo.Strings.types, GameInfo.Strings.forms, GameInfo.GenderSymbolASCII, EntityContext.Gen9); }
+        catch { forms = Array.Empty<string>(); }
+        var rareForm = forms.FirstOrDefault(f => f.Contains(rareWord, StringComparison.OrdinalIgnoreCase));
+        var usualForm = forms.FirstOrDefault(f => f.Length > 0 && f != rareForm);
+        var name = ReceivedPokemon.SpeciesText((ushort)into);
+        var fallback = into == Species.Maushold ? (rare ? "Family of Three" : "Family of Four") : (rare ? "Three-Segment" : "Two-Segment");
+        var form = (rare ? rareForm : usualForm) ?? fallback;
+        return $"{name} ({form})" + (rare ? " - the rare one (1 in 100)" : " - the usual one (the rare one is 1 in 100)") +
+               ". Decided when it was caught; nothing changes it.";
     }
 
     private static string MetPlace(PKM pk)
