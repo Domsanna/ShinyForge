@@ -3653,6 +3653,11 @@ if (tests.Contains("homevision"))
         var img = Images.Decode(File.ReadAllBytes(bits[0]))!;
         var menu = ShinyForge.Services.HomeSorter.HomeVision.IsHomeMainMenu(img);
         Check(menu == (bits[1] == "menu"), $"{Path.GetFileName(bits[0])}: HOME Main Menu = {menu}, box view = {ShinyForge.Services.HomeSorter.HomeVision.IsBoxView(img)}");
+        // optional 3rd / 4th part: "monmenu" / "name" = a Pokémon's menu is open / the cursor is on the box name
+        var monMenu = ShinyForge.Services.HomeSorter.HomeVision.IsMonMenu(img);
+        var onName = ShinyForge.Services.HomeSorter.HomeVision.CursorOnBoxName(img);
+        Check(monMenu == bits.Contains("monmenu") && onName == bits.Contains("name"),
+            $"{Path.GetFileName(bits[0])}: Pokémon menu = {monMenu}, cursor on box name = {onName}, box name = '{ShinyForge.Services.HomeSorter.HomeVision.ReadBoxName(img)}'");
     }
     var pa = Path.Combine(devFiles, "PA-SerialPrograms-Windows-x64-0.71.6-20261029", "SerialPrograms-0.71.6-Windows-x64");
     ShinyForge.Services.HomeSorter.HomeVision.References.Folder = Path.Combine(pa, "Resources");
@@ -3899,6 +3904,17 @@ if (tests.Contains("homeplan"))
               && KS("HOME 49", null, "HOME 49"), "box rename: the text cursor read as 1 / i / | is forgiven when the N/16 count is right");
         Check(!KS("HOME 511", 8, "HOME 51") && !KS("HOME 511", null, "HOME 51") && !KS("HOME 5", 6, "HOME 51") && !KS("HOME 52", 7, "HOME 51")
               && !KS("i HOME 5", 7, "HOME 51"), "box rename: a real extra / missing / wrong character is still refused");
+        // live 2026-12-08: "HOME Ill" for "HOME 11" (thin 1s read as I / l, plus the text cursor)
+        bool NM(string seen, string name) => ShinyForge.Services.HomeSorter.HomeVision.NameMatches(seen, name);
+        Check(NM("HOME 101", "HOME 101") && NM("HOME IOl", "HOME 101") && NM("HOME 1 11", "HOME 111") && !NM("HOME", "HOME 101")
+              && !NM("HOME 101", "HOME 10") && !NM("HOME 10", "HOME 101") && !NM("HOME 102", "HOME 101") && !NM("NatDex 1-30", "HOME 1"),
+            "box name: look-alike 1s / 0s and spaces forgiven, nothing extra or missing");
+        Check(KS("HOME 1 51", 7, "HOME 15") && KS("HOME 1 5", 7, "HOME 15") && !KS("HOME 1 52", 7, "HOME 15"),
+            "box rename: a space OCR puts between digits is ignored (live: \"HOME 1 51\" for \"HOME 15\")");
+        Check(KS("HOME Ill", 7, "HOME 11") && KS("HOME 1l", 7, "HOME 11") && KS("HOME I0", 7, "HOME 10") && KS("HOME 1O", 7, "HOME 10"),
+            "box rename: thin 1s read as I / l and 0 read as O are forgiven where the name has that digit");
+        Check(!KS("HOME Ill", 8, "HOME 11") && !KS("HOME Il", 7, "HOME 12") && !KS("HOMI 11", 7, "HOME 11"),
+            "box rename: look-alikes are only forgiven on the name's own 1s / 0s, with the right N/16 count");
     }
     var rnd = new Random(7);
     ShinyForge.Services.HomeSorter.HomeMon Mon(int dex, string sp, bool shiny = false, string g = "male", string t1 = "normal", string t2 = "") =>

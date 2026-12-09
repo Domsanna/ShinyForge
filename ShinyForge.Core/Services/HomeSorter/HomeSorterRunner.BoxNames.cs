@@ -79,6 +79,7 @@ public sealed partial class HomeSorterRunner
                 if (HomeVision.OccupiedSlots(f).Any(x => x)) continue;
                 if (RenameBox(box, EmptyName(box))) renamed++;
             }
+            LeaveBoxName(); // back into the grid, where other tools expect the cursor
             Status($"Done: {renamed} empty box(es) renamed.");
             return renamed;
         }
@@ -146,6 +147,7 @@ public sealed partial class HomeSorterRunner
                 if (name.Length == 0) { _log($"  box {box + 1}: its Pokémon couldn't be read - name left as it is."); continue; }
                 if (RenameBox(box, name)) renamed++;
             }
+            LeaveBoxName(); // back into the grid, where other tools expect the cursor
             Status($"Done: {renamed} box(es) named after what's in them.");
             return renamed;
         }
@@ -172,6 +174,7 @@ public sealed partial class HomeSorterRunner
                 Status($"Box {box + 1} ({++n}/{boxes.Count}): resetting its name...");
                 if (RenameBox(box, EmptyName(box))) renamed++;
             }
+            LeaveBoxName(); // back into the grid, where other tools expect the cursor
             Status($"Done: {renamed} box name(s) reset to \"HOME n\".");
             return renamed;
         }
@@ -195,22 +198,43 @@ public sealed partial class HomeSorterRunner
             return false;
         }
         GoToBox(box);
-        GoToSlot(0, 0);
-        var current = Frame() is { } f0 ? HomeVision.ReadBoxName(f0) : "";
-        if (current == name) return true;
+        // read the name with the cursor ON it: while a Pokémon is under the cursor HOME draws its "Name (Lv. N)" label over
+        // the name pill and OCR mixes the two (live: "Ige (Lv. 16) E 283 HO" for "HOME 283" - every box was re-typed)
+        var current = "";
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            // after a cancel the cursor is left on the box name: Up + A from there doesn't open the keyboard (seen live)
-            if (attempt > 0) GoToSlot(0, 0);
+            // A only ever on the box name, seen orange: live 2026-12-08 an A meant for it landed on Palkia (Pokémon menu opened).
+            // Up from the name goes to the tabs at the top, so from the name it's A alone.
+            if (!OnBoxName())
+            {
+                GoToSlot(0, 0);
+                Press(Btn.Up);
+                if (!OnBoxName())
+                {
+                    _cursor = (_cursor.Box, -1, -1); // not sure where it is: GoToSlot finds it again
+                    _log($"  box {box + 1}: the cursor didn't get onto the box name - not pressing A.");
+                    try { if (_cam.LastJpeg() is { } nj) File.WriteAllBytes(Path.Combine(OutputDir, $"box name box {box + 1} {DateTime.Now:HH-mm-ss}.jpg"), nj); }
+                    catch (IOException) { } // for checking the orange-pill test on a real picture
+                    continue;
+                }
+            }
+            _cursor = (_cursor.Box, -1, -1);
+            if (current.Length == 0)
+            {
+                var f0 = Frame();
+                current = f0 is null ? "" : HomeVision.ReadBoxName(f0);
+                // an empty read right after R: the new box's name wasn't drawn yet (live: boxes 52 / 201 re-typed)
+                if (current.Length == 0 && Frame(400) is { } f1) { f0 = f1; current = HomeVision.ReadBoxName(f1); }
+                if (f0 is not null && HomeVision.BoxNameIs(f0, name, current)) return true;
+            }
             Status($"Box {box + 1}: renaming \"{current}\" to \"{name}\"...");
-            Press(Btn.Up);                       // the box name above the grid
             Press(Btn.A, _o.GameDelayMs + 600);  // opens the keyboard
             int? len = null;
             for (var i = 0; i < 8 && len == null; i++) if (Frame() is { } f) len = HomeVision.KeyboardLength(f);
             if (len == null)
             {
                 _log("  the keyboard didn't open - backing out.");
-                LeaveKeyboard(cancel: true);
+                BackToBoxView();
                 continue;
             }
             var fast = Math.Min(_o.GameDelayMs, 200);
@@ -233,20 +257,50 @@ public sealed partial class HomeSorterRunner
                 Press(Btn.A, fast);
             }
             var typed = "";
-            int? count = null;
-            for (var i = 0; i < 4 && !HomeVision.KeyboardShows(typed, count, name); i++)
-                if (Frame(i * 150) is { } ft) { typed = HomeVision.KeyboardText(ft); count = HomeVision.KeyboardLength(ft); }
-            if (HomeVision.KeyboardShows(typed, count, name))
+            var shows = false;
+            for (var i = 0; i < 4 && !shows; i++)
+                if (Frame(i * 150) is { } ft) shows = HomeVision.KeyboardShowsAny(ft, name, out typed);
+            if (shows)
             {
                 LeaveKeyboard(cancel: false);
-                var now = Frame() is { } fn ? HomeVision.ReadBoxName(fn) : "";
-                _log($"  box {box + 1}: \"{current}\" → \"{name}\"{(now == name ? "" : $" (the box now reads \"{now}\")")}");
+                var fn = Frame(300); // the pill redraws after +: an instant read gave "HOME n" for "HOME 71"
+                var now = fn is null ? "" : HomeVision.ReadBoxName(fn);
+                var ok = fn is not null && HomeVision.BoxNameIs(fn, name, now);
+                _log($"  box {box + 1}: \"{current}\" → \"{name}\"{(ok ? "" : $" (the box now reads \"{now}\")")}");
                 return true;
             }
             _log($"  box {box + 1}: the keyboard shows \"{typed}\" instead of \"{name}\" - cancelled, the old name stays.");
+            try { if (_cam.LastJpeg() is { } kj) File.WriteAllBytes(Path.Combine(OutputDir, $"keyboard box {box + 1} {DateTime.Now:HH-mm-ss}.jpg"), kj); }
+            catch (IOException) { } // only a picture for checking the reader later
             LeaveKeyboard(cancel: true);
         }
         return false;
+    }
+
+    private bool OnBoxName() => Frame() is { } f && HomeVision.CursorOnBoxName(f);
+
+    private void LeaveBoxName()
+    {
+        if (!OnBoxName()) return;
+        Press(Btn.Down);
+        _cursor = (_cursor.Box, -1, -1);
+    }
+
+    /// <summary>
+    /// After an A that didn't open the keyboard: never X (in the box view X = List View). B closes a Pokémon menu (or the
+    /// keyboard if it opened late); with the plain box view showing nothing is pressed.
+    /// </summary>
+    private void BackToBoxView()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            var f = Frame(300);
+            if (f == null) continue;
+            if (HomeVision.KeyboardLength(f) != null) { LeaveKeyboard(cancel: true); return; }
+            if (HomeVision.IsBoxView(f) && !HomeVision.IsMonMenu(f) && !HomeVision.IsSummary(f)) break;
+            Press(Btn.B, 500);
+        }
+        _cursor = (_cursor.Box, -1, -1); // unknown: GoToSlot finds it again
     }
 
     /// <summary>Closes the keyboard (+ = OK, X = cancel) and makes sure the box view is back with the cursor in the grid.</summary>

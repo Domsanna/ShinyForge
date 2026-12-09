@@ -481,6 +481,27 @@ public static partial class HomeVision
     public static string ReadBoxName(RgbImage img) => Clean(Read(img, BoxNameBox) ?? "");
 
     /// <summary>
+    /// Is the box's name <paramref name="name"/>, in ANY of the reader's tries? Thin 1s / 0s get dropped or misread (live:
+    /// "HOME" for "HOME 101"), so I / l / | count as 1 and O as 0 where the name has that digit; spaces are left out.
+    /// No extra characters are forgiven here - "HOME 101" is never taken for "HOME 10".
+    /// </summary>
+    public static bool BoxNameIs(RgbImage img, string name, string? first = null)
+    {
+        if (NameMatches(first ?? ReadBoxName(img), name)) return true;
+        if (!TextRecognition.Available) return false;
+        foreach (var t in TextRecognition.ReadAll(Crop(img, BoxNameBox), "en"))
+            if (NameMatches(Clean(t), name)) return true;
+        return false;
+    }
+
+    public static bool NameMatches(string seen, string want)
+    {
+        seen = seen.Replace(" ", ""); want = want.Replace(" ", "");
+        return seen.Length == want.Length && seen.Zip(want).All(p =>
+            p.First == p.Second || (p.Second == '1' && "|lIi!".Contains(p.First)) || (p.Second == '0' && "Oo".Contains(p.First)));
+    }
+
+    /// <summary>
     /// The Switch keyboard is open for the box name: how many characters the name has ("6/16" → 6), or null when the
     /// keyboard isn't showing.
     /// </summary>
@@ -497,20 +518,45 @@ public static partial class HomeVision
     public static string KeyboardText(RgbImage img) => Regex.Replace(Read(img, KeyboardTextBox) ?? "", @"\s+", " ").Trim(' ', '|');
 
     /// <summary>
+    /// Does the keyboard show exactly <paramref name="name"/>, in ANY of the reader's tries (sizes / margins)? The first try
+    /// that reads something isn't always the best: live, "HOME" was dropped every time for boxes 17 / 67 / 77 / 194 ("671",
+    /// "77"). <paramref name="seen"/> = the first reading, for the log.
+    /// </summary>
+    public static bool KeyboardShowsAny(RgbImage img, string name, out string seen)
+    {
+        var count = KeyboardLength(img);
+        seen = KeyboardText(img);
+        if (KeyboardShows(seen, count, name)) return true;
+        if (!TextRecognition.Available) return false;
+        foreach (var t in TextRecognition.ReadAll(Crop(img, KeyboardTextBox), "en"))
+            if (KeyboardShows(Regex.Replace(t, @"\s+", " ").Trim(' ', '|'), count, name)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Does the keyboard show exactly <paramref name="name"/>? OCR reads the blinking text cursor after the last character as
     /// "1" / "|" / "l" (live: "HOME 511" for "HOME 51", sometimes with an "i" in front), so one such character at either end is
-    /// forgiven - but only when the keyboard's own "N/16" counter says the name has exactly the right length.
+    /// forgiven - but only when the keyboard's own "N/16" counter says the name has exactly the right length. Thin "1"s in
+    /// the name itself are read as "I" / "l" / "|" too (live: "HOME Ill" for "HOME 11"), and "0" as "O": those are forgiven
+    /// only where the name has that digit.
     /// </summary>
     public static bool KeyboardShows(string typed, int? count, string name)
     {
         if (typed == name) return true;
         if (count != name.Length) return false;
         const string caret = "1|lIi!";
-        var t = typed.Trim();
-        if (t.Length > 0 && caret.Contains(t[^1]) && t[..^1].TrimEnd() == name) return true;
+        // OCR also splits digits with a space (live: "HOME 1 51" for "HOME 15" + cursor); the N/16 count already proves the
+        // spaces typed, so they're left out of the comparison
+        var t = typed.Replace(" ", "");
+        name = name.Replace(" ", "");
+        if (Same(t, name)) return true;
+        if (t.Length > 0 && caret.Contains(t[^1]) && Same(t[..^1].TrimEnd(), name)) return true;
         if (t.Length > 0 && caret.Contains(t[0]) && t[1..].TrimStart() is var s)
-            return s == name || (s.Length > 0 && caret.Contains(s[^1]) && s[..^1].TrimEnd() == name);
+            return Same(s, name) || (s.Length > 0 && caret.Contains(s[^1]) && Same(s[..^1].TrimEnd(), name));
         return false;
+
+        static bool Same(string seen, string want) => seen.Length == want.Length && seen.Zip(want).All(p =>
+            p.First == p.Second || (p.Second == '1' && "|lIi!".Contains(p.First)) || (p.Second == '0' && "Oo".Contains(p.First)));
     }
 
     /// <summary>The box counter's picture, to see that an L / R press changed the box even when its number can't be read.</summary>
@@ -547,6 +593,14 @@ public static partial class HomeVision
     public static bool IsHomeMainMenu(RgbImage img) =>
         (Read(img, MainMenuTitle) ?? "").Contains("MAIN MENU", StringComparison.OrdinalIgnoreCase);
     private static readonly Box MainMenuTitle = new(0.06, 0.0, 0.2, 0.08);
+
+    /// <summary>
+    /// A Pokémon's menu (Move / Check Summary / View markings / ... / Quit) is open beside the grid - A pressed on a Pokémon.
+    /// The box counter still shows, so IsBoxView alone doesn't see it (live 2026-12-08: a rename's A landed on Palkia).
+    /// </summary>
+    public static bool IsMonMenu(RgbImage img) =>
+        Regex.IsMatch(Read(img, MonMenuBox) ?? "", "Summary|markings|Release|Change View", RegexOptions.IgnoreCase);
+    private static readonly Box MonMenuBox = new(0.49, 0.29, 0.18, 0.62);
 
     /// <summary>"Quit" or "Back" in the bottom-left corner (HOME in English), for logs.</summary>
     public static string BottomLeft(RgbImage img) => Read(img, BottomLeftLabel) ?? "";

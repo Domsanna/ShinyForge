@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.3.8
+
+### Fixed
+- **HOME box names are read correctly (Reset box names / Name boxes by contents).** A box's name is now read with the cursor on the name itself. Before, the cursor sat on the first Pokémon and HOME's "Name (Lv. N)" label covered the name, so every box was typed again even when its name was already right; now a box that already has the right name is skipped in a few seconds.
+- **Renames that worked are no longer cancelled.** The check of what was typed on the Switch keyboard now copes with how Windows' text recognition reads it: thin 1s read as I or l, 0 read as O, a space inside the number, and the word "HOME" dropped (boxes ending in 7). A real typo is still refused: the keyboard's own count of characters must match.
+- **A rename never presses A on a Pokémon.** A is pressed only when the cursor is seen on the box name. If the keyboard doesn't open, ShinyForge backs out with B (X opens List View in the boxes), and an open Pokémon menu (Move / Check Summary / ...) is now recognised and closed.
+- **Starting with the cursor on a box name works.** The box-name tools leave the cursor back in the grid when they finish, and the HOME Sorter steps down into the grid first when a run starts on the box name.
+- **Box numbers with 1s and 0s are recognised** ("HOME 101", "HOME 110"), and a name read before HOME has drawn it is read again.
+
 ## 2.3.7
 
 ### Added

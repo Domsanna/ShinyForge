@@ -76,7 +76,7 @@ public sealed partial class HomeSorterRunner
         for (var i = 0; i < 20; i++)
         {
             var f = Frame();
-            if (f != null && HomeVision.IsBoxView(f) && !HomeVision.IsSummary(f)) return;
+            if (f != null && HomeVision.IsBoxView(f) && !HomeVision.IsSummary(f) && !HomeVision.IsMonMenu(f)) return;
             // the console's HOME Menu with Pokémon HOME suspended (after the console dimmed, verified live): A = Continue
             if (f != null && HomeVision.IsConsoleMenu(f))
             {
@@ -109,6 +109,14 @@ public sealed partial class HomeSorterRunner
         for (var i = 0; i < 10; i++)
         {
             var f = Frame();
+            // a box-name run leaves the cursor on the name (orange pill, live 2026-12-08): step into the grid first - the mode
+            // can only be told from the arrow over a slot
+            if (f != null && HomeVision.CursorOnBoxName(f) && i < 3)
+            {
+                Press(Btn.Down, 400);
+                _cursor = (_cursor.Box, -1, -1);
+                continue;
+            }
             var c = f == null ? null : HomeVision.FindCursor(f);
             if (c == null)
             {
