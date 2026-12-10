@@ -18,6 +18,8 @@ public sealed class GameSettings
     public string SpreadsheetPath { get; set; } = "";  // auto-detected if empty
     public bool AutoMonitor { get; set; }
     public string HuntBot { get; set; } = "";
+    /// <summary>The encounter bot (Sys-EncounterBot) picked for this game: a PokeRoutineType name.</summary>
+    public string EncounterRoutine { get; set; } = "";
     /// <summary>Stop when one of these shows up (besides any shiny) - see Services.StopTargets.</summary>
     public List<StopTarget> StopTargets { get; set; } = new();
     /// <summary>The Checkpoint backup folder (on the SD card) last copied for this game; set = the next scan is a rescan.</summary>
@@ -87,6 +89,11 @@ public sealed class AppSettings
     /// at a time (its config.cfg) - <see cref="Services.SysBotBaseInstaller.SetMode"/> changes both together.
     /// </summary>
     public string SwitchConnection { get; set; } = "WiFi";
+    /// <summary>
+    /// The Atmosphère version ShinyForge installed ldn_mitm for ("" = not installed by ShinyForge; "yours" = the user says it's
+    /// there). Sword / Shield / BDSP bots over WiFi need it - see <see cref="Services.LdnMitmInstaller"/>.
+    /// </summary>
+    public string LdnMitmFor { get; set; } = "";
     /// <summary>
     /// The capture card that shows the Switch, for screenshots while it runs sys-botbase-cpp ("" = found by itself: the
     /// card the Switch games record from, else an Elgato / Game Capture card) - see Services.CaptureCard.

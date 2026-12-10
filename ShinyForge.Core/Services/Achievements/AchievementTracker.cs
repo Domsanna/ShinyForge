@@ -319,8 +319,8 @@ public static class AchievementTracker
 
     private static bool LiveAllowed(Game game, bool force)
     {
-        // never while a hunt uses sys-botbase; at most every 5 minutes unless asked
-        if (HuntService.IsPythonHuntRunning()) return false;
+        // never while a hunt uses sys-botbase (sys-botbase-cpp serves one connection at a time); at most every 5 minutes unless asked
+        if (HuntService.IsPythonHuntRunning() || EncounterBotService.IsRunning) return false;
         lock (LastLive)
         {
             if (!force && LastLive.TryGetValue(game.Id, out var t) && (DateTime.Now - t).TotalMinutes < 5) return false;

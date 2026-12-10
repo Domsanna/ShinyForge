@@ -1,0 +1,47 @@
+#!/bin/bash
+# Builds ldn_mitm (github.com/spacemeowx2/ldn_mitm, GPL-2.0) for an Atmosphere release the official builds don't cover yet,
+# into ShinyForge/Assets/Switch/ldn_mitm/<atmosphere version>/ (exefs.nsp + toolbox.json).
+#
+# Run in WSL with devkitPro's switch-dev and switch-libjpeg-turbo installed:
+#   bash tools/build-ldn-mitm.sh 1.12.2 75c688910baf76c0f5e62a3a7fe90bc0dc7f70a1 b156b4774fb2df7b93402169509266da7547fc4c
+#   args: <atmosphere version> <Atmosphere-libs commit of that release> <libnx commit it needs>
+#
+# Two changes to ldn_mitm 1.25.1: Atmosphere-libs moved to the given commit, and the system HID service (0100000000000013)
+# is never mitm'd - doing so crashes HOS 22.5.0 and newer (0x10801). The libnx it needs is built and staged under the work
+# folder only; the system libnx is left alone.
+set -euo pipefail
+AMS="$1"; LIBS="$2"; NX="$3"
+OUT="$(cd "$(dirname "$0")/.." && pwd)/ShinyForge/Assets/Switch/ldn_mitm/$AMS"
+WORK="$HOME/ldnbuild"
+export DEVKITPRO=/opt/devkitpro
+
+rm -rf "$WORK"; mkdir -p "$WORK"; cd "$WORK"
+git clone -q https://github.com/spacemeowx2/ldn_mitm.git
+git init -q libnx
+(cd libnx && git remote add origin https://github.com/switchbrew/libnx.git && git fetch -q --depth 1 origin "$NX" && git checkout -q FETCH_HEAD)
+make -C libnx/nx -j8 > libnx.log
+make -C libnx/nx install DESTDIR="$WORK/stage" > /dev/null
+export LIBNX="$WORK/stage/opt/devkitpro/libnx"
+
+cd ldn_mitm
+git submodule update --init --recursive -q
+(cd Atmosphere-libs && git fetch -q origin "$LIBS" && git checkout -q "$LIBS")
+python3 - <<'EOF'
+p = "ldn_mitm/source/ldnmitm_service.hpp"
+s = open(p).read()
+old = """client_info.process_id, client_info.program_id);
+                return true;"""
+new = """client_info.process_id, client_info.program_id);
+                /* Leave the system HID service (0100000000000013) alone: mitming it crashes HOS 22.5.0+ (0x10801). */
+                if (client_info.program_id.value == 0x0100000000000013ULL) {
+                    return false;
+                }
+                return true;"""
+assert s.count(old) == 1, "ldn_mitm source changed - check the patch"
+open(p, "w").write(s.replace(old, new))
+EOF
+make -j8 > "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log"; exit 1; }
+
+mkdir -p "$OUT"
+cp out/sd/atmosphere/contents/4200000000000010/exefs.nsp out/sd/atmosphere/contents/4200000000000010/toolbox.json "$OUT/"
+sha256sum "$OUT/exefs.nsp"

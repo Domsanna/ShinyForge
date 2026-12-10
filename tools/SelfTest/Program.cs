@@ -1,4 +1,4 @@
-﻿using PKHeX.Core;
+using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services;
 using ShinyForge.Services.EventTrade;
@@ -2314,6 +2314,188 @@ if (tests.Contains("enclive"))
     Check(true, $"live read: {snap.Slots.Count} Pokémon");
 }
 
+if (tests.Contains("encbot"))
+{
+    // Sys-EncounterBot built in: its settings (taken over from SysBot.exe's config.json, saved and read back), the BDSP tables,
+    // and Max Lair against a fake Shield: the lair path is edited to the chosen legendary (Heatran) and 1HKO is switched on.
+    var json = new System.Text.Json.JsonSerializerOptions
+    {
+        WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
+    };
+    var sysbotCfg = Environment.GetEnvironmentVariable("SYSBOT_CONFIG") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Sys-EncounterBot-2.7.1", "config.json");
+    if (File.Exists(sysbotCfg))
+    {
+        var hub = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sysbotCfg))!["Hub"]!;
+        var imported = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.EncounterBot.PokeBotHubConfig>(hub, json)!;
+        Console.WriteLine($"   SysBot config: lair path {imported.SWSH_Encounter.MaxLairSettings.EditLairPath}, mode {imported.SWSH_Encounter.EncounteringType}, stop on {imported.StopConditions.StopOnSpecies}");
+        Check(imported.SWSH_Encounter.MaxLairSettings.EditLairPath == (ShinyForge.EncounterBot.LairSpecies)hub["SWSH_Encounter"]!["MaxLairSettings"]!["EditLairPath"]!.GetValue<int>(),
+            "SysBot.exe's settings are taken over (lair path, numbers as enums)");
+    }
+    var all = new ShinyForge.EncounterBot.PokeBotHubConfig();
+    all.SWSH_Encounter.EncounteringType = ShinyForge.EncounterBot.EncounterMode.MaxLair;
+    all.SWSH_Encounter.MaxLairSettings.EditLairPath = ShinyForge.EncounterBot.LairSpecies.Heatran;
+    all.StopConditions.StopOnForm = 0;
+    var text = System.Text.Json.JsonSerializer.Serialize(all, json);
+    var back = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.EncounterBot.PokeBotHubConfig>(text, json)!;
+    Check(System.Text.Json.JsonSerializer.Serialize(back, json) == text && text.Contains("\"Heatran\""), "encounter bot settings save and read back unchanged");
+    foreach (var res in new[] { "FieldEncountTable_d", "FieldEncountTable_p" })
+    {
+        var raw = res.EndsWith("_d") ? ShinyForge.EncounterBot.Resources.FieldEncountTable_d : ShinyForge.EncounterBot.Resources.FieldEncountTable_p;
+        var table = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.EncounterBot.EncounterTable>(raw,
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString });
+        Check(table?.table?.Count > 100, $"BDSP {res} reads ({table?.table?.Count} zones)");
+    }
+    Check(ShinyForge.EncounterBot.Resources.text_bdsp_00000_en.Length > 1000, "BDSP place names read");
+    var bd = GameCatalog.All.First(g => g.Bot == BotKind.SysBotBDSP);
+    var lg = GameCatalog.All.First(g => g.Bot == BotKind.SysBotLGPE);
+    var sh = GameCatalog.All.First(g => g.Id == "sw_shield");
+    Check(EncounterBotService.RoutinesFor(sh).Count == 2 && EncounterBotService.RoutinesFor(lg).Count == 2 && EncounterBotService.RoutinesFor(bd).Count == 1,
+        "every Sys-EncounterBot bot is offered for its games");
+
+    // ---- fake Shield over a fake sys-botbase
+    var heap = new Dictionary<ulong, byte>();
+    var main = new Dictionary<ulong, byte>();
+    var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+    void Put(Dictionary<ulong, byte> m, ulong at, byte[] d) { lock (m) for (int i = 0; i < d.Length; i++) m[at + (ulong)i] = d[i]; }
+    byte[] Get(Dictionary<ulong, byte> m, ulong at, int n) { var r = new byte[n]; lock (m) for (int i = 0; i < n; i++) r[i] = m.TryGetValue(at + (ulong)i, out var b) ? b : (byte)0; return r; }
+    var sav = new SAV8SWSH();
+    sav.OT = "Tester"; sav.Language = (int)LanguageID.English; sav.TID16 = 12345; sav.SID16 = 54321; sav.Version = GameVersion.SH;
+    Put(heap, ShinyForge.EncounterBot.PokeDataOffsets.TrainerDataOffset, sav.MyStatus.Data.ToArray());
+    Put(heap, ShinyForge.EncounterBot.PokeDataOffsets.TextSpeedOffset, new byte[] { 2 });                       // text speed fast
+    Put(heap, ShinyForge.EncounterBot.PokeDataOffsets.LairSpeciesSelector, BitConverter.GetBytes((ushort)145)); // the path starts at Zapdos
+    Put(main, ShinyForge.EncounterBot.PokeDataOffsets.demageOutputOffset, BitConverter.GetBytes(0x7900E808u));  // normal damage code
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    var clients = new System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient>();
+    _ = Task.Run(() =>
+    {
+        while (true)
+        {
+            System.Net.Sockets.TcpClient c;
+            try { c = listener.AcceptTcpClient(); } catch { return; }
+            clients.Add(c);
+            _ = Task.Run(() =>
+            {
+                using var _c = c;
+                using var st = c.GetStream();
+                using var r = new StreamReader(st);
+                void W(string s) { var b = System.Text.Encoding.ASCII.GetBytes(s + "\n"); st.Write(b, 0, b.Length); }
+                string? line;
+                try
+                {
+                    while ((line = r.ReadLine()) != null)
+                    {
+                        var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        if (p.Length == 0) continue;
+                        log.Enqueue(line);
+                        ulong Hex(string s) => Convert.ToUInt64(s[2..], 16);
+                        switch (p[0])
+                        {
+                            case "getTitleID": W("01008DB008C2C000"); break;
+                            case "getVersion": W("2.5"); break;
+                            case "peek": W(Convert.ToHexString(Get(heap, Hex(p[1]), int.Parse(p[2])))); break;
+                            case "peekMain": W(Convert.ToHexString(Get(main, Hex(p[1]), int.Parse(p[2])))); break;
+                            case "peekAbsolute": W(Convert.ToHexString(new byte[int.Parse(p[2])])); break;
+                            case "poke": Put(heap, Hex(p[1]), Convert.FromHexString(p[2][2..])); break;
+                            case "pokeMain": Put(main, Hex(p[1]), Convert.FromHexString(p[2][2..])); break;
+                            case "pointerAll": W("0000000000000000"); break;
+                        }
+                    }
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+            });
+        }
+    });
+    AppSettings.Current.SwitchConnection = "WiFi";
+    var c = EncounterBotService.Config;
+    var saved = System.Text.Json.JsonSerializer.Serialize(c, json); // the real settings are put back afterwards
+    c.SWSH_Encounter.EncounteringType = ShinyForge.EncounterBot.EncounterMode.MaxLair;
+    c.SWSH_Encounter.MaxLairSettings.EditLairPath = ShinyForge.EncounterBot.LairSpecies.Heatran;
+    c.SWSH_Encounter.MaxLairSettings.InstantKill = true;
+    c.ScreenDetection = ShinyForge.EncounterBot.ScreenDetectionMode.ConsoleLanguageSpecific;
+    c.ConsoleLanguage = ShinyForge.EncounterBot.ConsoleLanguageParameter.English;
+    var gs = AppSettings.Current.For(sh.Id);
+    var targetsBefore = gs.StopTargets.ToList();
+    gs.StopTargets.Clear();
+    var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+    EncounterBotService.Logged += l => { lines.Enqueue(l); Console.WriteLine("   bot: " + l.Replace("\n", " | ")); };
+    EncounterBotService.Start(sh, ShinyForge.EncounterBot.PokeRoutineType.SWSH_EncounterBot, "127.0.0.1", port);
+    bool Wait(Func<bool> f, int ms) { var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < ms) { if (f()) return true; Thread.Sleep(100); } return f(); }
+    Check(Wait(() => BitConverter.ToUInt16(Get(heap, ShinyForge.EncounterBot.PokeDataOffsets.LairSpeciesSelector, 2)) == 485, 15000),
+        "Max Lair: the lair path is edited to Heatran (485)");
+    Check(Wait(() => lines.Any(l => l.Contains("Heatran ready to be hunted")), 2000), "Max Lair: the bot says Heatran is ready");
+    Check(Wait(() => BitConverter.ToUInt32(Get(main, ShinyForge.EncounterBot.PokeDataOffsets.demageOutputOffset, 4)) == 0x7900E81Fu, 15000),
+        "Max Lair: 1HKO switched on after Solo Adventure is picked");
+    Check(log.Any(l => l == "click DDOWN") && log.Any(l => l == "click A"), "Max Lair: picks Solo Adventure (DDOWN, A)");
+    // the adventure ends (rewards list) and the bot goes back to the overworld: 1HKO must be switched back off
+    Put(main, ShinyForge.EncounterBot.PokeDataOffsets.LairRewards, new byte[] { 1 });
+    Put(heap, ShinyForge.EncounterBot.PokeDataOffsets.OverworldOffset, new byte[] { 1 });
+    Check(Wait(() => BitConverter.ToUInt32(Get(main, ShinyForge.EncounterBot.PokeDataOffsets.demageOutputOffset, 4)) == 0x7900E808u, 20000),
+        "Max Lair: 1HKO switched back off after the adventure");
+    // the Switch resets the connection (as it did on real hardware after an adventure): the bot reconnects and goes on
+    foreach (var cl in clients) { try { cl.Client.LingerState = new(true, 0); cl.Close(); } catch { } } // RST
+    Check(Wait(() => lines.Any(l => l == "Reconnected - starting the bot again."), 20000) && EncounterBotService.IsRunning,
+        "a connection reset by the Switch is reconnected and the bot keeps running");
+    Check(Wait(() => lines.Count(l => l.Contains("Heatran ready to be hunted")) >= 2, 15000), "after reconnecting the bot sets the Heatran path again");
+    EncounterBotService.Stop(wait: true);
+    Check(!EncounterBotService.IsRunning && lines.Any(l => l == "Bot stopped."), "the bot stops when asked");
+    Check(log.Any(l => l == "detachController"), "the bot lets go of the controller when it stops");
+    // put the real settings back
+    var restored = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.EncounterBot.PokeBotHubConfig>(saved, json)!;
+    c.SWSH_Encounter = restored.SWSH_Encounter; c.ScreenDetection = restored.ScreenDetection; c.ConsoleLanguage = restored.ConsoleLanguage;
+    c.StopConditions = restored.StopConditions;
+    EncounterBotService.Save();
+    gs.StopTargets.AddRange(targetsBefore);
+    listener.Stop();
+}
+
+if (tests.Contains("ldnmitm"))
+{
+    // ldn_mitm installer against a mock Switch SD card on ftpd's port (50000, loopback): Atmosphère read from package3's
+    // header, the right build picked, old files backed up, the sys-module + boot2 flag written. No real Switch is touched.
+    var hdr = Convert.FromHexString("504B333120000000000000000070" + "0A0007000000" + "CCCCCCCCCCCCCCCCCCCCCCCC" + "4653533000008000" + "CCCCCCCC40000000" + "0F00000000000517" + "00020C0103373F4E");
+    Check(hdr.Length == 0x40 && LdnMitmInstaller.AtmosphereVersion(hdr) == "1.12.2", $"Atmosphère 1.12.2's package3 header reads as {LdnMitmInstaller.AtmosphereVersion(hdr)}");
+    Check(LdnMitmInstaller.AtmosphereVersion(new byte[0x40]) == null, "a file that isn't package3 gives no version");
+    Check(LdnMitmInstaller.SourceFor("1.12.2") == "ShinyForge build" && LdnMitmInstaller.SourceFor("1.11.1") == "official v1.25.1"
+          && LdnMitmInstaller.SourceFor("1.12.1") == null && LdnMitmInstaller.SourceFor("1.13.0") == null,
+          "build per Atmosphère: 1.12.2 = ShinyForge's, 1.11.1 = official v1.25.1, 1.12.1 / 1.13.0 = none (refused)");
+    Check(LdnMitmInstaller.Needed(GameCatalog.All.First(x => x.Id == "sw_shield")) && LdnMitmInstaller.Needed(GameCatalog.All.First(x => x.Id == "sw_bd"))
+          && !LdnMitmInstaller.Needed(GameCatalog.All.First(x => x.Id == "sw_lgp")), "needed for Shield and BDSP, not Let's Go");
+
+    var sd = Path.Combine(work, "ldn_sd");
+    if (Directory.Exists(sd)) Directory.Delete(sd, true);
+    void Package3(byte[] h) { Directory.CreateDirectory(Path.Combine(sd, "atmosphere")); File.WriteAllBytes(Path.Combine(sd, "atmosphere", "package3"), h.Concat(new byte[4096]).ToArray()); }
+    var module = Path.Combine(sd, "atmosphere", "contents", "4200000000000010");
+    Directory.CreateDirectory(module);
+    File.WriteAllText(Path.Combine(module, "exefs.nsp"), "old ldn_mitm");
+    Package3(hdr);
+    var before = AppSettings.Current.LdnMitmFor;
+    using (var ftpd = new MockFtpd(sd, 50000))
+    {
+        var st = LdnMitmInstaller.Check("127.0.0.1", 6000);
+        Check(st.Atmosphere == "1.12.2" && st.Installed && st.Source == "ShinyForge build", $"check over FTP: Atmosphère {st.Atmosphere}, installed {st.Installed}, {st.Source}");
+        var ams = LdnMitmInstaller.Install("127.0.0.1", 6000, m => Console.WriteLine("   " + m)).GetAwaiter().GetResult();
+        var bundled = File.ReadAllBytes(Path.Combine(AppPaths.AssetsDir, "Switch", "ldn_mitm", "1.12.2", "exefs.nsp"));
+        Check(ams == "1.12.2" && File.ReadAllBytes(Path.Combine(module, "exefs.nsp")).AsSpan().SequenceEqual(bundled),
+              $"ShinyForge's 1.12.2 build is on the SD card ({bundled.Length} bytes)");
+        Check(File.Exists(Path.Combine(module, "toolbox.json")) && File.Exists(Path.Combine(module, "flags", "boot2.flag")), "toolbox.json and flags/boot2.flag written (starts at boot)");
+        var backup = Directory.GetDirectories(Path.Combine(AppPaths.DataDir, "Backups"), "ldn_mitm *").OrderDescending().First();
+        Check(File.ReadAllText(Path.Combine(backup, "exefs.nsp")) == "old ldn_mitm", $"the old ldn_mitm was backed up ({backup})");
+        Directory.Delete(backup, true);
+        Check(AppSettings.Current.LdnMitmFor == "1.12.2", "the settings remember it was installed for 1.12.2");
+
+        Package3(Convert.FromHexString("504B3331" + new string('0', 0x34 * 2) + "00010C01" + "00000000")); // Atmosphère 1.12.1
+        var files = Directory.GetFiles(sd, "*", SearchOption.AllDirectories).Length;
+        try { LdnMitmInstaller.Install("127.0.0.1", 6000).GetAwaiter().GetResult(); Check(false, "Atmosphère 1.12.1 was refused"); }
+        catch (NotSupportedException e) { Check(Directory.GetFiles(sd, "*", SearchOption.AllDirectories).Length == files, "Atmosphère 1.12.1 refused, nothing written: " + e.Message[..60] + "..."); }
+    }
+    AppSettings.Current.LdnMitmFor = before;
+    AppSettings.Current.Save();
+    Directory.Delete(sd, true);
+}
+
 if (tests.Contains("encviewer"))
 {
     // Offline: a fake sys-botbase serves real encrypted Pokémon at each game's addresses; the encounter viewer's readers must
@@ -2349,12 +2531,14 @@ if (tests.Contains("encviewer"))
     var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
     listener.Start();
     var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    var clients = new System.Collections.Concurrent.ConcurrentBag<System.Net.Sockets.TcpClient>();
     _ = Task.Run(() =>
     {
         while (true)
         {
             System.Net.Sockets.TcpClient c;
             try { c = listener.AcceptTcpClient(); } catch { return; }
+            clients.Add(c);
             _ = Task.Run(() =>
             {
                 using var _c = c;
@@ -2381,7 +2565,7 @@ if (tests.Contains("encviewer"))
                         }
                     }
                 }
-                catch (IOException) { }
+                catch (Exception e) when (e is IOException or ObjectDisposedException) { }
             });
         }
     });
@@ -2457,6 +2641,17 @@ if (tests.Contains("encviewer"))
     Check(sv.Slots.Count == 2 && sv.Slots.All(s => s.Where.StartsWith("On the map")) && sv.Slots.Count(s => EncounterReader.IsRareForm(s.Pokemon)) == 1 && sv.Slots.All(s => s.Pokemon.Species == 1012),
           "Scarlet: map list holds one Artisan and one Counterfeit Poltchageist (no battle Pokémon read)");
     Check(EncounterReader.FormName(art).Contains("Artisan"), $"form name says Artisan ({EncounterReader.FormName(art)})");
+    // Tandemaus / Dunsparce: encryption constant divisible by 100 = the rare Family of Three / Three-Segment evolution
+    var maus3 = new PK9 { Species = (ushort)Species.Tandemaus, EncryptionConstant = 1_234_500, PID = 1 };
+    var maus4 = new PK9 { Species = (ushort)Species.Tandemaus, EncryptionConstant = 1_234_501, PID = 1 };
+    var duns3 = new PK9 { Species = (ushort)Species.Dunsparce, EncryptionConstant = 700, PID = 1 };
+    Check(EncounterReader.IsRareForm(maus3) && !EncounterReader.IsRareForm(maus4) && EncounterReader.IsRareForm(duns3)
+          && EncounterReader.RareForm(maus3)!.Contains("FAMILY OF THREE") && EncounterReader.RareForm(duns3)!.Contains("THREE-SEGMENT"),
+          $"Tandemaus / Dunsparce rare evolution by encryption constant ({EncounterReader.RareForm(maus3)} | {EncounterReader.RareForm(maus4)})");
+    var hold = Enumerable.Range(0, 2).Select(f => new PK9 { Species = (ushort)Species.Maushold, Form = (byte)f }).ToList();
+    var dudu = Enumerable.Range(0, 2).Select(f => new PK9 { Species = (ushort)Species.Dudunsparce, Form = (byte)f }).ToList();
+    Check(hold.Count(EncounterReader.IsRareForm) == 1 && dudu.Count(EncounterReader.IsRareForm) == 1,
+          $"Maushold / Dudunsparce: exactly one rare form each ({string.Join(", ", hold.Concat(dudu).Select(p => EncounterReader.FormName(p) + "=" + EncounterReader.IsRareForm(p)))})");
 
     // Shining Pearl: pointer chain to the battle PB8
     Reset(); title = "010018E011D92000";

@@ -1,4 +1,4 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services.ThreeDS;
@@ -62,7 +62,7 @@ public abstract class EncounterReader : IDisposable
     public static string FormName(PKM pk)
     {
         // the first form of most species is just "Normal": only named when it matters (Phony / Counterfeit)
-        if (pk.Form == 0 && RareFormSpecies(pk) == false) return "";
+        if (pk.Form == 0 && !RareFormSpecies(pk) && (Species)pk.Species is not (Species.Maushold or Species.Dudunsparce)) return "";
         try
         {
             var s = GameInfo.Strings;
@@ -77,18 +77,40 @@ public abstract class EncounterReader : IDisposable
 
     /// <summary>
     /// The thing hunters look for that the game barely shows: the rare form of Sinistea / Polteageist (Antique, genuine
-    /// tea set, Sword/Shield) and Poltchageist / Sinistcha (Artisan, genuine tea caddy, Scarlet/Violet). Null for others.
+    /// tea set, Sword/Shield), Poltchageist / Sinistcha (Artisan, genuine tea caddy, Scarlet/Violet) and the 1-in-100 forms of
+    /// Tandemaus / Maushold (Family of Three) and Dunsparce / Dudunsparce (Three-Segment). Null for others.
     /// </summary>
     public static string? RareForm(PKM pk) => (Species)pk.Species switch
     {
         Species.Sinistea or Species.Polteageist => pk.Form == 1 ? "ANTIQUE FORM (the genuine one - evolves with a Chipped Pot)" : "Phony Form (the common one - evolves with a Cracked Pot)",
         Species.Poltchageist or Species.Sinistcha => pk.Form == 1 ? "ARTISAN FORM (the genuine one - evolves with a Masterpiece Teacup)" : "Counterfeit Form (the common one - evolves with an Unremarkable Teacup)",
+        Species.Tandemaus when EcKnown(pk) => EcRare(pk)
+            ? "FAMILY OF THREE (the rare one, 1 in 100 - evolves into Maushold Family of Three)"
+            : "Family of Four (the usual one - evolves into Maushold Family of Four)",
+        Species.Dunsparce when EcKnown(pk) => EcRare(pk)
+            ? "THREE-SEGMENT (the rare one, 1 in 100 - evolves into Three-Segment Dudunsparce)"
+            : "Two-Segment (the usual one - evolves into Two-Segment Dudunsparce)",
+        Species.Maushold or Species.Dudunsparce => IsThreeForm(pk)
+            ? "THREE (the rare 1-in-100 form)"
+            : "the usual form (the rare one is Family of Three / Three-Segment, 1 in 100)",
         _ => null,
     };
 
-    public static bool IsRareForm(PKM pk) => pk.Form == 1 && RareFormSpecies(pk);
+    public static bool IsRareForm(PKM pk) => (Species)pk.Species switch
+    {
+        Species.Tandemaus or Species.Dunsparce => EcKnown(pk) && EcRare(pk),
+        Species.Maushold or Species.Dudunsparce => IsThreeForm(pk),
+        _ => pk.Form == 1 && RareFormSpecies(pk),
+    };
 
     private static bool RareFormSpecies(PKM pk) => (Species)pk.Species is Species.Sinistea or Species.Polteageist or Species.Poltchageist or Species.Sinistcha;
+
+    // Tandemaus / Dunsparce: the form they evolve into is fixed by the encryption constant when they are caught - divisible
+    // by 100 = Maushold Family of Three / Three-Segment Dudunsparce (same rule as the ThreeFinder PKHeX plugin). Only games
+    // that store an encryption constant (Gen 6+); an overworld record without one (PID and EC both 0) is "unknown".
+    private static bool EcKnown(PKM pk) => pk.Format >= 6 && (pk.EncryptionConstant != 0 || pk.PID != 0);
+    private static bool EcRare(PKM pk) => pk.EncryptionConstant % 100 == 0;
+    private static bool IsThreeForm(PKM pk) => FormName(pk).Contains("Three", StringComparison.OrdinalIgnoreCase);
 
     public static string ShinyText(PKM pk) => !pk.IsShiny ? "No" : pk.Format >= 8 && pk.ShinyXor == 0 ? "Yes - square ■" : pk.Format <= 2 ? "Yes" : "Yes - star ★";
 

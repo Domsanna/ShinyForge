@@ -103,7 +103,7 @@
     <li><a href="#tour">4. A tour of the window</a></li>
     <li><a href="#hunt">5. Shiny hunting</a></li>
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
-    <li class="sub"><a href="#hunt-sysbot">Switch: other games</a></li>
+    <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
     <li><a href="#options">6. Hunt options</a></li>
     <li class="sub"><a href="#stop-rules">Stop rules</a></li>
@@ -193,7 +193,7 @@
     <tr><th>Program</th><th>Needed for</th></tr>
     <tr><td>FFmpeg</td><td>Recording and shiny clips</td></tr>
     <tr><td>Python 3 (with OpenCV, NumPy, mss, PyYAML)</td><td>The FireRed/LeafGreen Switch hunter</td></tr>
-    <tr><td>SysBot.exe (Sys-EncounterBot.NET)</td><td>Hunting in Let's Go, Sword/Shield and BD/SP</td></tr>
+    <tr><td>SysBot.exe (Sys-EncounterBot.NET)</td><td>Not needed any more: Let's Go, Sword/Shield and BD/SP hunt with the built-in encounter bot, which takes over the settings of a SysBot.exe you already have</td></tr>
     <tr><td>PKHeX</td><td>The <b>Open in PKHeX</b> button (save reading is built in)</td></tr>
     <tr><td>Microsoft Excel</td><td>Updating the Pokédex tracker spreadsheets</td></tr>
     <tr><td>3DS Capture / Streamlabs Desktop</td><td>Showing and recording your 3DS / Switch on the PC</td></tr>
@@ -271,13 +271,20 @@
   </ol>
   <p>ShinyForge works through sys-botbase and screenshots of the Switch, so don't touch the controller while it does this.</p>
 
-  <h3 id="hunt-sysbot">Switch: Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl</h3>
-  <p>These games use <b>SysBot.exe</b> (Sys-EncounterBot.NET). ShinyForge writes your Switch's address into its settings and opens it with the right routine already selected. Press <b>Start All</b> in the SysBot window to begin.</p>
+  <h3 id="hunt-sysbot">Switch: Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl (encounter bot)</h3>
+  <p>These games hunt with ShinyForge's built-in <b>encounter bot</b>: every bot of Manu098vm's Sys-EncounterBot.NET, running inside ShinyForge over sys-botbase (WiFi or USB). No SysBot.exe window is needed. On the game page's <b>Shiny Hunt</b> card:</p>
   <ul>
-    <li><b>Let's Go</b>: LGPE_EncounterBot (stationary Pokémon, gifts, trades, GO Park).</li>
-    <li><b>Sword/Shield</b>: SWSH_EncounterBot (resets, Pokémon in a line, the legendary dogs, Keldeo, Max Lair, eggs).</li>
-    <li><b>BD/SP</b>: the BDSP_RNG tool.</li>
+    <li><b>Bot</b> picks the bot (remembered per game). The line under it says what it's set to, for example <i>Max Lair (Heatran)</i>.
+      <ul>
+        <li><b>Let's Go</b>: <b>Encounter bot</b> (stationary Pokémon, gifts, trades, GO Park, live stats, the Fortune Teller's nature) and <b>Overworld scan</b> (spawns, catch combos, the wild birds).</li>
+        <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary, fossils, eggs, live stats) and <b>Overworld scan</b>.</li>
+        <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny).</li>
+      </ul></li>
+    <li><b>Bot settings</b> opens every setting of the bot, with Sys-EncounterBot's own description under each one: the bot's mode (for Sword/Shield <i>Encountering Type</i>), Max Lair, fossil and egg options, stop conditions, timings and overworld detection. <b>Reset to defaults</b> puts them back. The first time, ShinyForge takes over the settings of the SysBot.exe you used before.</li>
+    <li><b>Start</b> / <b>Stop</b> run the bot. Its log shows under the buttons, and every Pokémon it meets is written to the encounter log shown below it. A find stops the bot, counts in the hunt profile and is sent to your alerts; shiny clips are saved as for the other hunts.</li>
+    <li>If the Switch drops the connection (Sword/Shield do, as a Max Lair adventure ends and the next one starts), the bot reconnects and goes on by itself. It stops only when the connection keeps dropping before it gets anywhere.</li>
   </ul>
+  <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. The first Start offers to install <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
   <p>Legends: Arceus, Scarlet/Violet and Legends: Z-A don't have a hunting bot yet. Recording, tracking and save export still work for them.</p>
 
   <h3 id="hunt-3ds">Nintendo 3DS: X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon</h3>
@@ -341,7 +348,7 @@
   <ul>
     <li><b>Shiny RNG manipulation</b> and <b>auto-catch</b>: FireRed / LeafGreen (Switch) only. 3DS games (X/Y, ORAS, Sun/Moon, Ultra Sun/Moon) don't show them.</li>
     <li><b>Nature and IV rules</b>: Gen 3 and newer. Gen 1/2 Virtual Console games have no natures and use DVs (0–15), so they only have stop targets. Gen 1 also has no genders.</li>
-    <li><b>SysBot.exe games</b>: stop targets only (SysBot has its own other settings).</li>
+    <li><b>Encounter bot games</b> (Let's Go, Sword/Shield, BD/SP): stop targets, plus everything in <b>Bot settings</b>.</li>
     <li><b>Find in Checkpoint</b>: not on GBA games, which Checkpoint can't back up.</li>
   </ul>
 
@@ -355,7 +362,7 @@
   <p>The list only offers Pokémon you can really get in that game (from PKHeX's game data; event gifts aren't counted, since a bot can't hunt them). If you ask for one that can't exist, ShinyForge says so and doesn't add it, e.g. a <b>male Chansey</b> (always female), a female Magnemite (genderless), or a shiny Zacian in Sword (shiny-locked). The bot still stops on <b>every</b> shiny on top of your targets.</p>
   <ul>
     <li><b>FireRed / LeafGreen (Python hunter)</b> and <b>3DS games</b>: all targets are checked. Open <b>Hunt options</b> / <b>Stop rules</b>.</li>
-    <li><b>SysBot.exe games</b> (Let's Go, Sword/Shield, BD/SP): <b>Stop targets</b> on the Shiny Hunt card. SysBot holds one target, so it uses the first in the list. Gender needs the <i>TargetGender</i> condition added to the self-built Sys-EncounterBot.</li>
+    <li><b>Encounter bot games</b> (Let's Go, Sword/Shield, BD/SP): <b>Stop targets</b> on the Shiny Hunt card. The bot holds one target, so it uses the first in the list (species, form, gender, shiny). With no target, the stop conditions in <b>Bot settings</b> are used as they are (natures, IVs, marks too).</li>
   </ul>
 
   <h3 id="stop-rules">Stop on more than shinies</h3>
@@ -807,6 +814,13 @@
     <li>Enter the address in ShinyForge under <b>Settings → Switch IP address</b> (port <code>6000</code>). If you start a hunt without it, ShinyForge asks for it.</li>
     <li>Keep the Switch and PC on the same network. Turn off the Switch's sleep mode while hunting.</li>
   </ol>
+  <h3 id="ldn-mitm">Sword/Shield and BD/SP: ldn_mitm</h3>
+  <p>Sword/Shield and Brilliant Diamond/Shining Pearl switch the Switch to local wireless for Y-Comm, raids and the Union Room (an <b>L</b> appears next to the WiFi icon). Local wireless takes the home WiFi down, and sys-botbase with it, so ShinyForge loses the Switch. <b>ldn_mitm</b> (<a href="https://github.com/spacemeowx2/ldn_mitm">github.com/spacemeowx2/ldn_mitm</a>, GPL-2.0) runs local wireless over your home network instead, so WiFi stays up. Sys-EncounterBot's own guide asks for it too.</p>
+  <ul>
+    <li><b>Shiny Hunt card → sys-botbase → Install ldn_mitm</b> (also offered the first time you start a Sword/Shield or BD/SP bot). Close your game first: ShinyForge starts the FTP app, reads your Atmosphère version from the SD card (<code>atmosphere/package3</code>), backs up any ldn_mitm already there into <code>Data\Backups</code> and copies the right one to <code>atmosphere/contents/4200000000000010/</code>. Then restart the Switch.</li>
+    <li>Each ldn_mitm only works with the Atmosphère it was built for. ShinyForge uses the official release for Atmosphère 1.9.1 to 1.11.1 (downloaded from GitHub) and its own build for Atmosphère 1.12.2 (made from ldn_mitm's source with Atmosphère 1.12.2's libraries; it also leaves the system's HID service alone, which crashes firmware 22.5 and newer). For any other Atmosphère it installs nothing, because a mismatched one can stop the Switch from booting. Use USB then (below).</li>
+    <li>If the Switch ever doesn't boot after installing it, take out the SD card and delete <code>atmosphere/contents/4200000000000010</code> on it.</li>
+  </ul>
   <h3>Optional: sys-botbase-cpp</h3>
   <div class="callout warn"><strong>Screenshots come from your capture card</strong>sys-botbase-cpp has only 3 MB of memory: once a game or the Homebrew Menu runs, a screenshot asked from it doesn't fit, and it stops answering until the Switch restarts (its log says "std::bad_alloc in pixelPeek"). So with sys-botbase-cpp, ShinyForge and its hunter take every screenshot from the capture card your Switch is docked to (the card your Switch games record from, else an Elgato card; <b>Settings → Switch</b> can name it). The <b>sys-botbase</b> window says which card it uses. Without a capture card, ShinyForge can't open games, find the FTP app or save with sys-botbase-cpp. Use the original sys-botbase then (<b>Restore previous sys-botbase</b>). Older ShinyForge versions and some other bots still ask sys-botbase-cpp for screenshots; if it stops answering, restart the Switch.</div>
   <p>Pokémon Automation's <b>sys-botbase-cpp</b> (<a href="https://github.com/PokemonAutomation/sys-botbase-cpp">github.com/PokemonAutomation/sys-botbase-cpp</a>, GPL-3.0) is a rewrite of sys-botbase with the same commands. It uses less memory, fixes a bug that could randomly crash the Switch, times button presses exactly, writes a log file to <code>atmosphere/contents/430000000000000B/log.txt</code>, and can talk over a USB cable. On any Switch game page, <b>Shiny Hunt card → sys-botbase</b> shows which version your Switch runs. Its <b>Install sys-botbase-cpp</b> button downloads the latest release from GitHub, starts the FTP app, backs up your current sys-botbase into <code>Data\Backups</code> and copies the new one onto the SD card. Close your game first, then restart the Switch when it's done.</p>
@@ -962,10 +976,11 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Zadig</td><td>Pete Batard (Akeo). GPL-3.0</td><td>Installs the WinUSB driver for the USB connection (you run it yourself)</td></tr>
     <tr><td>Atmosphère</td><td>SciresM and the Atmosphère-NX contributors. GPL-2.0</td><td>Switch custom firmware that runs sys-botbase</td></tr>
     <tr><td>SysBot.NET</td><td>Kurt (kwsch) and contributors. AGPL-3.0</td><td>The bot framework behind SysBot.exe; its trade bots' game memory locations and Link Trade steps, re-implemented in ShinyForge's event trade bot</td></tr>
-    <tr><td>Sys-EncounterBot.NET</td><td>Manu098vm and contributors (a SysBot.NET fork)</td><td>Encounter bots for Let's Go, Sword/Shield, BD/SP</td></tr>
+    <tr><td>Sys-EncounterBot.NET</td><td>Manu098vm and contributors (a SysBot.NET fork). AGPL-3.0</td><td>The encounter bot: its Let's Go, Sword/Shield and BD/SP bots (code, settings and BD/SP encounter tables) are built into ShinyForge, adapted to its sys-botbase connection and current PKHeX</td></tr>
+    <tr><td>ldn_mitm</td><td>spacemeowx2 and contributors. GPL-2.0</td><td>Keeps the Switch on WiFi while Sword/Shield and BD/SP use local wireless; installed by ShinyForge (official releases, or ShinyForge's build from its source for newer Atmosphère, see <code>tools/build-ldn-mitm.sh</code>). The HID fix follows mushawattana's ldn_mitm-ams112</td></tr>
     <tr><td>FRLG RAM research</td><td>Lusamine (SysBot.NET <i>moarencounterbots</i>), also used by LegoFigure11's GRASS</td><td>FireRed/LeafGreen memory locations for the Switch</td></tr>
     <tr><td>Luma3DS &amp; Rosalina</td><td>AuroraWright, TuxSH and contributors. GPL-3.0</td><td>3DS custom firmware: InputRedirection and the debugger used for 3DS hunting. ShinyForge Link follows Rosalina's code for input, process memory, the clock, power and cheat codes, and ships Luma's custom-SVC stubs (csvc.s / csvc.h, zlib-style licence).</td></tr>
-    <tr><td>devkitPro (devkitARM, libctru, 3dstools)</td><td>WinterMute, fincs, smealum and the devkitPro contributors. libctru: zlib</td><td>Builds ShinyForge Link and its launcher</td></tr>
+    <tr><td>devkitPro (devkitARM, devkitA64, libctru, libnx, 3dstools)</td><td>WinterMute, fincs, smealum, the switchbrew and devkitPro contributors. libctru: zlib, libnx: ISC</td><td>Builds ShinyForge Link and its launcher, and ShinyForge's ldn_mitm build</td></tr>
     <tr><td>makerom (Project_CTR)</td><td>3DSGuy (jakcron). MIT</td><td>Builds ShinyForge Link's <code>.cxi</code></td></tr>
     <tr><td>TPPFLUSH</td><td>hlixed (original), u93132 (fork used); thanks to TuxSH and Stary2001 for the clients it builds on. MIT</td><td>The packet layout of the <b>3DS controller</b> window (ShinyForge sends the packets itself).</td></tr>
     <tr><td>3DSShinyHunter</td><td>SirSnorealot. GPL-2.0</td><td>Reference for the InputRedirection and debugger protocols and 3DS memory layout</td></tr>

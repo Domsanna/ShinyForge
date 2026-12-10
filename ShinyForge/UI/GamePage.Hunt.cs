@@ -18,6 +18,7 @@ public sealed partial class GamePage
         var card = new Card(Skin.GlyphSparkle, "Shiny Hunt (automatic)");
         var profile3ds = Games3DS.All.FirstOrDefault(g => g.ShinyForgeId == _game.Id);
         if (profile3ds != null) { AddHuntProfileRow(card); Build3DSHunt(card, profile3ds); return card; }
+        if (EncounterBotService.RoutinesFor(_game).Count > 0) { BuildEncounterBotHunt(card); return card; }
         var options = HuntService.OptionsFor(_game);
         if (options.Count == 0)
         {

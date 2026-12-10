@@ -207,7 +207,8 @@ public sealed class ConsoleFtp : IDisposable
         {
             cur += "/" + part;
             var (code, text) = Cmd($"MKD {cur}");
-            if (code != 257 && code != 550 && code != 521) throw new FtpException(code, text); // 550/521 = already there
+            // 257 = created (250 from the Switch's ftpd); 550/521 = already there
+            if (code is not (257 or 250 or 550 or 521)) throw new FtpException(code, text);
         }
     }
 

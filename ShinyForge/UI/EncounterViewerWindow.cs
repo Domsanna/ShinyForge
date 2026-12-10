@@ -25,7 +25,7 @@ public sealed class EncounterViewerWindow : Window
     private readonly StackPanel _history = new() { Spacing = 2 };
     private readonly CheckBox _watch = Skin.Check("Watch live (reads every 2 seconds)", true);
     private readonly CheckBox _alertShiny = Skin.Check("Shiny", true);
-    private readonly CheckBox _alertForm = Skin.Check("Antique / Artisan form", true);
+    private readonly CheckBox _alertForm = Skin.Check("Rare form (Antique / Artisan / Family of Three / Three-Segment)", true);
     private readonly CheckBox _alertSpecial = Skin.Check("Alpha, mark or Mini / Jumbo size", false);
     private readonly FancyButton _save = new("Save & read the map", Skin.GlyphSave, Skin.PanelHi);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };

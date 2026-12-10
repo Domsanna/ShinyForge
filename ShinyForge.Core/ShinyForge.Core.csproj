@@ -20,6 +20,11 @@
     <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.15" />
   </ItemGroup>
 
+  <!-- Sys-EncounterBot's BDSP encounter tables and place names -->
+  <ItemGroup>
+    <EmbeddedResource Include="EncounterBot\BDSP\Resources\*" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ShinyForge" />
     <InternalsVisibleTo Include="SelfTest" />

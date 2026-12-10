@@ -105,6 +105,7 @@ public sealed partial class GamePage : UserControl, IDisposable
         HealthMonitor.Unregister(_healthKey);
         RunningParts.Unregister(this);
         HuntService.Found -= OnFound;
+        _botUnsubscribe?.Invoke(); // the encounter bot keeps running without its page (like the Python hunter)
         _clips.Stop();
         _recorder.Stop();
         _hunt3ds?.Cancel();

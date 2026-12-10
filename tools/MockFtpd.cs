@@ -2,18 +2,20 @@
 /// <summary>
 /// A stand-in for a console running Checkpoint's FTP server: serves a folder as the SD card root with ftpd's exact replies
 /// ("220 Hello!", "230 OK" without a password, "227 Entering Passive Mode (h,h,h,h,p,p).", "150 Ready", "226 OK",
-/// MLSD facts "Type=dir;Size=..;Modify=..; name"). Records every command so the test can prove nothing was written.
+/// MLSD facts "Type=dir;Size=..;Modify=..; name"), plus SIZE / MKD / STOR for the installers' tests. Records every command so a test can prove nothing was written.
 /// </summary>
 sealed class MockFtpd : IDisposable
 {
-    private readonly System.Net.Sockets.TcpListener _l = new(System.Net.IPAddress.Loopback, 0);
+    private readonly System.Net.Sockets.TcpListener _l;
     private readonly string _root;
     public int Port { get; }
     public System.Collections.Concurrent.ConcurrentQueue<string> Commands { get; } = new();
 
-    public MockFtpd(string root)
+    /// <param name="port">0 = any free port; a fixed one (50000) lets code that looks on ftpd's own ports find it.</param>
+    public MockFtpd(string root, int port = 0)
     {
         _root = root;
+        _l = new(System.Net.IPAddress.Loopback, port);
         _l.Start();
         Port = ((System.Net.IPEndPoint)_l.LocalEndpoint).Port;
         _ = Task.Run(async () =>
@@ -79,6 +81,17 @@ sealed class MockFtpd : IDisposable
                         Send("226 OK");
                         break;
                     }
+                    case "STOR" when pasv != null:
+                    {
+                        using var d = pasv.AcceptTcpClient(); pasv.Stop(); pasv = null;
+                        Send("150 Ready");
+                        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+                        using (var fs = File.Create(local)) d.GetStream().CopyTo(fs);
+                        Send("226 OK");
+                        break;
+                    }
+                    case "SIZE": Send(File.Exists(local) ? $"213 {new FileInfo(local).Length}" : "550 No such file or directory"); break;
+                    case "MKD": if (Directory.Exists(local)) Send("550 File exists"); else { Directory.CreateDirectory(local); Send("250 OK"); } break; // ftpd answers 250, not 257
                     case "MLSD": case "RETR": pasv?.Stop(); pasv = null; Send("550 No such file or directory"); break;
                     default: Send("502 Command not implemented"); break;
                 }

@@ -26,7 +26,7 @@
 
 | | |
 |---|---|
-| ✨ **Automatic shiny hunting** | Soft resets, wild encounters and fishing on the Switch (FireRed/LeafGreen hunter, SysBot routines for Let's Go, Sword/Shield, BD/SP) and the 3DS (X/Y, ORAS, Sun/Moon, USUM, plus the Red/Blue/Yellow/Gold/Silver/Crystal Virtual Console games, over Luma3DS). Stops the moment a shiny appears. No custom firmware? Switch games can still be hunted on an unmodded Switch or Switch 2 through [Pokémon Automation](https://pokemonautomation.github.io/), which ShinyForge starts for you, with an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1). |
+| ✨ **Automatic shiny hunting** | Soft resets, wild encounters and fishing on the Switch (FireRed/LeafGreen hunter, built-in encounter bot for Let's Go, Sword/Shield, BD/SP, ported from Sys-EncounterBot.NET) and the 3DS (X/Y, ORAS, Sun/Moon, USUM, plus the Red/Blue/Yellow/Gold/Silver/Crystal Virtual Console games, over Luma3DS). Stops the moment a shiny appears. No custom firmware? Switch games can still be hunted on an unmodded Switch or Switch 2 through [Pokémon Automation](https://pokemonautomation.github.io/), which ShinyForge starts for you, with an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1). |
 | 🎯 **Stop rules** | Also stop on chosen species, natures or IVs. |
 | 🧪 **Optional extras** | Auto-catch and shiny RNG manipulation (FRLG). Both are **off by default** and only run when you turn them on. |
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
@@ -148,7 +148,8 @@ ShinyForge is built on the work of many people. Thank you!
 - **[sys-botbase](https://github.com/olliz0r/sys-botbase)**: olliz0r. Switch control over WiFi.
 - **[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere)**: SciresM and contributors.
 - **[SysBot.NET](https://github.com/kwsch/SysBot.NET)**: Kurt (kwsch) and contributors.
-- **[Sys-EncounterBot.NET](https://github.com/Manu098vm/Sys-EncounterBot.NET)**: Manu098vm and contributors.
+- **[Sys-EncounterBot.NET](https://github.com/Manu098vm/Sys-EncounterBot.NET)**: Manu098vm and contributors (the built-in encounter bot).
+- **[ldn_mitm](https://github.com/spacemeowx2/ldn_mitm)**: spacemeowx2 and contributors (keeps the Switch on WiFi in Sword/Shield and BD/SP).
 - **FRLG RAM research**: [Lusamine](https://github.com/Lusamine/SysBot.NET/tree/moarencounterbots), also used by LegoFigure11's GRASS.
 - **[Luma3DS](https://github.com/LumaTeam/Luma3DS)** and Rosalina: AuroraWright, TuxSH and contributors.
 - **3DSShinyHunter** (SirSnorealot), **PKMN-NTR** (drgoku282) and **Pokebot-3ds** (SHGliscor): 3DS protocols and memory offsets.
@@ -175,7 +176,7 @@ The User Guide has the complete list with licenses.
 
 ## License
 
-ShinyForge is free software under the **[GNU General Public License v3.0](LICENSE)**, the same license as PKHeX.Core, which it is built on. The pokeldn submodule keeps its own license (AGPL-3.0).
+ShinyForge is free software under the **[GNU General Public License v3.0](LICENSE)**, the same license as PKHeX.Core, which it is built on. The pokeldn submodule and the encounter bot ported from Sys-EncounterBot.NET (`ShinyForge.Core/EncounterBot`) keep their own license (AGPL-3.0). The bundled ldn_mitm build (`ShinyForge/Assets/Switch/ldn_mitm`) is GPL-2.0; see its README for the source.
 
 ## Disclaimer
 

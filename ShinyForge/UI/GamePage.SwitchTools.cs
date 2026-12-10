@@ -119,10 +119,17 @@ public sealed partial class GamePage
                    "Installing copies it onto the SD card over WiFi with the FTP app (the old files are backed up first); then restart the Switch." +
                    (OsInfo.IsWindows ? "\n\nUSB: the Switch must be out of the dock (so no capture card picture: no recording, no shiny clips), and the Python hunter / " +
                                        "SysBot.exe only work over WiFi. Windows needs the WinUSB driver for the Switch once (Zadig)." : "");
+        text += "\n\nldn_mitm (Sword / Shield, BDSP over WiFi): " + (s.LdnMitmFor switch
+        {
+            "" => "not installed by ShinyForge.",
+            "yours" => "you said it's installed.",
+            var ams => $"installed by ShinyForge for Atmosphère {ams}.",
+        }) + " " + LdnMitmInstaller.WhyNeeded.Replace(" Install it from the sys-botbase button.", "");
         var install = cpp ? "Reinstall / update sys-botbase-cpp" : "Install sys-botbase-cpp";
-        const string toUsb = "Use USB", toWifi = "Use WiFi", restore = "Restore previous sys-botbase", close = "Close";
+        const string toUsb = "Use USB", toWifi = "Use WiFi", restore = "Restore previous sys-botbase", close = "Close", ldn = "Install ldn_mitm";
         var buttons = new List<string>();
         if (version != null && !frozen) buttons.Add(install);
+        if (version != null && !frozen && !s.SwitchUsb) buttons.Add(ldn);
         if (OsInfo.IsWindows && s.SwitchUsb) buttons.Add(toWifi);
         else if (OsInfo.IsWindows && cpp) buttons.Add(toUsb);
         if (backup != null && (cpp || frozen || version == null)) buttons.Add(restore);
@@ -141,6 +148,7 @@ public sealed partial class GamePage
             catch (Exception ex) { Status(ex.Message); await Dialogs.Info(this, ex.Message, "sys-botbase"); }
             return;
         }
+        if (choice == ldn) { await InstallLdnMitm(); return; }
         if (choice != install && choice != toUsb && choice != toWifi) return;
         if (HuntService.IsPythonHuntRunning()) { await Dialogs.Info(this, "The hunter is running - stop it first.", "sys-botbase"); return; }
         if (choice == install && await Dialogs.Show(this, "No game may be open on the Switch (ShinyForge starts the FTP app from the HOME menu). " +
@@ -171,6 +179,33 @@ public sealed partial class GamePage
             AppPaths.Log("sys-botbase install / switch failed: " + ex);
             Status(ex.Message);
             await Dialogs.Info(this, ex.Message, "sys-botbase");
+        }
+    }
+
+    /// <summary>
+    /// Copies ldn_mitm for the Switch's Atmosphère onto the SD card over the FTP app (<see cref="LdnMitmInstaller"/>) and tells
+    /// the user to restart the Switch. No game may be open.
+    /// </summary>
+    private async Task InstallLdnMitm()
+    {
+        if (HuntService.IsPythonHuntRunning() || EncounterBotService.IsRunning) { await Dialogs.Info(this, "A hunt is running on the Switch - stop it first.", "ldn_mitm"); return; }
+        if (await Dialogs.Show(this, "No game may be open on the Switch (ShinyForge starts the FTP app from the HOME menu). " +
+                "Save and close your game, then press OK.", "ldn_mitm", Dialogs.Cancel, Dialogs.Ok) != Dialogs.Ok) return;
+        var s = AppSettings.Current;
+        try
+        {
+            var ams = await LdnMitmInstaller.Install(s.SwitchIP, s.SwitchPort, m => Dialogs.Ui(() => Status(m)));
+            Status("ldn_mitm is on the SD card - restart the Switch.");
+            await Dialogs.Info(this, $"ldn_mitm for Atmosphère {ams} is on the SD card. Restart the Switch (hold POWER → Power Options → Restart) " +
+                                     "to start it. Sword / Shield and BDSP then keep the WiFi - and sys-botbase - while they use local wireless.\n\n" +
+                                     "If the Switch ever fails to boot after this, take out the SD card and delete the folder " +
+                                     "atmosphere/contents/4200000000000010 on it.", "ldn_mitm");
+        }
+        catch (Exception ex)
+        {
+            AppPaths.Log("ldn_mitm install failed: " + ex);
+            Status(ex.Message);
+            await Dialogs.Info(this, ex.Message, "ldn_mitm");
         }
     }
 

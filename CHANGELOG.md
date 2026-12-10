@@ -2,6 +2,18 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.0
+
+### Added
+- **Built-in encounter bot (Let's Go, Sword/Shield, BD/SP).** Every bot of Sys-EncounterBot.NET now runs inside ShinyForge over sys-botbase (WiFi or USB), with no SysBot.exe window. Let's Go: Encounter bot and Overworld scan. Sword/Shield: Encounter bot (soft resets, lines, dogs, birds, Keldeo, Max Lair with Edit Lair Path, fossils, eggs, live stats) and Overworld scan. BD/SP: the RNG tool. **Bot settings** shows every setting with its description (taken over from your SysBot.exe the first time). Finds stop the bot, count in the hunt profile, send alerts and save shiny clips. Tested on a real Switch: Max Lair set to Heatran gives Heatran as the final boss of every adventure.
+- **Install ldn_mitm (sys-botbase button).** Sword/Shield and BD/SP switch the Switch to local wireless (the "L" by the WiFi icon), which took the home WiFi and sys-botbase down. ShinyForge reads your Atmosphère version from the SD card and installs the matching ldn_mitm: the official release for Atmosphère 1.9.1-1.11.1, or ShinyForge's own build for Atmosphère 1.12.2 (firmware 23.5.0). Other versions are refused, because a mismatched one can stop the Switch from booting.
+- **Rare forms in the Encounter viewer.** Tandemaus and Dunsparce now show which form they will evolve into (Maushold Family of Three / Three-Segment Dudunsparce when the encryption constant is divisible by 100), and Maushold / Dudunsparce show their form. The "Rare form" alert covers them too.
+
+### Fixed
+- **The encounter bot reconnects by itself** when the Switch resets the connection (Sword/Shield do as a Max Lair adventure ends and the next one starts).
+- **Achievements no longer read the Switch while the encounter bot runs** (sys-botbase-cpp serves one connection at a time).
+- **Creating folders over the Switch's FTP app works** (ftpd answers 250, which ShinyForge treated as an error).
+
 ## 2.4.1
 
 ### Added

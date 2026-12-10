@@ -179,7 +179,7 @@ public static class HuntProfiles
     public static bool IsHunting(Game g) => g.Bot switch
     {
         BotKind.FrlgSwitch => HuntService.IsPythonHuntRunning(),
-        BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => HuntService.SysBotProcesses().Count > 0,
+        BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => EncounterBotService.RunningGame?.Id == g.Id || HuntService.SysBotProcesses().Count > 0,
         _ => Hunting3DS.ContainsKey(g.Id),
     };
 
@@ -207,7 +207,8 @@ public static class HuntProfiles
         Game? Last(string group, string fallback) =>
             (s.LastHuntGames.TryGetValue(group, out var id) ? GameCatalog.All.FirstOrDefault(g => g.Id == id) : null) ?? GameCatalog.All.FirstOrDefault(g => g.Id == fallback);
         if (HuntService.IsPythonHuntRunning() && Last("python", "sw_frlg_lg") is { } py) yield return py;
-        if (HuntService.SysBotProcesses().Count > 0 && Last("sysbot", "") is { } sb) yield return sb;
+        if (EncounterBotService.RunningGame is { } eb) yield return eb;
+        else if (HuntService.SysBotProcesses().Count > 0 && Last("sysbot", "") is { } sb) yield return sb;
         foreach (var id in Hunting3DS.Keys)
             if (GameCatalog.All.FirstOrDefault(g => g.Id == id) is { } g3) yield return g3;
     }

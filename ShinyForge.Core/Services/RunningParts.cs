@@ -36,6 +36,8 @@ public static class RunningParts
                 parts.Add(new Part("The shiny hunter (Python bot)" + (held != null ? $" - {held} is waiting for your answer" : ""),
                     () => HuntService.StopPythonHunt(wait: true)));
             }
+            if (EncounterBotService.RunningGame is { } eb)
+                parts.Add(new Part($"The encounter bot (Pokémon {eb.Title})", () => EncounterBotService.Stop(wait: true)));
             foreach (var p in HuntService.SysBotProcesses())
                 parts.Add(new Part("The SysBot.exe hunting bot", () => HuntService.StopSysBot(p, wait: true)));
         }
