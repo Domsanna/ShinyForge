@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.3
+
+### Fixed
+- **Pokémon Automation finds ESP32-S3 boards plugged into their COM socket.** Before opening Pokémon Automation, ShinyForge checks that a controller board is plugged in, and it only knew the older CH340 USB chip. ESP32-S3 DevKits' COM socket uses a CH343, so ShinyForge said no controller was found although the board was there on its COM port. Every WCH (CH340 / CH343 / CH9102) and Silicon Labs (CP210x) USB-serial chip now counts, the same as for the HOME Box Sorter.
+
 ## 2.5.2
 
 ### Added

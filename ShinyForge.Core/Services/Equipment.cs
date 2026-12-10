@@ -16,12 +16,13 @@ public static class Equipment
 
     /// <summary>
     /// A microcontroller Pokémon Automation can use as a controller: ESP32-S3 (303A), Raspberry Pi Pico W / RP2040 (2E8A),
-    /// or an ESP32 behind the usual USB-serial chips (CP210x 10C4:EA60, CH340 1A86:7523).
+    /// or an ESP32 behind a USB-serial bridge from Silicon Labs (CP210x, 10C4) or WCH (CH340 / CH343 / CH9102, 1A86) - the
+    /// whole vendor, like <see cref="PokeldnService.FindBoards"/>: ESP32-S3 DevKits' "COM" socket is a CH343 (1A86:55D3).
     /// </summary>
     public static bool? Microcontroller() =>
         OsInfo.IsWindows
             ? WinUsbDevice.IsVendorConnected(0x303A) || WinUsbDevice.IsVendorConnected(0x2E8A)
-              || WinUsbDevice.IsConnected(0x10C4, 0xEA60) || WinUsbDevice.IsConnected(0x1A86, 0x7523)
+              || WinUsbDevice.IsVendorConnected(0x10C4) || WinUsbDevice.IsVendorConnected(0x1A86)
             : null;
 
     /// <summary>Video capture devices (capture cards, cameras) as FFmpeg lists them.</summary>
