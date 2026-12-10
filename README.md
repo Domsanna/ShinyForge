@@ -150,6 +150,7 @@ ShinyForge is built on the work of many people. Thank you!
 - **[SysBot.NET](https://github.com/kwsch/SysBot.NET)**: Kurt (kwsch) and contributors.
 - **[Sys-EncounterBot.NET](https://github.com/Manu098vm/Sys-EncounterBot.NET)**: Manu098vm and contributors (the built-in encounter bot).
 - **[ldn_mitm](https://github.com/spacemeowx2/ldn_mitm)**: spacemeowx2 and contributors (keeps the Switch on WiFi in Sword/Shield and BD/SP).
+- **[nx-ovlloader](https://github.com/ppkantorski/nx-ovlloader)** and **[Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay)**: ppkantorski, after WerWolv's nx-ovlloader and Tesla (the overlay menu for ldn_mitm's on/off switch).
 - **FRLG RAM research**: [Lusamine](https://github.com/Lusamine/SysBot.NET/tree/moarencounterbots), also used by LegoFigure11's GRASS.
 - **[Luma3DS](https://github.com/LumaTeam/Luma3DS)** and Rosalina: AuroraWright, TuxSH and contributors.
 - **3DSShinyHunter** (SirSnorealot), **PKMN-NTR** (drgoku282) and **Pokebot-3ds** (SHGliscor): 3DS protocols and memory offsets.

@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.2
+
+### Added
+- **An on/off switch for ldn_mitm.** ldn_mitm works for every game, so while it runs, local wireless trades and battles with a nearby Switch that doesn't run it don't find each other. **Install ldn_mitm** now also installs ldn_mitm's own on/off overlay and Homebrew Menu app (from the same build), plus an overlay menu if the SD card has none: nx-ovlloader 2.0.4 and Ultrahand Overlay 2.6.5's menu (not its system audio patches). A Tesla or Ultrahand menu that's already there is kept; half of one (a menu without its loader) is backed up before it's replaced. Press ZL + ZR + D-Pad Down in any game, open ldnmitm_config and switch it off to trade locally; it's on again after a restart.
+
 ## 2.5.1
 
 ### Fixed

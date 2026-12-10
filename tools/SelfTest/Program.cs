@@ -2503,7 +2503,9 @@ if (tests.Contains("logtidy"))
 if (tests.Contains("ldnmitm"))
 {
     // ldn_mitm installer against a mock Switch SD card on ftpd's port (50000, loopback): Atmosphère read from package3's
-    // header, the right build picked, old files backed up, the sys-module + boot2 flag written. No real Switch is touched.
+    // header, the right build picked, old files backed up, the sys-module + boot2 flag written, its on/off overlay and app, and
+    // an overlay loader + menu when the SD card has none (downloaded from GitHub: the pinned release URLs are tested too). No
+    // real Switch is touched.
     var hdr = Convert.FromHexString("504B333120000000000000000070" + "0A0007000000" + "CCCCCCCCCCCCCCCCCCCCCCCC" + "4653533000008000" + "CCCCCCCC40000000" + "0F00000000000517" + "00020C0103373F4E");
     Check(hdr.Length == 0x40 && LdnMitmInstaller.AtmosphereVersion(hdr) == "1.12.2", $"Atmosphère 1.12.2's package3 header reads as {LdnMitmInstaller.AtmosphereVersion(hdr)}");
     Check(LdnMitmInstaller.AtmosphereVersion(new byte[0x40]) == null, "a file that isn't package3 gives no version");
@@ -2525,15 +2527,33 @@ if (tests.Contains("ldnmitm"))
     {
         var st = LdnMitmInstaller.Check("127.0.0.1", 6000);
         Check(st.Atmosphere == "1.12.2" && st.Installed && st.Source == "ShinyForge build", $"check over FTP: Atmosphère {st.Atmosphere}, installed {st.Installed}, {st.Source}");
-        var ams = LdnMitmInstaller.Install("127.0.0.1", 6000, m => Console.WriteLine("   " + m)).GetAwaiter().GetResult();
-        var bundled = File.ReadAllBytes(Path.Combine(AppPaths.AssetsDir, "Switch", "ldn_mitm", "1.12.2", "exefs.nsp"));
-        Check(ams == "1.12.2" && File.ReadAllBytes(Path.Combine(module, "exefs.nsp")).AsSpan().SequenceEqual(bundled),
-              $"ShinyForge's 1.12.2 build is on the SD card ({bundled.Length} bytes)");
+        var done = LdnMitmInstaller.Install("127.0.0.1", 6000, m => Console.WriteLine("   " + m)).GetAwaiter().GetResult();
+        var buildDir = Path.Combine(AppPaths.AssetsDir, "Switch", "ldn_mitm", "1.12.2");
+        bool Same(string sdFile, string asset) => File.Exists(Path.Combine(sd, sdFile)) && File.ReadAllBytes(Path.Combine(sd, sdFile)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(buildDir, asset)));
+        Check(done.Atmosphere == "1.12.2" && Same("atmosphere/contents/4200000000000010/exefs.nsp", "exefs.nsp"),
+              $"ShinyForge's 1.12.2 build is on the SD card ({new FileInfo(Path.Combine(buildDir, "exefs.nsp")).Length} bytes)");
+        Check(Same("switch/.overlays/ldnmitm_config.ovl", "ldnmitm_config.ovl") && Same("switch/ldnmitm_config/ldnmitm_config.nro", "ldnmitm_config.nro"),
+              "its on/off switch is there: the ldnmitm_config overlay and Homebrew Menu app from the same build");
+        string Sd(string f) => Path.Combine(sd, f);
+        Check(done.AddedMenu && File.Exists(Sd("switch/.overlays/ovlmenu.ovl")) && File.Exists(Sd("atmosphere/contents/420000000007E51A/exefs.nsp"))
+              && File.Exists(Sd("atmosphere/contents/420000000007E51A/flags/boot2.flag")) && File.Exists(Sd("config/ultrahand/lang/en.json")),
+              "no overlay menu on the SD card: nx-ovlloader (starts at boot) and Ultrahand's menu with its language files are added");
+        Check(!Directory.Exists(Sd("atmosphere/exefs_patches")) && !Directory.Exists(Sd("config/ultrahand/payloads")),
+              "Ultrahand's system audio patches and updater payload are left out");
         Check(File.Exists(Path.Combine(module, "toolbox.json")) && File.Exists(Path.Combine(module, "flags", "boot2.flag")), "toolbox.json and flags/boot2.flag written (starts at boot)");
         var backup = Directory.GetDirectories(Path.Combine(AppPaths.DataDir, "Backups"), "ldn_mitm *").OrderDescending().First();
         Check(File.ReadAllText(Path.Combine(backup, "exefs.nsp")) == "old ldn_mitm", $"the old ldn_mitm was backed up ({backup})");
         Directory.Delete(backup, true);
         Check(AppSettings.Current.LdnMitmFor == "1.12.2", "the settings remember it was installed for 1.12.2");
+        File.WriteAllText(Sd("switch/.overlays/ovlmenu.ovl"), "the user's own menu");
+        var again = LdnMitmInstaller.Install("127.0.0.1", 6000).GetAwaiter().GetResult();
+        Check(!again.AddedMenu && File.ReadAllText(Sd("switch/.overlays/ovlmenu.ovl")) == "the user's own menu", "an overlay menu that's there already is kept");
+        File.Delete(Sd("atmosphere/contents/420000000007E51A/exefs.nsp")); // a menu without its loader
+        var third = LdnMitmInstaller.Install("127.0.0.1", 6000).GetAwaiter().GetResult();
+        var menuBackup = Directory.GetDirectories(Path.Combine(AppPaths.DataDir, "Backups"), "ldn_mitm *").OrderDescending().First();
+        Check(third.AddedMenu && File.ReadAllText(Path.Combine(menuBackup, "overlay menu", "switch", ".overlays", "ovlmenu.ovl")) == "the user's own menu",
+              "a menu without its loader is replaced, and backed up first");
+        foreach (var d in Directory.GetDirectories(Path.Combine(AppPaths.DataDir, "Backups"), "ldn_mitm *")) Directory.Delete(d, true);
 
         Package3(Convert.FromHexString("504B3331" + new string('0', 0x34 * 2) + "00010C01" + "00000000")); // Atmosphère 1.12.1
         var files = Directory.GetFiles(sd, "*", SearchOption.AllDirectories).Length;

@@ -194,10 +194,16 @@ public sealed partial class GamePage
         var s = AppSettings.Current;
         try
         {
-            var ams = await LdnMitmInstaller.Install(s.SwitchIP, s.SwitchPort, m => Dialogs.Ui(() => Status(m)));
+            var done = await LdnMitmInstaller.Install(s.SwitchIP, s.SwitchPort, m => Dialogs.Ui(() => Status(m)));
             Status("ldn_mitm is on the SD card - restart the Switch.");
-            await Dialogs.Info(this, $"ldn_mitm for Atmosphère {ams} is on the SD card. Restart the Switch (hold POWER → Power Options → Restart) " +
-                                     "to start it. Sword / Shield and BDSP then keep the WiFi - and sys-botbase - while they use local wireless.\n\n" +
+            await Dialogs.Info(this, $"ldn_mitm for Atmosphère {done.Atmosphere} is on the SD card" +
+                                     (done.AddedMenu ? ", with an overlay menu (Ultrahand) to switch it on and off" : ", with its on/off switch") + ". " +
+                                     "Restart the Switch (hold POWER → Power Options → Restart) to start it. Sword / Shield and BDSP then keep the " +
+                                     "WiFi - and sys-botbase - while they use local wireless.\n\n" +
+                                     "While it's on, local wireless in EVERY game only finds other Switches running ldn_mitm, so local trades and " +
+                                     $"battles with a friend's Switch don't find each other. To switch it off: press {LdnMitmInstaller.MenuCombo} " +
+                                     "in any game (or on the HOME menu), open ldnmitm_config and turn it off - then start the game you want to trade " +
+                                     "in. It's on again after the Switch restarts (or turn it back on there). Online trades aren't affected.\n\n" +
                                      "If the Switch ever fails to boot after this, take out the SD card and delete the folder " +
                                      "atmosphere/contents/4200000000000010 on it.", "ldn_mitm");
         }

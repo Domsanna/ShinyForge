@@ -1,6 +1,6 @@
 ldn_mitm (https://github.com/spacemeowx2/ldn_mitm) by spacemeowx2 and contributors - GPL-2.0.
 
-<version>/exefs.nsp is ldn_mitm built for that Atmosphere release by tools/build-ldn-mitm.sh in ShinyForge's source:
+<version>/exefs.nsp (with its on/off switch: ldnmitm_config.ovl overlay and ldnmitm_config.nro app) is ldn_mitm built for that Atmosphere release by tools/build-ldn-mitm.sh in ShinyForge's source:
 ldn_mitm 1.25.1 (commit 9a2639e) with two changes - Atmosphere-libs moved to the release's commit, and the system HID
 service (0100000000000013) is never mitm'd (it crashes HOS 22.5.0+; same fix as mushawattana/ldn_mitm-ams112).
 

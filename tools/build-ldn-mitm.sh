@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds ldn_mitm (github.com/spacemeowx2/ldn_mitm, GPL-2.0) for an Atmosphere release the official builds don't cover yet,
-# into ShinyForge/Assets/Switch/ldn_mitm/<atmosphere version>/ (exefs.nsp + toolbox.json).
+# into ShinyForge/Assets/Switch/ldn_mitm/<atmosphere version>/ (exefs.nsp + toolbox.json, and its on/off switch: the
+# ldnmitm_config overlay and Homebrew Menu app, which talk to that same build).
 #
 # Run in WSL with devkitPro's switch-dev and switch-libjpeg-turbo installed:
 #   bash tools/build-ldn-mitm.sh 1.12.2 75c688910baf76c0f5e62a3a7fe90bc0dc7f70a1 b156b4774fb2df7b93402169509266da7547fc4c
@@ -44,4 +45,5 @@ make -j8 > "$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log"; exit 1; }
 
 mkdir -p "$OUT"
 cp out/sd/atmosphere/contents/4200000000000010/exefs.nsp out/sd/atmosphere/contents/4200000000000010/toolbox.json "$OUT/"
+cp out/sd/switch/.overlays/ldnmitm_config.ovl out/sd/switch/ldnmitm_config/ldnmitm_config.nro "$OUT/"
 sha256sum "$OUT/exefs.nsp"
