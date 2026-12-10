@@ -2,6 +2,14 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.1
+
+### Fixed
+- **The encounter bot no longer gets stuck pressing buttons that do nothing.** If attaching the Switch's virtual controller fails, sys-botbase-cpp still treats it as attached and ignores every press (it only notes it in its log on the SD card). On a real Switch the Max Lair bot pressed A at the lair lady for 10 minutes with nothing happening. The bot now waits a second after detaching the controller before the next press attaches a new one, and a bot that keeps pressing without logging anything for 3 minutes gets its controller attached again.
+- **All the buttons show in the sys-botbase window.** Dialog buttons that don't fit on one line now wrap onto a second one; "Use USB" and "Restore previous sys-botbase" were cut off.
+- **ShinyForge's log is kept small.** It was never trimmed and could grow to hundreds of MB; past 10 MB it now keeps its last 2 MB at start.
+- **No more "Background error" every few minutes** when a device didn't answer in time: a connection attempt ShinyForge had given up on was later reported as an unexpected error.
+
 ## 2.5.0
 
 ### Added

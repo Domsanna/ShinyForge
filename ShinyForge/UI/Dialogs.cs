@@ -26,7 +26,12 @@ public static class Dialogs
             Title = title, Width = 560, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = Skin.B(Skin.Panel), ShowInTaskbar = false, Icon = App.Icon,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        // buttons wrap onto a second line when they don't fit (the sys-botbase window has five), right-aligned on each line
+        var row = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal, ItemSpacing = 10, LineSpacing = 8, ItemsAlignment = WrapPanelItemsAlignment.End,
+            HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 16, 0, 0),
+        };
         for (int i = 0; i < buttons.Length; i++)
         {
             var text = buttons[i];

@@ -41,7 +41,7 @@ public sealed class ConsoleFtp : IDisposable
     public static ConsoleFtp Connect(string host, int port, int timeoutMs = 15000)
     {
         var c = new TcpClient();
-        if (!c.ConnectAsync(host, port).Wait(Math.Min(timeoutMs, 4000)) || !c.Connected)
+        if (!c.ConnectWithin(host, port, Math.Min(timeoutMs, 4000)) || !c.Connected)
         {
             c.Dispose();
             throw new IOException($"Nothing answers at {host}:{port}.");
@@ -100,7 +100,7 @@ public sealed class ConsoleFtp : IDisposable
         var parts = (a >= 0 && b > a ? text[(a + 1)..b] : text[4..]).Split(',').Select(p => int.Parse(p.Trim(), CultureInfo.InvariantCulture)).ToArray();
         var port = parts[4] * 256 + parts[5];
         var d = new TcpClient();
-        if (!d.ConnectAsync(_host, port).Wait(_timeoutMs) || !d.Connected) { d.Dispose(); throw new IOException("Couldn't open the FTP data connection."); }
+        if (!d.ConnectWithin(_host, port, _timeoutMs) || !d.Connected) { d.Dispose(); throw new IOException("Couldn't open the FTP data connection."); }
         d.ReceiveTimeout = d.SendTimeout = _timeoutMs;
         return d;
     }

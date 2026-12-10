@@ -271,13 +271,27 @@ public static class ErrorDoctor
     }
 
     /// <summary>Keeps a log file below <paramref name="max"/> bytes by keeping only its last <paramref name="keep"/> bytes.</summary>
+    /// <summary>
+    /// At every start: ShinyForge's log keeps its last 2 MB once it passes 10 MB (it was never trimmed before and grew to
+    /// hundreds of MB on some PCs, which made opening and reporting it slow).
+    /// </summary>
+    public static void TrimLogAtStart()
+    {
+        try { Trim(AppPaths.LogFile, 10_000_000, 2_000_000); } catch { /* the log is only trimmed when it can be */ }
+    }
+
     private static void Trim(string file, long max, int keep)
     {
         var info = new FileInfo(file);
         if (!info.Exists || info.Length <= max) return;
-        var bytes = File.ReadAllBytes(file);
-        var tail = Encoding.UTF8.GetString(bytes, bytes.Length - keep, keep);
-        var nl = tail.IndexOf('\n');
+        var bytes = new byte[keep]; // only the end is read: the file can be far bigger than what's kept
+        using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            fs.Seek(-keep, SeekOrigin.End);
+            fs.ReadExactly(bytes);
+        }
+        var tail = Encoding.UTF8.GetString(bytes);
+        var nl = tail.IndexOf('\n'); // the first line may be cut in half
         File.WriteAllText(file, nl >= 0 ? tail[(nl + 1)..] : tail);
     }
 

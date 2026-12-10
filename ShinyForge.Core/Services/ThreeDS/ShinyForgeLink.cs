@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Text;
+using ShinyForge.Core;
 
 namespace ShinyForge.Services.ThreeDS;
 
@@ -117,7 +118,7 @@ public sealed class ShinyForgeLink : IDisposable
         var tcp = new TcpClient { NoDelay = true, ReceiveTimeout = 5000, SendTimeout = 5000 };
         try
         {
-            if (!tcp.ConnectAsync(Host, _port).Wait(timeoutMs))
+            if (!tcp.ConnectWithin(Host, _port, timeoutMs))
                 throw new IOException($"ShinyForge Link doesn't answer at {Host}:{_port}.");
         }
         catch (AggregateException ex) when (ex.InnerException is SocketException se)

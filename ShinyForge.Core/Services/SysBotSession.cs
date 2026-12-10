@@ -301,7 +301,7 @@ internal sealed class WifiLink : SysBotLink
         for (var attempt = 0; ; attempt++)
         {
             _c = new TcpClient();
-            if (string.IsNullOrWhiteSpace(host) || !_c.ConnectAsync(host, port).Wait(3000) || !_c.Connected)
+            if (string.IsNullOrWhiteSpace(host) || !_c.ConnectWithin(host, port, 3000) || !_c.Connected)
             {
                 _c.Dispose();
                 throw new IOException($"sys-botbase doesn't answer at {host}:{port}.");

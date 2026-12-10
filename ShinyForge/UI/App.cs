@@ -45,6 +45,7 @@ public sealed class App : Application
             AppPaths.Log("Unhandled: " + e.ExceptionObject);
             HealthMonitor.Report("Program", HealthState.Error, "Unexpected error: " + ((e.ExceptionObject as Exception)?.Message ?? "unknown"), e.ExceptionObject?.ToString());
         };
+        ErrorDoctor.TrimLogAtStart();
         AppPaths.Log($"ShinyForge {AppInfo.Display} started on {OsInfo.Name} (portable={AppPaths.IsPortable})");
         AppPaths.EnsureBackupToolsDir();
         GameSaveFolders.EnsureAll();

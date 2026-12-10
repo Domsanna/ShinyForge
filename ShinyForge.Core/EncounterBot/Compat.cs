@@ -63,12 +63,26 @@ public sealed class BotConnection : IDisposable
     private T Locked<T>(Func<T> f) { lock (_lock) return f(); }
     private void Locked(Action f) { lock (_lock) f(); }
 
-    public Task SendAsync(string command, CancellationToken token)
+    /// <summary>When the bot last pressed a button or moved a stick.</summary>
+    public DateTime LastInput { get; private set; }
+
+    public async Task SendAsync(string command, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         Locked(() => _s.Send(command));
-        return Task.CompletedTask;
+        if (command.StartsWith("click", StringComparison.Ordinal) || command.StartsWith("press", StringComparison.Ordinal) || command.StartsWith("setStick", StringComparison.Ordinal))
+            LastInput = DateTime.Now;
+        // the next press attaches a new virtual controller: give the Switch time to let go of the old one first (attaching
+        // right after detaching can fail, and sys-botbase-cpp then drops every press without saying so)
+        if (command.StartsWith("detachController", StringComparison.Ordinal)) await Task.Delay(1000, token).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Detaches the virtual controller so the next press attaches a fresh one. sys-botbase-cpp keeps a controller whose attach
+    /// failed as if it were attached, and then ignores every press (it only writes that to its log on the SD card) until it's
+    /// detached.
+    /// </summary>
+    public void Reattach() => Locked(() => { _s.Send("detachController"); Thread.Sleep(1000); });
 
     private byte[] Read(ulong offset, int length, Func<ulong, int, byte[]?> peek)
     {

@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using ShinyForge.Core;
 using System.Text.RegularExpressions;
 
 namespace ShinyForge.Services.ThreeDS;
@@ -41,7 +42,7 @@ public sealed class LumaGdb : I3DSMemory
     public void Connect()
     {
         _tcp = new TcpClient { NoDelay = true, ReceiveTimeout = 4000, SendTimeout = 4000 };
-        if (!_tcp.ConnectAsync(_host, _port).Wait(4000))
+        if (!_tcp.ConnectWithin(_host, _port, 4000))
             throw new IOException($"Couldn't connect to the 3DS debugger at {_host}:{_port}. In Rosalina choose Debugger options → Enable debugger.");
         _s = _tcp.GetStream();
         var sup = Request("qSupported:multiprocess+;xmlRegisters=i386");

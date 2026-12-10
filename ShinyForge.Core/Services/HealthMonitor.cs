@@ -133,8 +133,7 @@ public static class HealthMonitor
         try
         {
             using var c = new TcpClient();
-            var task = c.ConnectAsync(host, port);
-            return task.Wait(timeoutMs) && c.Connected;
+            return c.ConnectWithin(host, port, timeoutMs) && c.Connected;
         }
         catch { return false; }
     }

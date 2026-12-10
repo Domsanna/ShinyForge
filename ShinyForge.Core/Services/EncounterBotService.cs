@@ -149,8 +149,11 @@ public static class EncounterBotService
     /// <summary>The bot stopped (any thread): null = it ended normally or was stopped, else the error.</summary>
     public static event Action<Game, Exception?>? Stopped;
 
+    private static DateTime _lastSaid;
+
     private static void Say(string line)
     {
+        _lastSaid = DateTime.Now;
         AppPaths.Log("Encounter bot: " + line.Replace(Environment.NewLine, " | ").Replace("\n", " | "));
         Logged?.Invoke(line);
     }
@@ -216,6 +219,23 @@ public static class EncounterBotService
         RunningGame = game;
         RunningRoutine = type;
         Say($"Starting {Describe(type)} for Pokémon {game.Title}.");
+        _ = Task.Run(async () =>
+        {
+            // a bot that keeps pressing but gets nowhere for minutes has a dead virtual controller (see BotConnection.Reattach)
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(StallTime / 6, token).ConfigureAwait(false);
+                    var now = DateTime.Now;
+                    if (now - _lastSaid < StallTime || now - conn.LastInput > TimeSpan.FromSeconds(30)) continue;
+                    Say($"No progress for {StallTime.TotalMinutes:0.#} minutes while pressing buttons - attaching the Switch's virtual controller again.");
+                    conn.Reattach();
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { AppPaths.Log("Encounter bot watchdog: " + e.Message); }
+        });
         _task = Task.Run(async () =>
         {
             Exception? failure = null;
@@ -260,6 +280,9 @@ public static class EncounterBotService
             }
         });
     }
+
+    /// <summary>A bot that presses buttons this long without logging anything gets its virtual controller attached again.</summary>
+    internal static TimeSpan StallTime { get; set; } = TimeSpan.FromMinutes(3);
 
     /// <summary>More dropped connections than this in a row (each within 2 minutes of reconnecting) stop the bot.</summary>
     private const int MaxDrops = 5;

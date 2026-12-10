@@ -2434,6 +2434,17 @@ if (tests.Contains("encbot"))
     Put(heap, ShinyForge.EncounterBot.PokeDataOffsets.OverworldOffset, new byte[] { 1 });
     Check(Wait(() => BitConverter.ToUInt32(Get(main, ShinyForge.EncounterBot.PokeDataOffsets.demageOutputOffset, 4)) == 0x7900E808u, 20000),
         "Max Lair: 1HKO switched back off after the adventure");
+    // sys-botbase-cpp ignores every press after a failed controller attach (as it did on real hardware): a bot that keeps
+    // pressing without getting anywhere has its controller detached, so the next press attaches a fresh one
+    // (the fake Switch stops opening the lair menu, so the bot keeps pressing A at the lair lady without logging anything)
+    EncounterBotService.StallTime = TimeSpan.FromSeconds(6);
+    Put(main, ShinyForge.EncounterBot.PokeDataOffsets.LairWait, new byte[] { 1 });
+    var detachesBefore = log.Count(l => l == "detachController");
+    Check(Wait(() => lines.Any(l => l.Contains("attaching the Switch's virtual controller again")), 40000)
+          && Wait(() => log.Count(l => l == "detachController") > detachesBefore, 3000),
+        "a bot pressing for a while without progress gets its virtual controller attached again");
+    Put(main, ShinyForge.EncounterBot.PokeDataOffsets.LairWait, new byte[] { 0 });
+    EncounterBotService.StallTime = TimeSpan.FromMinutes(3);
     // the Switch resets the connection (as it did on real hardware after an adventure): the bot reconnects and goes on
     foreach (var cl in clients) { try { cl.Client.LingerState = new(true, 0); cl.Close(); } catch { } } // RST
     Check(Wait(() => lines.Any(l => l == "Reconnected - starting the bot again."), 20000) && EncounterBotService.IsRunning,
@@ -2449,6 +2460,44 @@ if (tests.Contains("encbot"))
     EncounterBotService.Save();
     gs.StopTargets.AddRange(targetsBefore);
     listener.Stop();
+}
+
+if (tests.Contains("logtidy"))
+{
+    // A connection attempt that times out fails later, once its client is closed: with ConnectAsync().Wait() that failure went
+    // unobserved and was logged as a "Background error" every few minutes. ConnectWithin observes it. 192.0.2.1 (TEST-NET-1)
+    // never answers, so both attempts time out.
+    var unobserved = 0;
+    EventHandler<UnobservedTaskExceptionEventArgs> count = (_, e) => { if (e.Exception.InnerException is System.Net.Sockets.SocketException or ObjectDisposedException) unobserved++; };
+    TaskScheduler.UnobservedTaskException += count;
+    void Settle() { for (int i = 0; i < 3; i++) { Thread.Sleep(700); GC.Collect(); GC.WaitForPendingFinalizers(); } }
+    void Old() { using var c = new System.Net.Sockets.TcpClient(); try { c.ConnectAsync("192.0.2.1", 6000).Wait(300); } catch { } }
+    void New() { using var c = new System.Net.Sockets.TcpClient(); try { c.ConnectWithin("192.0.2.1", 6000, 300); } catch { } }
+    Old(); Settle();
+    var control = unobserved;
+    unobserved = 0;
+    New(); Settle();
+    TaskScheduler.UnobservedTaskException -= count;
+    Console.WriteLine($"   (the old way left {control} unobserved failure(s) - 0 means this network rejects 192.0.2.1 at once)");
+    Check(unobserved == 0, $"a given-up connection leaves no unobserved failure ({unobserved})");
+
+    // The log is trimmed at start once it passes 10 MB, keeping its last 2 MB from a whole line on
+    var logPath = AppPaths.LogFile;
+    var keepLog = logPath + ".selftest";
+    if (File.Exists(logPath)) File.Copy(logPath, keepLog, true);
+    try
+    {
+        using (var w = new StreamWriter(logPath, false))
+            for (int i = 0; i < 160_000; i++) w.WriteLine($"2026-12-09 12:00:00  line {i:D6} " + new string('x', 60));
+        var bigSize = new FileInfo(logPath).Length;
+        ErrorDoctor.TrimLogAtStart();
+        var lines = File.ReadAllLines(logPath);
+        Check(bigSize > 10_000_000 && new FileInfo(logPath).Length <= 2_000_000 && lines[0].StartsWith("2026-12-09") && lines[^1].Contains("line 159999"),
+              $"a {bigSize / 1e6:0.0} MB log is trimmed to {new FileInfo(logPath).Length / 1e6:0.0} MB, starting on a whole line and ending with the newest");
+        ErrorDoctor.TrimLogAtStart();
+        Check(File.ReadAllLines(logPath).Length == lines.Length, "a log under 10 MB is left alone");
+    }
+    finally { if (File.Exists(keepLog)) File.Move(keepLog, logPath, true); else File.Delete(logPath); }
 }
 
 if (tests.Contains("ldnmitm"))
