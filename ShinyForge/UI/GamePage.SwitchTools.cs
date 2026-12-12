@@ -24,6 +24,13 @@ public sealed partial class GamePage
         var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
         pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
         var row = Skin.Wrap(sbb, pa);
+        // Sword / Shield, BDSP: their local wireless drops the WiFi - the fix (ldn_mitm) gets a button of its own
+        if (LdnMitmInstaller.Needed(_game))
+        {
+            var wifi = new FancyButton("WiFi fix (ldn_mitm)", Skin.GlyphWifi, Skin.PanelHi);
+            wifi.Click += async (_, _) => await WifiFixMenu();
+            row.Children.Add(wifi);
+        }
         // trade bot: events, giveaways and touch trades (local wireless through the ESP32 board, or online) for the games it can trade in
         if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
         {
@@ -124,7 +131,7 @@ public sealed partial class GamePage
             "" => "not installed by ShinyForge.",
             "yours" => "you said it's installed.",
             var ams => $"installed by ShinyForge for Atmosphère {ams}.",
-        }) + " " + LdnMitmInstaller.WhyNeeded.Replace(" Install it from the sys-botbase button.", "");
+        }) + " " + LdnMitmInstaller.WhyNeeded.Replace(" Install it with the WiFi fix button.", "");
         var install = cpp ? "Reinstall / update sys-botbase-cpp" : "Install sys-botbase-cpp";
         const string toUsb = "Use USB", toWifi = "Use WiFi", restore = "Restore previous sys-botbase", close = "Close", ldn = "Install ldn_mitm";
         var buttons = new List<string>();
@@ -179,6 +186,60 @@ public sealed partial class GamePage
             AppPaths.Log("sys-botbase install / switch failed: " + ex);
             Status(ex.Message);
             await Dialogs.Info(this, ex.Message, "sys-botbase");
+        }
+    }
+
+    /// <summary>
+    /// The WiFi fix for Sword / Shield and BDSP in one place: what goes wrong, whether ldn_mitm is on the Switch (read from the
+    /// SD card on request), install / reinstall it, and how to switch it off for local trades.
+    /// </summary>
+    private async Task WifiFixMenu()
+    {
+        var s = AppSettings.Current;
+        string? found = null;
+        while (true)
+        {
+            var status = found ?? s.LdnMitmFor switch
+            {
+                "" => "Status: not installed by ShinyForge yet.",
+                "yours" => "Status: you said it's installed.",
+                var ams => $"Status: installed by ShinyForge for Atmosphère {ams}.",
+            };
+            var text = "The problem: " + LdnMitmInstaller.WhyNeeded.Replace(" Install it with the WiFi fix button.", "") + "\n\n" + status + "\n\n" +
+                       "The fix: Install ldn_mitm (close your game first). ShinyForge reads your Atmosphère version from the SD card, " +
+                       "copies the matching ldn_mitm and its on/off switch, then you restart the Switch. You only do this once " +
+                       "(and again after updating Atmosphère).\n\n" +
+                       $"Local trades with a friend's Switch: press {LdnMitmInstaller.MenuCombo} in any game, open ldnmitm_config and " +
+                       "turn it off. It's back on after every restart." +
+                       (s.SwitchUsb ? "\n\nYou use sys-botbase over USB right now, so the WiFi problem doesn't affect the bots." : "");
+            const string close = "Close", check = "Check my Switch", have = "It's already installed";
+            var install = s.LdnMitmFor == "" ? "Install ldn_mitm" : "Reinstall / update ldn_mitm";
+            var buttons = new List<string> { close, install, check };
+            if (s.LdnMitmFor == "") buttons.Add(have);
+            var choice = await Dialogs.Show(this, text, "ShinyForge - WiFi fix (Sword / Shield, BDSP)", buttons.ToArray());
+            if (choice == install) { await InstallLdnMitm(); return; }
+            if (choice == have) { s.LdnMitmFor = "yours"; s.Save(); found = null; continue; }
+            if (choice != check) return;
+            if (!await IpPrompt.EnsureSwitch(this)) return;
+            if (HuntService.IsPythonHuntRunning() || EncounterBotService.IsRunning) { await Dialogs.Info(this, "A hunt is running on the Switch - stop it first.", "WiFi fix"); return; }
+            if (await Dialogs.Show(this, "No game may be open on the Switch (ShinyForge starts the FTP app from the HOME menu to read the SD card). " +
+                    "Save and close your game, then press OK.", "WiFi fix", Dialogs.Cancel, Dialogs.Ok) != Dialogs.Ok) continue;
+            try
+            {
+                var st = await Task.Run(() => LdnMitmInstaller.Check(s.SwitchIP, s.SwitchPort, m => Dialogs.Ui(() => Status(m))));
+                Status("");
+                found = $"Status (read from the SD card): Atmosphère {st.Atmosphere}, ldn_mitm {(st.Installed ? "is installed" : "is NOT installed")}. " +
+                        (st.Source == null ? $"ShinyForge has no ldn_mitm for Atmosphère {st.Atmosphere} - use sys-botbase over USB instead."
+                                           : $"ShinyForge can install the matching one ({st.Source}).");
+                if (st.Installed && s.LdnMitmFor == "") { s.LdnMitmFor = "yours"; s.Save(); }
+                if (!st.Installed && s.LdnMitmFor != "") { s.LdnMitmFor = ""; s.Save(); }
+            }
+            catch (Exception ex)
+            {
+                AppPaths.Log("ldn_mitm check failed: " + ex);
+                Status(ex.Message);
+                found = "Status: couldn't read the SD card - " + ex.Message;
+            }
         }
     }
 

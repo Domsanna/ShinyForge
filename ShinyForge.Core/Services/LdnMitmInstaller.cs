@@ -49,7 +49,7 @@ public static class LdnMitmInstaller
     public const string WhyNeeded =
         "Sword / Shield and Brilliant Diamond / Shining Pearl switch the Switch to local wireless (the \"L\" next to the WiFi icon), " +
         "and that takes the home WiFi down - sys-botbase with it, so ShinyForge loses the Switch. ldn_mitm keeps WiFi up by running " +
-        "local wireless over your home network (the Sys-EncounterBot guide asks for it too). Install it from the sys-botbase button.";
+        "local wireless over your home network (the Sys-EncounterBot guide asks for it too). Install it with the WiFi fix button.";
 
     /// <summary>
     /// The Atmosphère version in a package3 header ("1.12.2"), or null if it isn't one: magic "PK31", then the version at

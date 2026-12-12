@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.4
+
+### Added
+- **WiFi fix button for Sword / Shield and BD/SP.** These games' local wireless drops the Switch's WiFi (and sys-botbase). Their game pages now have a **WiFi fix (ldn_mitm)** button next to sys-botbase: it explains the problem, shows whether ldn_mitm is installed (**Check my Switch** reads it from the SD card), installs or updates it, and says how to turn it off for local trades - no more digging through the sys-botbase window.
+
 ## 2.5.3
 
 ### Fixed
