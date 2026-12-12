@@ -26,6 +26,14 @@ internal sealed class BoardDistributor
     /// <summary>How long the board stays up after the last trade for the console to finish (animation, save, trade back) and leave.</summary>
     private static readonly TimeSpan LastTradeGrace = TimeSpan.FromMinutes(3);
 
+    /// <summary>How long the board waits for the console to leave after the last trade (the inspector waits longer: the player reads first).</summary>
+    public TimeSpan Grace { get; init; } = LastTradeGrace;
+    /// <summary>
+    /// What happens to each file pokeldn wrote (file, the Pokémon if read, whether it's a trade back's) - returns the file
+    /// kept, or null to leave it in the staging folder. Default: kept in Received under the Pokémon's name.
+    /// </summary>
+    public Func<string, PKM?, bool, string?>? Keep { get; init; }
+
     /// <summary>How pokeldn's trade host for a game takes its offers, code and received Pokémon.</summary>
     internal sealed record Host(string Tool, string OfferFlag, string? MoreFlag, string? CodeFlag, string? DefaultCode, string ReceivedFlag,
                                 string Extension, bool ReceivedIsPrefix, string ConsoleSteps);
@@ -83,23 +91,7 @@ internal sealed class BoardDistributor
 
     public void Run(CancellationToken ct)
     {
-        var host = HostFor(_v) ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(_v)} can't be traded over local wireless.");
-        if (UnusedCode(_v, _code) is { } unused) _say(unused);
-        var exe = PokeldnService.FindApp() ?? throw new InvalidOperationException(
-            "pokeldn isn't installed - open a Switch game's page → Wireless trades (pokeldn) and install it, flash the board and choose prod.keys there.");
-        if (Process.GetProcessesByName("pokeldn").Length > 0)
-            throw new InvalidOperationException("pokeldn is open - close it first (the board can only be used by one program at a time).");
-        if (string.IsNullOrWhiteSpace(AppSettings.Current.ProdKeysPath) || !File.Exists(AppSettings.Current.ProdKeysPath))
-            _say("ShinyForge doesn't know where prod.keys is - pokeldn uses the one set in its own Settings.");
-        if (Touch && !SupportsTradeBack(exe, host))
-            throw new InvalidOperationException($"Your pokeldn ({PokeldnService.InstalledAppTag(exe) ?? "unknown version"}) can't trade back in Pokémon {TradeGames.Name(_v)} yet - " +
-                                                "update pokeldn (Switch game page → Wireless trades (pokeldn)) or untick Touch trade.");
-        _status("Looking for the ESP32 board...");
-        var port = FindRadio();
-        _say($"ESP32 board with pokeldn's radio firmware on {port}.");
-        // pokeldn writes what it receives into a staging folder; each file is then kept under the Pokémon's name in the game's folder
-        ReceivedPokemon.Organize(_v);
-        var receivedDir = ReceivedPokemon.IncomingDir;
+        var (exe, port, host, receivedDir) = Prepare();
         if (_o.DexStyle) { RunDex(exe, port, host, receivedDir, ct); return; }
 
         var trainer = EventTradeRunner.FallbackTrainer(_o, _v);
@@ -131,6 +123,37 @@ internal sealed class BoardDistributor
                 "pokeldn's trade host keeps stopping right after it starts - check the log above (board, firmware or prod.keys).");
         }
         _status($"Stopped - {_successes} successful trade(s).");
+    }
+
+    /// <summary>One session with just <paramref name="offer"/> queued (the Pokémon inspector's stand-in).</summary>
+    public void RunWith(TradeOffer offer, CancellationToken ct)
+    {
+        var (exe, port, host, receivedDir) = Prepare();
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Offers")).FullName, Safe($"{offer.FileName}.{host.Extension}"));
+        File.WriteAllBytes(file, Bytes.PlainParty(offer.Pk));
+        RunSession(exe, port, host, new() { (offer, file) }, receivedDir, ct);
+    }
+
+    /// <summary>The checks before a session: pokeldn installed and closed, trade back supported, the board found.</summary>
+    private (string Exe, string Port, Host Host, string ReceivedDir) Prepare()
+    {
+        var host = HostFor(_v) ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(_v)} can't be traded over local wireless.");
+        if (UnusedCode(_v, _code) is { } unused) _say(unused);
+        var exe = PokeldnService.FindApp() ?? throw new InvalidOperationException(
+            "pokeldn isn't installed - open a Switch game's page → Wireless trades (pokeldn) and install it, flash the board and choose prod.keys there.");
+        if (Process.GetProcessesByName("pokeldn").Length > 0)
+            throw new InvalidOperationException("pokeldn is open - close it first (the board can only be used by one program at a time).");
+        if (string.IsNullOrWhiteSpace(AppSettings.Current.ProdKeysPath) || !File.Exists(AppSettings.Current.ProdKeysPath))
+            _say("ShinyForge doesn't know where prod.keys is - pokeldn uses the one set in its own Settings.");
+        if (Touch && !SupportsTradeBack(exe, host))
+            throw new InvalidOperationException($"Your pokeldn ({PokeldnService.InstalledAppTag(exe) ?? "unknown version"}) can't trade back in Pokémon {TradeGames.Name(_v)} yet - " +
+                                                "update pokeldn (Switch game page → Wireless trades (pokeldn)) or untick Touch trade.");
+        _status("Looking for the ESP32 board...");
+        var port = FindRadio();
+        _say($"ESP32 board with pokeldn's radio firmware on {port}.");
+        // pokeldn writes what it receives into a staging folder; each file is then kept under the Pokémon's name in the game's folder
+        ReceivedPokemon.Organize(_v);
+        return (exe, port, host, ReceivedPokemon.IncomingDir);
     }
 
     private bool SessionFailedFast { get; set; }
@@ -277,7 +300,7 @@ internal sealed class BoardDistributor
                 PKM? got = null;
                 try { got = EntityFormat.GetFromBytes(File.ReadAllBytes(list[files])); } catch { }
                 var back = Touch && files % 2 == 1;
-                var kept = ReceivedPokemon.Store(list[files], got, _v);
+                var kept = Keep != null ? Keep(list[files], got, back) : ReceivedPokemon.Store(list[files], got, _v);
                 if (kept == null) notKept.Add(list[files]);
                 var path = kept ?? list[files];
                 files++;
@@ -315,7 +338,7 @@ internal sealed class BoardDistributor
                 if (Max > 0 && _successes >= Max)
                 {
                     finished ??= DateTime.UtcNow;
-                    if (DateTime.UtcNow - finished > LastTradeGrace) { _say("The console didn't leave after the last trade - closing the board's session."); break; }
+                    if (DateTime.UtcNow - finished > Grace) { _say("The console didn't leave after the last trade - closing the board's session."); break; }
                 }
             }
         }
@@ -326,7 +349,7 @@ internal sealed class BoardDistributor
         Count();
         // anything past the queue is kept too, then the staging files go (a file that couldn't be kept stays for the next Organize)
         var staged = ReceivedFiles(received, host);
-        foreach (var f in staged.Skip(files)) if (ReceivedPokemon.Store(f, null, _v) == null) notKept.Add(f);
+        foreach (var f in staged.Skip(files)) if ((Keep != null ? Keep(f, null, true) : ReceivedPokemon.Store(f, null, _v)) == null) notKept.Add(f);
         foreach (var f in staged.Where(f => !notKept.Contains(f))) try { File.Delete(f); } catch { }
         SessionFailedFast = DateTime.UtcNow - started < TimeSpan.FromSeconds(20) && counted == 0;
         return counted;

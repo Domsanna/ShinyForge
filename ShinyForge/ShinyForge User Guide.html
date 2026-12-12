@@ -575,6 +575,38 @@
     <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back (the Pokémon players trade to the bot, as PKHeX files) is kept in its <b>Received</b> folder: one folder per game the trade happened in (<code>Received\Pokémon Violet</code>...), each file named after the Pokémon (<code>Shiny Vulpix (Alola).pk9</code>, <code>Pikachu (2).pk9</code>). The <b>Received Pokémon</b> button at the top of the Trade bot window lists them: pick one to see its species and National Dex number, form, gender, shiny, types, Tera Type, Gigantamax, Alpha, origin game and mark, OT, ball, legality and battle details, and <b>Where it goes in Pokémon HOME</b> - the box, row and column of its spot in the living dex set up in the HOME Box Sorter, plus its place in National Dex order. With <b>Show each Pokémon's details as it arrives</b> ticked, the window opens during a trade and follows each new Pokémon. <b>Open a file...</b> shows any PKHeX Pokémon file. <b>Trade log + files</b> opens the whole Event Trades folder. Problems show up in the Health window with a fix list.</li>
   </ul>
   <div class="callout warn"><strong>Online trades</strong>They need Nintendo Switch Online, and your Switch goes online while running custom firmware - Nintendo can ban consoles it sees doing that. Local wireless through the board never goes online.</div>
+
+  <h3 id="inspector">Pokémon inspector: is it real, what form, what size?</h3>
+
+  <p>Trade a Pokémon to ShinyForge and see everything PKHeX knows about it, then get it back unchanged - ShinyForge never keeps or edits it. Open it on a Switch game's page: <b>Shiny Hunt card → Pokémon inspector</b> (next to Trade bot). The report shows:</p>
+
+  <ul>
+
+    <li><b>Authentic?</b> PKHeX's legality check: <b>LEGAL</b> (nothing impossible found - it could have come from the games like this) or <b>NOT LEGAL</b> with PKHeX's reasons (made or edited, or damaged), the encounter it matches and anything PKHeX finds fishy. A legal result can't prove where a Pokémon came from: a perfectly made copy passes too.</li>
+
+    <li><b>What it is</b>: species, form and what the form means - <b>Antique (authentic) or Phony</b> Sinistea / Polteageist, <b>Artisan or Counterfeit</b> Poltchageist / Sinistcha, Alcremie's <b>cream and sweet</b>, Pumpkaboo / Gourgeist's <b>size form</b>, Minior's <b>core colour</b>, Vivillon's pattern, Toxtricity, Maushold / Dudunsparce and more - gender, shiny (<b>star or square</b>), types, Tera Type, Gigantamax, Alpha, nickname.</li>
+
+    <li><b>Size</b>: height and weight values with their size class (XXXS ... Average ... XXXL), its height in metres and weight in kilograms, and the scale Scarlet/Violet and Legends use (0 = Mini Mark size, 255 = Jumbo Mark size).</li>
+
+    <li><b>Battle</b>: level, nature (and a mint), ability and which slot (Hidden Ability), held item, moves with PP Ups, relearn moves, IVs with Hyper Training, EVs, AVs / effort levels, friendship, Pokérus.</li>
+
+    <li><b>Origin and trainer</b>: origin game and mark, OT, trainer ID and secret ID, language, where, when and at which level it was met (and hatched), ball, event flag, its last trainer, HOME tracker. Then PID and encryption constant, ribbons and marks (and the title it shows), and its memories.</li>
+
+  </ul>
+
+  <p>How the trade works:</p>
+
+  <ul>
+
+    <li><b>Local wireless (the default)</b>, through the ESP32-S3 board with pokeldn, like the trade bot. Press <b>Start</b>, search for a local trade on the console (the window shows the steps for the game) and trade your Pokémon for ShinyForge's <b>stand-in</b> (a plain legal Pokémon such as Lechonk or Skwovet). The report shows up at once. Then <b>trade again right away</b>: offer the stand-in, and your Pokémon comes back byte for byte (pokeldn's trade back). If you leave instead, ShinyForge keeps a copy of your Pokémon as a file and the window says so. A Pokémon that evolves by trade starts evolving when it comes back - give it an Everstone first, or press B during the evolution.</li>
+
+    <li><b>Online</b> (tick it; through this Switch's sys-botbase, in the games the trade bot trades online): nothing is traded at all. ShinyForge opens a Link Trade with the code shown, reads the Pokémon the other player offers from the trade screen, and leaves the trade. Same ban warning as for the trade bot.</li>
+
+    <li>Every game the trade bot trades in works: Sword / Shield, BD / SP, Legends: Arceus, Scarlet / Violet, Legends: Z-A (local and online) and Let's Go (local only). 3DS and DS games can't be traded by ShinyForge - export the Pokémon with PKHeX and use <b>Open a file...</b>, which shows the same report for any PKHeX Pokémon file.</li>
+
+    <li>A copy of every Pokémon looked at, and its report as a text file, is kept in <code>Documents\ShinyForge\Event Trades\Inspected</code> (one folder per game) - the <b>Inspected Pokémon</b> button opens it.</li>
+
+  </ul>
 </section>
 
 <!-- ============================================================ 10 -->
@@ -956,7 +988,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
     <tr><td>Events Gallery</td><td>Project Pokémon and contributors</td><td>Event cards in your Event Files folder (your own download; nothing of it is bundled)</td></tr>
     <tr><td>RoCs-PC</td><td>RoC and contributors</td><td>The trade bot's giveaway Pokémon (your own copy of the collection; nothing of it is bundled)</td></tr>
-    <tr><td>PKHeX.Core</td><td>Kurt (kwsch) and the PKHeX contributors. GPL-3.0</td><td>Reading every save file, Pokémon data, Pokédex, evolution and location data</td></tr>
+    <tr><td>PKHeX.Core</td><td>Kurt (kwsch) and the PKHeX contributors. GPL-3.0</td><td>Reading every save file, Pokémon data, Pokédex, evolution and location data; the Pokémon inspector's report and legality check</td></tr>
     <tr><td>.NET</td><td>Microsoft and the .NET Foundation. MIT</td><td>The application framework</td></tr>
     <tr><td>System.Management</td><td>Microsoft. MIT</td><td>Detecting devices and running programs</td></tr>
     <tr><td>DexTracker</td><td>TheNinjask (Tiago Bica). MIT</td><td>The Living Dex and Pokédex (bundled, built from <a href="https://github.com/TheNinjask/DexTracker">TheNinjask/DexTracker</a>)</td></tr>
@@ -977,7 +1009,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Pokémon Automation Computer Control</td><td>The Pokémon Automation team (Mysticial and contributors). Personal, non-profit use</td><td>Linked and started from ShinyForge for unmodified Switches (not bundled)</td></tr>
     <tr><td>Zadig</td><td>Pete Batard (Akeo). GPL-3.0</td><td>Installs the WinUSB driver for the USB connection (you run it yourself)</td></tr>
     <tr><td>Atmosphère</td><td>SciresM and the Atmosphère-NX contributors. GPL-2.0</td><td>Switch custom firmware that runs sys-botbase</td></tr>
-    <tr><td>SysBot.NET</td><td>Kurt (kwsch) and contributors. AGPL-3.0</td><td>The bot framework behind SysBot.exe; its trade bots' game memory locations and Link Trade steps, re-implemented in ShinyForge's event trade bot</td></tr>
+    <tr><td>SysBot.NET</td><td>Kurt (kwsch) and contributors. AGPL-3.0</td><td>The bot framework behind SysBot.exe; its trade bots' game memory locations and Link Trade steps, re-implemented in ShinyForge's event trade bot and the Pokémon inspector (reading the offered Pokémon)</td></tr>
     <tr><td>Sys-EncounterBot.NET</td><td>Manu098vm and contributors (a SysBot.NET fork). AGPL-3.0</td><td>The encounter bot: its Let's Go, Sword/Shield and BD/SP bots (code, settings and BD/SP encounter tables) are built into ShinyForge, adapted to its sys-botbase connection and current PKHeX</td></tr>
     <tr><td>nx-ovlloader &amp; Ultrahand Overlay</td><td>WerWolv (nx-ovlloader, libtesla), ppkantorski (this nx-ovlloader and Ultrahand). nx-ovlloader: ISC, Ultrahand: GPL-2.0</td><td>The overlay loader and menu installed with ldn_mitm when the SD card has none, to open its on/off switch (downloaded from their GitHub releases)</td></tr>
     <tr><td>ldn_mitm</td><td>spacemeowx2 and contributors. GPL-2.0</td><td>Keeps the Switch on WiFi while Sword/Shield and BD/SP use local wireless; installed by ShinyForge (official releases, or ShinyForge's build from its source for newer Atmosphère, see <code>tools/build-ldn-mitm.sh</code>). The HID fix follows mushawattana's ldn_mitm-ams112</td></tr>
@@ -1013,7 +1045,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <h3>Wireless trades &amp; Checkpoint saves</h3>
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
-    <tr><td>pokeldn</td><td>Decryptu and contributors (Gr3nSkyDragon, ismailhasannnnnn, easyworld, capito27, DedHapp3n, elsardine6k7, junkmailkeep, MarcJa420, axechaso, FrozenGEE, Matcore962, gfaraujosousa). AGPL-3.0</td><td>Local wireless trades and Mystery Gift through an ESP32 board, and the event trade bot's local wireless distribution (its trade hosts run headless). Included as source (submodule) and as its official app and firmware</td></tr>
+    <tr><td>pokeldn</td><td>Decryptu and contributors (Gr3nSkyDragon, ismailhasannnnnn, easyworld, capito27, DedHapp3n, elsardine6k7, junkmailkeep, MarcJa420, axechaso, FrozenGEE, Matcore962, gfaraujosousa). AGPL-3.0</td><td>Local wireless trades and Mystery Gift through an ESP32 board, the event trade bot's local wireless distribution and the Pokémon inspector's trade and trade back (its trade hosts run headless). Included as source (submodule) and as its official app and firmware</td></tr>
     <tr><td>frlg-ldn-trade</td><td>MercuryEnigma, and tornadus (original), with trowgundam</td><td>The projects pokeldn grew from</td></tr>
     <tr><td>LDN library &amp; NintendoClients wiki</td><td>kinnay</td><td>The Switch local wireless protocol pokeldn builds on</td></tr>
     <tr><td>esptool</td><td>Espressif Systems and contributors. GPL-2.0</td><td>Installing the radio firmware on the ESP32-S3</td></tr>

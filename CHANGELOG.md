@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.6.0
+
+### Added
+- **Pokémon inspector.** A new **Pokémon inspector** button next to **Trade bot** on the Switch game pages. Trade a Pokémon to ShinyForge and it shows everything PKHeX knows about it, then gives it back unchanged: whether it's **legal (authentic) or not, and why**; its form and what the form means (**Antique or Phony** Sinistea / Polteageist, Artisan or Counterfeit Poltchageist, Alcremie's **cream and sweet**, Pumpkaboo / Gourgeist's **size**, Minior's core colour, Vivillon's pattern...); its **size** (height and weight class XXXS to XXXL, metres and kilograms, the Jumbo / Mini scale); IVs with Hyper Training, EVs, nature and mint, ability slot, moves, star or square shiny, PID / EC, OT and IDs, where and when it was met, origin game, ribbons and marks, and memories. Through the ESP32 board (local wireless) it's a touch trade: the board offers a stand-in, the player trades theirs, then trades the stand-in back to get their own Pokémon back byte for byte. Online (sys-botbase) nothing is traded at all: ShinyForge reads the offered Pokémon from the trade screen and leaves the trade. Works in every game the trade bot trades in; 3DS games can't be traded, so **Open a file...** shows the same report for any PKHeX file. A copy and the report as text are kept in Event Trades\Inspected.
+
 ## 2.5.6
 
 ### Fixed

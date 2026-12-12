@@ -259,6 +259,22 @@ internal abstract class TradeRoutine
     /// run is over). Takes over from touch trades.
     /// </summary>
     public Func<PKM, PKM?>? Chain { get; set; }
+    /// <summary>
+    /// Pokémon inspector: gets the Pokémon the player offers, read from the trade screen; the bot then leaves the trade
+    /// without trading (nothing changes hands).
+    /// </summary>
+    public Action<PKM>? Inspect { get; set; }
+
+    /// <summary>The inspector's turn: hands it the offer (true = leave the trade now, nothing traded).</summary>
+    protected bool Looked(PKM offered)
+    {
+        if (Inspect == null) return false;
+        Say($"Read the offered {TradeEvolutionInfo.SpeciesName(offered.Species)} - leaving the trade without trading.");
+        Inspect(offered);
+        return true;
+    }
+
+    protected const string LookedText = "Looked at the offered Pokémon - no trade.";
 
     public static TradeRoutine? Create(GameVersion v, string? title, SysBotSession s, Action<string> say)
     {
@@ -542,6 +558,7 @@ internal sealed class SwshTrade : TradeRoutine
         PKM? offered = null;
         for (var t = 0; t < 25 && !Valid(offered); t++) { offered = Parse(S.Peek(PartnerPokemon, SlotSize), d => new PK8(d)); if (!Valid(offered)) Wait(1000, ct); }
         if (!Valid(offered)) { Exit(); return TradeOutcome.Fail("The other trainer didn't offer a Pokémon in time."); }
+        if (Looked(offered!)) { Exit(); return TradeOutcome.Fail(LookedText); }
         var result = ConfirmTrade(pk, OnOverworld, 25000, () => S.Peek(BoxStart, 8), () => Parse(S.Peek(BoxStart, SlotSize), d => new PK8(d)), ct);
         Exit();
         return result;
@@ -682,6 +699,7 @@ internal sealed class SvTrade : TradeRoutine
             if (!Valid(offered)) Wait(1000, ct);
         }
         if (!Valid(offered)) { BackToPortal(ct); return TradeOutcome.Fail("The other trainer didn't offer a Pokémon in time."); }
+        if (Looked(offered!)) { BackToPortal(ct); return TradeOutcome.Fail(LookedText); }
         var result = ConfirmTrade(pk, () => !InBox(), 25000, () => S.PeekAbsolute(_box, 8), () => Parse(S.PeekAbsolute(_box, SlotSize), d => new PK9(d)), ct);
         BackToPortal(ct);
         return result;
@@ -769,6 +787,7 @@ internal sealed class LaTrade : TradeRoutine
         PKM? offered = null;
         for (var t = 0; t < 60 && !Valid(offered) && at != 0; t++) { offered = Parse(S.PeekAbsolute(at, SlotSize), d => new PA8(d)); if (!Valid(offered)) Wait(50, ct); }
         if (!Valid(offered)) { Exit(ct); return TradeOutcome.Fail("The other trainer took their offer back."); }
+        if (Looked(offered!)) { Exit(ct); return TradeOutcome.Fail(LookedText); }
         var result = ConfirmTrade(pk, OnOverworld, 30000, () => S.PeekAbsolute(_box, 8), () => Parse(S.PeekAbsolute(_box, SlotSize), d => new PA8(d)), ct);
         Exit(ct);
         return result;
@@ -894,6 +913,7 @@ internal sealed class BdspTrade : TradeRoutine
         PKM? offered = null;
         for (var t = 0; t < 25 && !Valid(offered) && at != 0; t++) { offered = Parse(S.PeekAbsolute(at, SlotSize), d => new PB8(d)); if (!Valid(offered)) Wait(1000, ct); }
         if (!Valid(offered)) { LeaveRoom(ct); return TradeOutcome.Fail("The other trainer didn't offer a Pokémon in time."); }
+        if (Looked(offered!)) { LeaveRoom(ct); return TradeOutcome.Fail(LookedText); }
         var result = ConfirmTrade(pk, () => !Flag(_talking), 25000, () => S.PeekAbsolute(_box, 8), () => Parse(S.PeekAbsolute(_box, SlotSize), d => new PB8(d)), ct);
         LeaveRoom(ct);
         return result;
@@ -1003,6 +1023,7 @@ internal sealed class ZaTrade : TradeRoutine
         PKM? offered = null;
         for (var t = 0; t < 60 && !Valid(offered) && at != 0; t++) { offered = Parse(S.PeekAbsolute(at, SlotSize), d => new PA9(d)); if (!Valid(offered)) Wait(50, ct); }
         if (!Valid(offered)) { ToLinkPlay(); return TradeOutcome.Fail("The other trainer took their offer back."); }
+        if (Looked(offered!)) { ToLinkPlay(); return TradeOutcome.Fail(LookedText); }
         var result = ConfirmTrade(pk, () => Menu() != InBoxMenu, 30000, () => S.PeekAbsolute(_box, 8), () => Parse(S.PeekAbsolute(_box, SlotSize), d => new PA9(d)), ct);
         ToLinkPlay();
         return result;

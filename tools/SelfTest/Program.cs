@@ -5341,5 +5341,83 @@ if (tests.Contains("savefolders"))
     finally { AppSettings.Current.GameSavesRoot = oldRoot; }
 }
 
+// The Pokémon inspector's report from sample files (RoCs-PC): form meanings people ask about (Antique / Phony, Alcremie's
+// cream + sweet, Pumpkaboo's size, Minior's core, Poltchageist's Artisan), size, the legality verdict for a legal file and an
+// edited copy, the text report; and a legal stand-in Pokémon for every game the inspector trades in. Offline.
+if (tests.Contains("inspector"))
+{
+    var rocs = Path.Combine(devFiles, "RoCs-PC-master", "RoCs-PC-master");
+    PKM Load(string rel) => ReceivedPokemon.Read(Path.Combine(rocs, rel)) ?? throw new FileNotFoundException(rel);
+    string Row(PokemonDetails d, string label) => d.Sections.SelectMany(x => x.Rows).FirstOrDefault(r => r.Label == label)?.Value ?? "";
+    var samples = new (string File, string Form, string Meaning)[]
+    {
+        (@"38 - Gen IX - SV Collection\0854-01 - Sinistea - AD2B947FDA5F.pk9", "Antique", "Antique (authentic)"),
+        (@"38 - Gen IX - SV Collection\0854 - Sinistea - 77BA1CE70ECC.pk9", "Phony", "Phony form"),
+        (@"31 - Gen VIII - SWSH Collection\855 - Polteageist - B56B7E744A32.pk8", "Phony", "Phony form"),
+        (@"38 - Gen IX - SV Collection\1012-01 - Poltchageist - D1B6D179B49B.pk9", "Artisan", "Artisan"),
+        (@"31 - Gen VIII - SWSH Collection\869 - Alcremie - 2B3170994012.pk8", "Cream", "Sweet: "),
+        (@"31 - Gen VIII - SWSH Collection\Gigantamax\869 - Alcremie - C18053617183.pk8", "Cream", "can Gigantamax"),
+        (@"24 - Gen VII - SM Collection\From Pokemon Bank\710 - Pumpkaboo - FA0861BEE098.pk7", "", "Size form"),
+        (@"38 - Gen IX - SV Collection\0774-07 - Minior - F32EF278847D.pk9", "C-", "Core colour"),
+    };
+    foreach (var (file, form, meaning) in samples)
+    {
+        var pk = Load(file);
+        var d = PokemonReport.Of(pk);
+        var verdict = Row(d, "Verdict");
+        var legal = PokemonReport.Legal(pk);
+        var ok = PokemonReport.FormLabel(pk).Contains(form) && (PokemonReport.FormMeaning(pk) ?? "").Contains(meaning)
+                 && (legal == true ? verdict.StartsWith("✔ LEGAL") : verdict.StartsWith("✖ NOT LEGAL")) && Row(d, "Shiny").Length > 0;
+        Check(ok, $"{d.Title}: \"{PokemonReport.FormMeaning(pk)}\" - {verdict[..Math.Min(verdict.Length, 40)]}");
+    }
+    var alc = Load(@"31 - Gen VIII - SWSH Collection\869 - Alcremie - 2B3170994012.pk8");
+    var sweet = ((IFormArgument)alc).FormArgument;
+    Console.WriteLine($"   Alcremie: form {alc.Form} ({PokemonReport.FormLabel(alc)}), form argument {sweet}");
+    Check(sweet <= 6 && PokemonReport.FormMeaning(alc)!.Contains("Sweet: " + new[] { "Strawberry", "Berry", "Love", "Star", "Clover", "Flower", "Ribbon" }[sweet]), "Alcremie's sweet is read from its form argument");
+
+    // size: the bands and an absolute height in a sane range
+    var sv = Load(@"38 - Gen IX - SV Collection\0854-01 - Sinistea - AD2B947FDA5F.pk9");
+    var size = PokemonReport.Of(sv);
+    Console.WriteLine($"   Sinistea size: {Row(size, "Height")} | {Row(size, "Height and weight")} | {Row(size, "Scale (how big it looks)")}");
+    Check(Row(size, "Height").Length > 0 && Row(size, "Height and weight").Contains(" m, ") && Row(size, "Scale (how big it looks)").Contains("of 255"), "size rows: height band, absolute height and weight, scale");
+    Check(PokemonReport.SizeWord(0).StartsWith("XXXS") && PokemonReport.SizeWord(255).StartsWith("XXXL") && PokemonReport.SizeWord(128) == "Average", "size bands XXXS / Average / XXXL");
+
+    // an edited copy: impossible EVs make it NOT legal, with PKHeX's reason
+    var bad = sv.Clone();
+    bad.EV_HP = bad.EV_ATK = bad.EV_DEF = 252;
+    bad.RefreshChecksum();
+    var badReport = PokemonReport.Of(bad);
+    var why = Row(badReport, "Why");
+    Console.WriteLine($"   edited copy: {Row(badReport, "Verdict")[..30]}... why: {why}");
+    Check(PokemonReport.Legal(sv) == true && Row(badReport, "Verdict").StartsWith("✖ NOT LEGAL") && why.Length > 0, "an edited copy (756 EVs) is NOT legal, with the reason");
+    var broken = sv.Clone();
+    broken.Data[0x20] ^= 0xFF; // change data without its checksum
+    Check(Row(PokemonReport.Of(broken), "Checksum").StartsWith("✖"), "wrong checksum is reported");
+
+    var text = PokemonReport.Text(size);
+    Check(new[] { "Authentic?", "What it is", "Size", "Battle", "Origin and trainer", "ID numbers", "Ribbons and marks" }.All(t => text.Contains("== " + t)) && text.Contains("Antique"),
+        $"text report ({text.Length} characters, {size.Sections.Count} sections)");
+
+    // a legal stand-in for every game, saved copies + report text
+    EventTradeRunner.OutputDirOverride = Path.Combine(work, "inspector-out");
+    try
+    {
+        foreach (var v in new[] { GameVersion.SW, GameVersion.SH, GameVersion.BD, GameVersion.SP, GameVersion.PLA, GameVersion.SL, GameVersion.VL, GameVersion.ZA, GameVersion.GP, GameVersion.GE })
+        {
+            var tr = EventTradeRunner.FallbackTrainer(new EventTradeOptions(), v);
+            var bait = PokemonInspector.StandIn(v, tr);
+            Check(bait.Context == v.Context && !bait.IsShiny && new LegalityAnalysis(bait).Valid && bait.OriginalTrainerName == "ShinyForge",
+                $"{TradeGames.Name(v)}: legal stand-in {ReceivedPokemon.NameOf(bait)} lv {bait.CurrentLevel} ({bait.Extension})");
+        }
+        var saved = PokemonInspector.Save(sv, GameVersion.VL);
+        Check(File.Exists(saved) && File.Exists(Path.ChangeExtension(saved, ".txt")) && ReceivedPokemon.Read(saved)?.EncryptionConstant == sv.EncryptionConstant
+              && saved.Contains(Path.Combine("Inspected", "Pokémon Violet")), $"copy + report saved: {Path.GetFileName(saved)}");
+    }
+    finally { EventTradeRunner.OutputDirOverride = null; }
+    Check(PokemonInspector.CantInspect(GameVersion.VL, false) == null && PokemonInspector.CantInspect(GameVersion.VL, true) == null
+          && PokemonInspector.CantInspect(GameVersion.GP, true) != null && PokemonInspector.CantInspect(GameVersion.US, false) is { } usNo && usNo.Contains("Open a file"),
+        "which games can be inspected how (3DS: open a file; Let's Go: local only)");
+}
+
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures;

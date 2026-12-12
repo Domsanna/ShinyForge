@@ -1,0 +1,202 @@
+using PKHeX.Core;
+using ShinyForge.Core;
+
+namespace ShinyForge.Services.EventTrade;
+
+/// <summary>A Pokémon the inspector looked at: the file it was saved as and the Pokémon.</summary>
+public sealed record InspectedPokemon(string File, PKM Pokemon);
+
+/// <summary>
+/// The Pokémon inspector: the player trades a Pokémon to ShinyForge, ShinyForge reads everything about it with PKHeX
+/// (<see cref="PokemonReport"/>) and gives it back unchanged - it never keeps or edits it.
+/// - Local wireless (the ESP32 board with pokeldn): a touch trade. The board offers a stand-in Pokémon, the console sends
+///   theirs, then pokeldn's trade back offers it back byte for byte and the player trades the stand-in back.
+/// - Online (sys-botbase on a Switch): nothing is traded at all - the bot opens a Link Trade, reads the Pokémon the
+///   player offers from the trade screen and leaves the trade.
+/// A copy of what was looked at (and its report as text) is kept in Event Trades\Inspected.
+/// </summary>
+public sealed class PokemonInspector
+{
+    public const string Feature = "Pokémon inspector";
+    public event Action<string>? Log;
+    public event Action<string>? Status;
+    /// <summary>A Pokémon arrived (its copy is saved) - the window shows its report.</summary>
+    public event Action<InspectedPokemon>? Inspected;
+
+    public static string Folder => Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Inspected")).FullName;
+
+    private void Say(string s) { Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {s}"); AppPaths.Log("Pokémon inspector: " + s); }
+
+    /// <summary>Why a game can't be inspected the chosen way, or null when it can.</summary>
+    public static string? CantInspect(GameVersion v, bool online)
+    {
+        var t = TradeGames.For(v);
+        if (!t.CanTrade) return t.Note.Replace("the events can still be saved as files", "use Open a file with a PKHeX file of it instead");
+        if (online && !t.Online) return $"Pokémon {TradeGames.Name(v)} can't be traded online by ShinyForge - use local wireless (the ESP32 board).";
+        if (!online && !t.Board) return $"Pokémon {TradeGames.Name(v)} can't be traded over local wireless - tick online.";
+        return null;
+    }
+
+    public Task RunAsync(GameVersion v, bool online, string linkCode, int waitSeconds, CancellationToken ct) =>
+        Task.Run(() => { if (online) Online(v, linkCode, waitSeconds, ct); else Board(v, linkCode, ct); }, ct);
+
+    // ------------------------------------------------------------------------------------------------ local wireless
+    private void Board(GameVersion v, string linkCode, CancellationToken ct)
+    {
+        if (CantInspect(v, false) is { } why) throw new InvalidOperationException(why);
+        var code = string.IsNullOrWhiteSpace(linkCode) ? (int?)null : EventTradeRunner.ParseCode(linkCode)
+                   ?? throw new InvalidOperationException("The Link Trade code must have 8 digits (or leave it blank).");
+        var trainer = EventTradeRunner.FallbackTrainer(AppSettings.Current.EventTrade, v);
+        var bait = StandIn(v, trainer);
+        var baitName = TradeEvolutionInfo.SpeciesName(bait.Species);
+        Say($"Stand-in for the trade: {baitName} (level {bait.CurrentLevel}, legal). The player gets it for a moment and trades it back.");
+        var o = new EventTradeOptions { TouchTrade = true, MaxTrades = 1, LgpeCode = AppSettings.Current.EventTrade.LgpeCode };
+        InspectedPokemon? theirs = null;
+        var back = false;
+        var board = new BoardDistributor(o, v, code, Say, s => Status?.Invoke(s), _ => { })
+        {
+            Grace = TimeSpan.FromMinutes(10),
+            Keep = (file, pk, isBack) =>
+            {
+                pk ??= ReceivedPokemon.Read(file);
+                if (!isBack)
+                {
+                    if (pk == null) { Say("PKHeX can't read what arrived - it stays in the staging folder."); return null; }
+                    var saved = Save(pk, v);
+                    theirs = new InspectedPokemon(saved, pk);
+                    Report(theirs, v, viaBoard: true);
+                    var evo = TradeEvolution.Check(pk, v, botIsGame: false);
+                    Status?.Invoke($"Got the player's {ReceivedPokemon.NameOf(pk)} - trade again on the console to get it back (offer the {baitName})." +
+                                   (evo.OnPlayer ? $"\n⚠ It evolves by trade: when it comes back, PRESS B as soon as it starts evolving into {evo.IntoName}, or it won't be the same Pokémon." : ""));
+                    return saved;
+                }
+                back = true;
+                if (pk != null && pk.EncryptionConstant == bait.EncryptionConstant && pk.PID == bait.PID)
+                {
+                    Say($"The {baitName} came back - the player has their own Pokémon again, unchanged.");
+                    return file; // the stand-in: nothing to keep
+                }
+                // the player traded something else back: never lose it
+                var other = pk != null ? Save(pk, v) : file;
+                Say($"The player sent {(pk != null ? ReceivedPokemon.NameOf(pk) : "a Pokémon")} back instead of the {baitName} - it's kept in {other}.");
+                return other;
+            },
+        };
+        board.RunWith(new TradeOffer($"{baitName} (ShinyForge's stand-in)", "Pokémon inspector stand-in", "inspector stand-in", bait), ct);
+        if (theirs == null) { Status?.Invoke("Stopped - nothing was traded."); return; }
+        if (!back)
+        {
+            Say($"⚠ The trade back didn't happen: ShinyForge still has the player's {ReceivedPokemon.NameOf(theirs.Pokemon)} (saved as {theirs.File}) and the player has the {baitName}. " +
+                "Inspect again and the board offers a new stand-in - or put the file back with PKHeX.");
+            Status?.Invoke($"⚠ Not traded back - the player's Pokémon is saved in {theirs.File}");
+        }
+        else Status?.Invoke($"Done - {ReceivedPokemon.NameOf(theirs.Pokemon)} looked at and traded back.");
+    }
+
+    // ------------------------------------------------------------------------------------------------ online
+    private void Online(GameVersion v, string linkCode, int waitSeconds, CancellationToken ct)
+    {
+        if (CantInspect(v, true) is { } why) throw new InvalidOperationException(why);
+        var fixedCode = string.IsNullOrWhiteSpace(linkCode) ? (int?)null : EventTradeRunner.ParseCode(linkCode)
+                        ?? throw new InvalidOperationException("The Link Trade code must have 8 digits (or leave it blank for a random code).");
+        var s = AppSettings.Current;
+        Status?.Invoke("Connecting to the Switch...");
+        using var sb = new SysBotSession(s.SwitchIP, s.SwitchPort);
+        var title = sb.TitleId();
+        var game = TradeRoutine.Create(v, title, sb, Say)
+                   ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(v)} isn't running on the Switch" + (title != null ? $" (title {title} is)" : "") + ". Open the game and load your save first.");
+        var need = TradeGames.For(v).GameVersion;
+        if (sb.GameVersionText() is { } gameVer && need != null && gameVer != need)
+            throw new InvalidOperationException($"The game is on update {gameVer}; ShinyForge only knows update {need}'s memory layout. Update the game to {need}.");
+        game.Init();
+        var trainer = game.ReadTrainer() ?? EventTradeRunner.FallbackTrainer(s.EventTrade, v);
+        var bait = StandIn(v, trainer);
+        PKM? got = null;
+        game.Inspect = pk => got = pk;
+        var original = game.ReadSlotRaw();
+        if (original != null)
+        {
+            var backup = Path.Combine(EventTradeRunner.OutputDir, $"box1slot1-backup-{DateTime.Now:yyyyMMdd-HHmmss}.bin");
+            File.WriteAllBytes(backup, original);
+            Say("Saved what was in box 1 slot 1 (put back at the end): " + Path.GetFileName(backup));
+        }
+        try
+        {
+            while (!ct.IsCancellationRequested && got == null)
+            {
+                var code = fixedCode ?? EventTradeRunner.RandomCode();
+                Status?.Invoke($"Link Trade code {code / 10000:0000} {code % 10000:0000} - offer the Pokémon to look at (nothing is traded)");
+                Say($"Link Trade with code {code / 10000:0000} {code % 10000:0000}: the player offers their Pokémon; ShinyForge reads it and leaves the trade.");
+                var r = game.Trade(bait, code, waitSeconds, ct);
+                if (got == null) Say(r.Message);
+                if (r.Fatal) throw new InvalidOperationException(r.Message);
+            }
+        }
+        finally
+        {
+            try { if (original != null) { game.WriteSlotRaw(original); Say("Box 1 slot 1 is back to what it was."); } }
+            catch (Exception ex) { Say("Couldn't put box 1 slot 1 back: " + ex.Message + " - the backup file is in the Event Trades folder."); }
+        }
+        if (got == null) { Status?.Invoke("Stopped - nothing was looked at."); return; }
+        var seen = new InspectedPokemon(Save(got, v), got);
+        Report(seen, v, viaBoard: false);
+        Status?.Invoke($"Done - {ReceivedPokemon.NameOf(got)} looked at; it never left the player's game.");
+    }
+
+    // ------------------------------------------------------------------------------------------------ shared
+    private void Report(InspectedPokemon seen, GameVersion v, bool viaBoard)
+    {
+        var pk = seen.Pokemon;
+        var legal = PokemonReport.Legal(pk);
+        Say($"Looked at {ReceivedPokemon.NameOf(pk)} (OT {pk.OriginalTrainerName}): " +
+            (legal == true ? "PKHeX says LEGAL." : legal == false ? "PKHeX says NOT LEGAL - see the report." : "PKHeX couldn't check it."));
+        if (viaBoard)
+        {
+            var evo = TradeEvolution.Check(pk, v, botIsGame: false);
+            if (evo.OnPlayer) Say($"⚠ It evolves by trade: when it comes back the console starts evolving it into {evo.IntoName} - press B during the evolution to keep it as it is.");
+        }
+        Inspected?.Invoke(seen);
+    }
+
+    /// <summary>Saves the Pokémon and its report as text in Inspected\Pokémon &lt;game&gt;; returns the Pokémon file.</summary>
+    internal static string Save(PKM pk, GameVersion v)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(Folder, string.Concat($"Pokémon {TradeGames.Name(v)}".Split(Path.GetInvalidFileNameChars())))).FullName;
+        var file = ReceivedPokemon.Unique(dir, $"{DateTime.Now:yyyy-MM-dd HHmm} {ReceivedPokemon.NameOf(pk)}", pk.Extension);
+        File.WriteAllBytes(file, Bytes.PlainParty(pk));
+        try { File.WriteAllText(Path.ChangeExtension(file, ".txt"), PokemonReport.Text(PokemonReport.Of(pk))); }
+        catch (Exception e) { AppPaths.Log("Pokémon inspector: couldn't write the report: " + e.Message); }
+        return file;
+    }
+
+    /// <summary>Common species the stand-in is made of, the first one the game has.</summary>
+    private static readonly Species[] StandIns = { Species.Lechonk, Species.Skwovet, Species.Bidoof, Species.Pidgey, Species.Magikarp, Species.Rattata, Species.Pikachu };
+
+    /// <summary>
+    /// The Pokémon the board offers while it holds the player's: a plain wild Pokémon of the game, made by PKHeX for
+    /// <paramref name="trainer"/> and legal (a console refuses a Pokémon that isn't).
+    /// </summary>
+    internal static PKM StandIn(GameVersion v, ITrainerInfo trainer)
+    {
+        foreach (var sp in StandIns)
+        {
+            try
+            {
+                var blank = EntityBlank.GetBlank(new SimpleTrainerInfo(v));
+                blank.Species = (ushort)sp;
+                blank.Gender = blank.PersonalInfo.Genderless ? (byte)2 : (byte)0;
+                var tr = new SimpleTrainerInfo(v) { OT = trainer.OT, TID16 = trainer.TID16, SID16 = trainer.SID16, Gender = trainer.Gender, Language = trainer.Language };
+                foreach (var enc in EncounterMovesetGenerator.GenerateEncounters(blank, ReadOnlyMemory<ushort>.Empty, v)
+                             .Where(e => e is not MysteryGift && !e.IsEgg && !e.IsShiny).Take(10))
+                {
+                    var pk = enc.ConvertToPKM(tr);
+                    if (pk.IsShiny) continue;
+                    pk.RefreshChecksum();
+                    if (new LegalityAnalysis(pk).Valid) return pk;
+                }
+            }
+            catch (Exception e) { AppPaths.Log($"Pokémon inspector: no stand-in {sp} for {v}: {e.Message}"); }
+        }
+        throw new InvalidOperationException($"PKHeX couldn't make a legal stand-in Pokémon for {TradeGames.Name(v)}.");
+    }
+}

@@ -169,7 +169,12 @@ public sealed class ReceivedPokemonWindow : Window
             _details.Children.Add(Skin.T("Couldn't read this Pokémon's details: " + e.Message, 13, Skin.Bad));
             return;
         }
+        Render(_details, d, pk, Path.GetFileName(file) + "  ·  " + (Path.GetFileName(Path.GetDirectoryName(file)) ?? ""));
+    }
 
+    /// <summary>A Pokémon's details: picture, title and every section as label / value rows (also the Pokémon inspector's report).</summary>
+    internal static void Render(StackPanel into, PokemonDetails d, PKHeX.Core.PKM pk, string caption)
+    {
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         if (d.SpriteSlug is { } slug && HomeVision.References.SpritePng(slug) is { } png)
         {
@@ -190,27 +195,29 @@ public sealed class ReceivedPokemonWindow : Window
             {
                 Skin.T(d.Title + (pk.IsShiny ? "  ★" : ""), 24, pk.IsShiny ? Skin.Gold : Skin.Text, FontWeight.Bold),
                 Skin.T(d.Subtitle, 14, Skin.Accent2),
-                Skin.Small(Path.GetFileName(file) + "  ·  " + (Path.GetFileName(Path.GetDirectoryName(file)) ?? "")),
+                Skin.Small(caption),
             },
         });
-        _details.Children.Add(head);
+        into.Children.Add(head);
 
         foreach (var section in d.Sections)
         {
             var h = Skin.H2(section.Title, section == d.Sections[0] ? Skin.Gold : null);
             h.Margin = new Thickness(0, 14, 0, 2);
-            _details.Children.Add(h);
+            into.Children.Add(h);
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("190,*") };
             for (var i = 0; i < section.Rows.Count; i++)
             {
                 grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
                 var label = Skin.T(section.Rows[i].Label, 13, Skin.Muted);
-                var value = Skin.T(section.Rows[i].Value, 13.5, Skin.Text, section == d.Sections[0] && i == 0 ? FontWeight.SemiBold : FontWeight.Normal);
+                var text = section.Rows[i].Value;
+                var value = Skin.T(text, 13.5, text.StartsWith('✔') ? Skin.Good : text.StartsWith('✖') ? Skin.Bad : Skin.Text,
+                                   section == d.Sections[0] && i == 0 ? FontWeight.SemiBold : FontWeight.Normal);
                 label.Margin = value.Margin = new Thickness(0, 3, 10, 3);
                 Grid.SetRow(label, i); Grid.SetRow(value, i); Grid.SetColumn(value, 1);
                 grid.Children.Add(label); grid.Children.Add(value);
             }
-            _details.Children.Add(grid);
+            into.Children.Add(grid);
         }
     }
 }

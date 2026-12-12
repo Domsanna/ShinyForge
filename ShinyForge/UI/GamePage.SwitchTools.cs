@@ -37,6 +37,10 @@ public sealed partial class GamePage
             var events = new FancyButton("Trade bot", Skin.GlyphSparkle, Skin.PanelHi);
             events.Click += (_, _) => EventTradeWindow.ShowFor(this, _game.Id);
             row.Children.Add(events);
+            // trade a Pokémon to ShinyForge to see everything about it (legal or not, form, size...) and get it back unchanged
+            var inspect = new FancyButton("Pokémon inspector", Skin.GlyphInfo, Skin.PanelHi);
+            inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
+            row.Children.Add(inspect);
         }
         card.Body.Children.Add(row);
     }

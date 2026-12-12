@@ -265,7 +265,7 @@ public sealed class PokemonDetails
     }
 
     /// <summary>The HOME sprite for a Pokémon no living dex spot named: the species (and gender look / shiny) sprite.</summary>
-    private static string? GuessSlug(PKM pk)
+    internal static string? GuessSlug(PKM pk)
     {
         var species = HomeVision.References.SpeciesSlug(pk.Species);
         if (species.Length == 0) return null;

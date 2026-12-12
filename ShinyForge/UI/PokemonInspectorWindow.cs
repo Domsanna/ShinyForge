@@ -1,0 +1,199 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using PKHeX.Core;
+using ShinyForge.Core;
+using ShinyForge.Services;
+using ShinyForge.Services.EventTrade;
+
+namespace ShinyForge.UI;
+
+/// <summary>
+/// The Pokémon inspector: trade a Pokémon to ShinyForge and see everything PKHeX knows about it - legal or not (authentic or
+/// fake), form (Antique / Phony, Alcremie's cream and sweet, Pumpkaboo's size...), size, IVs, origin, ribbons, memories - and
+/// get it back unchanged. Local wireless: a touch trade with the ESP32 board (pokeldn's trade back). Online (sys-botbase):
+/// the offer is read from the trade screen and the trade is left, so nothing is traded. Any PKHeX file can be opened too.
+/// </summary>
+public sealed class PokemonInspectorWindow : Window
+{
+    private static PokemonInspectorWindow? _open;
+
+    /// <summary>One inspector window at a time (the board / sys-botbase can only do one thing at a time).</summary>
+    public static void ShowFor(Control owner, string? gameId)
+    {
+        if (_open is { IsVisible: true }) { _open.Activate(); return; }
+        _open = new PokemonInspectorWindow(gameId);
+        _open.Show(Dialogs.Owner(owner)!);
+    }
+
+    private const string BoardSteps =
+        "1. Press Start - the ESP32 board (pokeldn) waits for a local trade.\n" +
+        "2. On the console: search for a local Link Trade ({0}), and trade the Pokémon to look at for ShinyForge's stand-in.\n" +
+        "3. The report shows up here.\n" +
+        "4. Trade again right away: offer the stand-in, and your own Pokémon comes back - byte for byte the same.\n" +
+        "If it evolves by trade (Haunter, Kadabra, or holding its trade item), give it an Everstone first or press B during the " +
+        "evolution when it comes back.";
+
+    private const string OnlineSteps =
+        "1. Open the game on this Switch (sys-botbase) with your save loaded, then press Start.\n" +
+        "2. On the other console: Link Trade with the code shown, and offer the Pokémon to look at.\n" +
+        "3. ShinyForge reads it from the trade screen and leaves the trade - nothing is traded, it never leaves your game.\n" +
+        "Online needs Nintendo Switch Online on both consoles, and a Switch with custom firmware online risks a ban.";
+
+    private readonly ComboBox _game;
+    private readonly List<GameVersion> _versions = TradeGames.EventGames.ToList();
+    private readonly CheckBox _online;
+    private readonly TextBox _code;
+    private readonly NumericUpDown _wait;
+    private readonly TextBlock _support = Skin.T("", 12), _steps = Skin.T("", 12.5, Skin.Text);
+    private readonly FancyButton _start = new("Start", Skin.GlyphPlay, Skin.Accent);
+    private readonly FancyButton _stop = new("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
+    private readonly TextBlock _status = Skin.T("Not running.", 15, Skin.Gold);
+    private readonly LogView _log = Skin.LogBox(260);
+    private readonly StackPanel _report = new() { Spacing = 6, Margin = new Thickness(18, 14, 18, 18) };
+    private CancellationTokenSource? _cts;
+    private bool _closeConfirmed;
+
+    private PokemonInspectorWindow(string? gameId)
+    {
+        Title = "ShinyForge - Pokémon Inspector";
+        Icon = App.Icon;
+        Width = 1380; Height = 900;
+        MinWidth = 1000; MinHeight = 620;
+        Background = Skin.B(Skin.Bg);
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        var o = AppSettings.Current.EventTrade;
+        var want = gameId != null && TradeGames.FromGameId(gameId) is { } fromPage ? fromPage
+                 : Enum.TryParse<GameVersion>(o.Game, out var saved) ? saved : GameVersion.SW;
+        var names = _versions.Select(v => $"Pokémon {TradeGames.Name(v)}" + (TradeGames.For(v).CanTrade ? "" : "  (can't be traded - open a file instead)")).ToList();
+        _game = Skin.Combo(names, names[Math.Max(0, _versions.IndexOf(want))], 400);
+        _online = Skin.Check("Online through this Switch's sys-botbase (reads the offer, no trade)", o.Online);
+        _code = Skin.Input("", 120);
+        _wait = Skin.Number(20, 300, o.WaitSeconds, 130);
+
+        static TextBlock Head(string t) { var h = Skin.H2(t); h.Margin = new Thickness(0, 12, 0, 4); return h; }
+        static TextBlock Note(string t) { var n = Skin.T(t, 13, Skin.Muted); n.VerticalAlignment = VerticalAlignment.Center; return n; }
+        var openFile = new FancyButton("Open a file...", Skin.GlyphFolder, Skin.PanelHi);
+        ToolTip.SetTip(openFile, "Inspect a PKHeX Pokémon file (any game: .pk9, .pa9, .pk8, .pb8, .pa8, .pb7, .pk7, .pk6 ...).");
+        var folder = new FancyButton("Inspected Pokémon", Skin.GlyphFolder, Skin.PanelHi);
+        ToolTip.SetTip(folder, "A copy of every Pokémon looked at, with its report as a text file (Documents/ShinyForge/Event Trades/Inspected).");
+        _steps.MaxWidth = 500;
+        var left = new StackPanel
+        {
+            Margin = new Thickness(16), Spacing = 4, Width = 530,
+            Children =
+            {
+                Head("Game"), _game, _support,
+                Head("How"), _online,
+                Skin.Wrap(Note("Link Trade code (8 digits, blank = the game's default / random online):"), _code),
+                Skin.Wrap(Note("Wait for a trainer (s, online):"), _wait),
+                _steps,
+                Head("Inspect"), Skin.Wrap(_start, _stop), _status, Skin.Wrap(openFile, folder),
+                _log,
+            },
+        };
+        _log.Height = 260;
+        var right = new Border
+        {
+            Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 16, 16, 16),
+            Child = new ScrollViewer { Content = _report },
+        };
+        var root = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        Grid.SetColumn(right, 1);
+        root.Children.Add(new ScrollViewer { Content = left });
+        root.Children.Add(right);
+        Content = root;
+        _report.Children.Add(Skin.MutedText("Trade a Pokémon to ShinyForge (Start) or open a PKHeX file - its report shows here: legal or not, form, size, IVs, origin, ribbons and more."));
+
+        _game.SelectionChanged += (_, _) => Refill();
+        _online.IsCheckedChanged += (_, _) => Refill();
+        _start.Click += async (_, _) => await StartInspector();
+        _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping..."; };
+        folder.Click += (_, _) => OsInfo.OpenFolder(PokemonInspector.Folder);
+        openFile.Click += async (_, _) =>
+        {
+            if (await Dialogs.PickFile(this, "Choose a Pokémon file", PokemonInspector.Folder,
+                    ("Pokémon files", new[] { "*.pk9", "*.pa9", "*.pk8", "*.pb8", "*.pa8", "*.pb7", "*.pk7", "*.pk6", "*.pk5", "*.pk4", "*.pk3" })) is not { } f) return;
+            if (ReceivedPokemon.Read(f) is { } pk) Show(pk, Path.GetFileName(f));
+            else { _report.Children.Clear(); _report.Children.Add(Skin.T("PKHeX can't read this file as a Pokémon.", 13, Skin.Bad)); }
+        };
+        Closing += async (_, e) =>
+        {
+            if (_cts == null || _closeConfirmed) return;
+            e.Cancel = true;
+            if (!await Dialogs.YesNo(this, "The inspector is running - if a Pokémon was traded to the board and not back yet, " +
+                                           "it stays saved as a file only. Stop it and close?", Title!)) return;
+            _cts?.Cancel();
+            _closeConfirmed = true;
+            Close();
+        };
+        RunningParts.Register(this, () => _cts != null ? "The Pokémon inspector" : null, () => _cts?.Cancel());
+        Closed += (_, _) => { RunningParts.Unregister(this); if (_open == this) _open = null; };
+        Refill();
+    }
+
+    private GameVersion Version => _game.SelectedIndex >= 0 ? _versions[_game.SelectedIndex] : GameVersion.SW;
+
+    private void Refill()
+    {
+        var online = _online.IsChecked == true;
+        var cant = PokemonInspector.CantInspect(Version, online);
+        _support.Text = cant == null ? "✔ " + TradeGames.For(Version).Note : "✖ " + cant;
+        _support.Foreground = Skin.B(cant == null ? Skin.Good : Skin.Warn);
+        var host = BoardDistributor.HostFor(Version);
+        _steps.Text = online ? OnlineSteps : string.Format(BoardSteps, host?.ConsoleSteps.TrimEnd('.') ?? "");
+        _wait.IsEnabled = online;
+        _start.IsEnabled = cant == null && _cts == null;
+    }
+
+    private void Say(string line) => Dialogs.Ui(() => _log.Append(line));
+
+    private void Show(PKM pk, string caption)
+    {
+        _report.Children.Clear();
+        try { ReceivedPokemonWindow.Render(_report, PokemonReport.Of(pk), pk, caption); }
+        catch (Exception e) { _report.Children.Add(Skin.T("Couldn't read this Pokémon: " + e.Message, 13, Skin.Bad)); }
+    }
+
+    private async Task StartInspector()
+    {
+        var online = _online.IsChecked == true;
+        var code = (_code.Text ?? "").Trim();
+        if (code.Length > 0 && EventTradeRunner.ParseCode(code) == null)
+        {
+            await Dialogs.Info(this, "The Link Trade code must have 8 digits (or leave it blank).", Title!);
+            return;
+        }
+        if (online && !await IpPrompt.EnsureSwitch(this)) return;
+        if (online && HuntService.IsPythonHuntRunning())
+        {
+            await Dialogs.Info(this, "A shiny hunt is using the Switch right now - stop it before starting the inspector.", Title!);
+            return;
+        }
+        var v = Version;
+        var inspector = new PokemonInspector();
+        inspector.Log += Say;
+        inspector.Status += s => Dialogs.Ui(() => _status.Text = s);
+        inspector.Inspected += seen => Dialogs.Ui(() => Show(seen.Pokemon, Path.GetFileName(seen.File)));
+        _cts = new CancellationTokenSource();
+        _start.IsEnabled = false;
+        _stop.IsEnabled = true;
+        _log.Clear();
+        try { await inspector.RunAsync(v, online, code, (int)(_wait.Value ?? 60), _cts.Token); }
+        catch (OperationCanceledException) { _status.Text = "Stopped."; }
+        catch (Exception e)
+        {
+            Say("Stopped: " + e.Message);
+            _status.Text = "Stopped: " + e.Message;
+            HealthMonitor.Report(PokemonInspector.Feature, HealthState.Error, e.Message);
+        }
+        finally
+        {
+            _cts?.Dispose();
+            _cts = null;
+            _stop.IsEnabled = false;
+            Refill();
+        }
+    }
+}
