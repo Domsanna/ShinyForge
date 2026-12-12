@@ -3323,9 +3323,17 @@ if (tests.Contains("huntprofiles"))
                       $"a running hunt with no profile gets one from the log: target {auto.Target}, {n:N0} encounters since the last shiny, start date and hunting time filled in");
                 Check(HuntProfiles.AutoStart(lg) == null, "with an active hunt nothing new is made");
                 HuntProfiles.Pause(auto.Id);
-                var again = HuntProfiles.AutoStart(fr);
+                var again = HuntProfiles.AutoStart(lg);
                 Check(again?.Id == auto.Id && again.State == HuntState.Active && HuntProfiles.All.Count == 1,
-                      "starting the same Pokémon's hunt again (even from FireRed) continues the paused hunt instead of making a new one");
+                      "starting the same Pokémon's hunt again continues the paused hunt instead of making a new one");
+                // the bot now hunts the other game of the pair: the hunt follows it (live 2026-12-12: Sword hunting showed "(Shield)")
+                var other = HuntProfiles.AutoStart(fr);
+                Check(other != null && other.GameId == fr.Id && other.Name.Contains(fr.Title) && HuntProfiles.ActiveFor(lg)?.Id == other.Id
+                      && HuntProfiles.Get(auto.Id)!.State == HuntState.Paused,
+                      "when the shared bot hunts the other game, that game's hunt takes over and the first one is paused");
+                var back = HuntProfiles.AutoStart(lg);
+                Check(back?.Id == auto.Id && HuntProfiles.Get(other!.Id)!.State == HuntState.Paused && HuntProfiles.All.Count == 2,
+                      "switching back continues the first game's paused hunt, not the other game's");
                 var t0 = HuntProfiles.Get(auto.Id)!.Seconds;
                 HuntProfiles.Tick(_ => true, () => new[] { lg });
                 Thread.Sleep(1200);

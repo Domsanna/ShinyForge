@@ -133,10 +133,14 @@ public sealed partial class GamePage
     {
         if (_profileLabel == null) return;
         var p = HuntProfiles.ActiveFor(_game);
+        // games sharing a bot share one active hunt: another game's hunt is never shown as this game's
         var text = p == null
             ? "No active hunt profile for this game - Hunt profiles keeps a timer and the encounters of each hunt."
+            : p.GameId != _game.Id
+            ? $"No active hunt for {_game.Title} - one starts by itself when the bot hunts {_game.Title}. " +
+              $"(The bot's active hunt is \"{p.Name}\" in {p.GameTitle}.)"
             : $"⏱ {p.Name}: {HuntProfiles.Format(p.Time)} hunting" + (p.Started is { } s ? $" since {s:yyyy-MM-dd}" : "") +
-              (p.GameId != _game.Id ? $" ({p.GameTitle})" : "") + (p.TimerRunning ? " - timer running" : "");
+              (p.TimerRunning ? " - timer running" : "");
         if (_profileLabel.Text != text) _profileLabel.Text = text;
     }
 

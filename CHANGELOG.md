@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.6
+
+### Fixed
+- **The hunt always names the game being hunted.** Sword / Shield (and FireRed / LeafGreen, Let's Go Pikachu / Eevee, BD / SP) share one bot and so one active hunt. Starting the bot in Sword after a hunt had begun in Shield kept showing "Shiny hunt (Shield)", and that hunt's timer stopped counting. Now the game that is really being hunted takes over: the other game's hunt is paused, and that game's own paused hunt continues (or a new one starts from its encounter log). A game's page no longer shows the other game's hunt as its own: it says the bot's active hunt is in the other game.
+
 ## 2.5.5
 
 ### Added

@@ -214,14 +214,16 @@ public static class HuntProfiles
     }
 
     /// <summary>
-    /// A bot is hunting a game that has no active hunt: the hunt is found by itself. A paused hunt of that game whose target is
+    /// A bot is hunting a game that has no active hunt of its own: the hunt is found by itself. Games that share a bot (Sword /
+    /// Shield, FireRed / LeafGreen...) share one active hunt, so when the bot now hunts the other game, that game's hunt takes
+    /// over and the other one is paused - the hunt always names the game being hunted. A paused hunt of that game whose target is
     /// the PokÃ©mon being hunted is made active again; otherwise a new one is made from the encounter log - its target (the
     /// PokÃ©mon met most since the last shiny), start (the first encounter since the last shiny), encounters and the time
     /// already spent hunting all come from the log. Returns the hunt, or null.
     /// </summary>
     public static HuntProfile? AutoStart(Game game)
     {
-        if (ActiveFor(game) != null) return null;
+        if (ActiveFor(game) is { } active && active.GameId == game.Id) return null;
         var group = BotGroup(game);
         List<EncounterRow> phase = new();
         if (HuntStats.SourceFor(game) is { } src)
@@ -238,10 +240,10 @@ public static class HuntProfiles
         var target = recent != null && recent.Count() >= phase.TakeLast(100).Count() * 0.6 ? recent.Key
             : AppSettings.Current.For(game.Id).StopTargets.FirstOrDefault() is { } t && t.Species > 0 ? PKHeX.Core.SpeciesName.GetSpeciesName(t.Species, 2) : "";
 
-        // a paused hunt of this bot for the same PokÃ©mon (same game, or the other FireRed / LeafGreen) comes back
-        var paused = All.Where(p => p.State == HuntState.Paused && BotGroup(p.Game) == group &&
-                                    (target.Length > 0 ? Collection.Normalize(p.Target) == Collection.Normalize(target) : p.GameId == game.Id))
-                        .OrderByDescending(p => p.GameId == game.Id).ThenByDescending(p => p.Segments.LastOrDefault()?.To ?? p.Created).FirstOrDefault();
+        // a paused hunt of this game for the same PokÃ©mon comes back (never one of the other game sharing the bot)
+        var paused = All.Where(p => p.State == HuntState.Paused && p.GameId == game.Id &&
+                                    (target.Length == 0 || Collection.Normalize(p.Target) == Collection.Normalize(target)))
+                        .OrderByDescending(p => p.Segments.LastOrDefault()?.To ?? p.Created).FirstOrDefault();
         if (paused != null)
         {
             Activate(paused.Id);
