@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.5.5
+
+### Added
+- **ldn_mitm for Atmosphère 1.12.3.** The WiFi fix (ldn_mitm) now installs on Switches updated to Atmosphère 1.12.3 (firmware 23.6.0 support). ShinyForge's own build, made from ldn_mitm's source with Atmosphère 1.12.3's libraries and the same HID fix as the 1.12.2 build.
+
 ## 2.5.4
 
 ### Added
