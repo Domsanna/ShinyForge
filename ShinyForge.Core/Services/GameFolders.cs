@@ -95,11 +95,19 @@ public static class GameFolders
 
     /// <summary>
     /// Writes a Pokémon the way PKHeX exports one: PKHeX's own file name ("0118 - Goldeen - 252807DBF5D5.pb8"), decrypted.
-    /// The same Pokémon already there is not written twice. Returns the file.
+    /// The same file already there is not written twice. With <paramref name="replaceSame"/> an older copy of the same Pokémon
+    /// (same encryption constant and PID - even one since evolved, or saved under another file type) is replaced by this one;
+    /// <paramref name="removed"/> hears each file taken out. Returns the file.
     /// </summary>
-    public static string SavePokemon(PKM pk, string dir)
+    public static string SavePokemon(PKM pk, string dir, bool replaceSame = false, Action<string>? removed = null)
     {
         var data = Bytes.PlainParty(pk);
+        if (replaceSame)
+            foreach (var old in SameIn(dir, pk))
+            {
+                try { File.Delete(old); removed?.Invoke(old); }
+                catch (Exception e) { AppPaths.Log($"Couldn't replace {Path.GetFileName(old)}: {e.Message}"); }
+            }
         var name = string.Concat(EntityFileNamer.GetName(pk).Split(Path.GetInvalidFileNameChars()));
         var file = Path.Combine(dir, $"{name}.{pk.Extension}");
         for (var n = 2; File.Exists(file); n++)
@@ -109,5 +117,20 @@ public static class GameFolders
         }
         File.WriteAllBytes(file, data);
         return file;
+    }
+
+    /// <summary>The Pokémon files in <paramref name="dir"/> holding the same Pokémon (same encryption constant and PID).</summary>
+    public static List<string> SameIn(string dir, PKM pk)
+    {
+        var found = new List<string>();
+        if (!Directory.Exists(dir)) return found;
+        foreach (var f in Directory.EnumerateFiles(dir))
+        {
+            var ext = Path.GetExtension(f).ToLowerInvariant();
+            if (ext.Length < 4 || ext[1] is not ('p' or 'c' or 'x' or 'b') || ext.EndsWith(".txt") || !char.IsDigit(ext[^1])) continue;   // .pk9 .pb8 .pa8 .ck3 .xk3 .bk4...
+            if (ReceivedPokemon.Read(f) is { Species: > 0 } other && other.EncryptionConstant == pk.EncryptionConstant && other.PID == pk.PID)
+                found.Add(f);
+        }
+        return found;
     }
 }

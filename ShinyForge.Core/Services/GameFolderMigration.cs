@@ -192,9 +192,37 @@ public static class GameFolderMigration
     {
         Directory.CreateDirectory(m.To);
         var reports = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // old name -> new name (no extension)
-        foreach (var f in Directory.EnumerateFiles(m.From).Where(f => !f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)).ToList())
+        var inspected = m.What == "inspected Pokémon";
+        var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // older inspections whose report goes too
+        // oldest first, so a newer look at the same Pokémon replaces an older one (inspected Pokémon only)
+        foreach (var f in Directory.EnumerateFiles(m.From).Where(f => !f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)).OrderBy(File.GetLastWriteTimeUtc).ToList())
         {
             var pk = ReceivedPokemon.Read(f);
+            if (inspected && pk != null)
+            {
+                var newer = false;
+                foreach (var same in GameFolders.SameIn(m.To, pk))
+                {
+                    if (File.GetLastWriteTimeUtc(same) > File.GetLastWriteTimeUtc(f)) { newer = true; continue; }
+                    try
+                    {
+                        File.Delete(same);
+                        var rep = Path.Combine(m.To, "Reports", Path.GetFileNameWithoutExtension(same) + ".txt");
+                        if (File.Exists(rep)) File.Delete(rep);
+                        lines.Add($"   {same}: replaced by the newer look at the same Pokémon, {f}");
+                        // moved earlier in this run: its report (still in the old folder) goes too
+                        foreach (var k in reports.Where(r => r.Value.Equals(Path.GetFileNameWithoutExtension(same), StringComparison.OrdinalIgnoreCase)).Select(r => r.Key).ToList())
+                        { reports.Remove(k); skipped.Add(k); }
+                    }
+                    catch (Exception e) { lines.Add($"   couldn't replace {same}: {e.Message}"); }
+                }
+                if (newer)
+                {
+                    try { File.Delete(f); lines.Add($"   {f}: a newer look at the same Pokémon is already in {m.To}"); skipped.Add(Path.GetFileNameWithoutExtension(f)); }
+                    catch (Exception e) { lines.Add($"   couldn't remove {f}: {e.Message}"); failed++; }
+                    continue;
+                }
+            }
             var name = pk != null ? string.Concat(EntityFileNamer.GetName(pk).Split(Path.GetInvalidFileNameChars())) : Path.GetFileNameWithoutExtension(f);
             var now = MoveFile(f, Path.Combine(m.To, name + Path.GetExtension(f)), lines);
             if (now == null) { failed++; continue; }
@@ -204,6 +232,7 @@ public static class GameFolderMigration
         foreach (var t in Directory.EnumerateFiles(m.From, "*.txt").ToList())
         {
             var old = Path.GetFileNameWithoutExtension(t);
+            if (skipped.Contains(old)) { try { File.Delete(t); } catch { } continue; }
             var to = Path.Combine(m.To, "Reports", (reports.TryGetValue(old, out var n) ? n : old) + ".txt");
             if (MoveFile(t, to, lines) != null) files++; else failed++;
         }

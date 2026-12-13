@@ -5370,6 +5370,10 @@ if (tests.Contains("gamefolders"))
     Put(@"Event Trades\Received\Pokémon Scarlet\Sinistea (Antique).pk9", File.ReadAllBytes(svFile));
     Put(@"Event Trades\Inspected\Pokémon Brilliant Diamond\2026-12-12 1632 Bidoof.pb8", Bytes.PlainParty(bd));
     Put(@"Event Trades\Inspected\Pokémon Brilliant Diamond\2026-12-12 1632 Bidoof.txt", "report"u8.ToArray());
+    // an older look at the same Bidoof (another name): only the newest is kept
+    Put(@"Event Trades\Inspected\Pokémon Brilliant Diamond\2026-12-12 1500 Bidoof.pb8", Bytes.PlainParty(bd));
+    Put(@"Event Trades\Inspected\Pokémon Brilliant Diamond\2026-12-12 1500 Bidoof.txt", "older report"u8.ToArray());
+    File.SetLastWriteTimeUtc(Path.Combine(oldDir, @"Event Trades\Inspected\Pokémon Brilliant Diamond\2026-12-12 1500 Bidoof.pb8"), DateTime.UtcNow.AddHours(-2));
     var playerOld = Path.Combine(oldDir, @"Event Trades\Pokedex trade\VL\player 20261201 Lechonk.pk9");
     Put(@"Event Trades\Pokedex trade\VL\player 20261201 Lechonk.pk9", new byte[] { 8 });
     Put(@"Event Trades\Pokedex trade\VL\progress.json", System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { Given = 3, PlayerFile = playerOld })));
@@ -5408,8 +5412,10 @@ if (tests.Contains("gamefolders"))
             "Checkpoint copies went to Save backups, their HOME export to HOME exports");
         Check(Directory.GetFiles(N("Pokemon Scarlet", "Received Pokémon")).Length == 1, "the received Sinistea already there wasn't copied twice");
         var bdName = string.Concat(EntityFileNamer.GetName(bd).Split(Path.GetInvalidFileNameChars()));
-        Check(File.Exists(N("Pokemon Brilliant Diamond", "Inspected Pokémon", bdName + ".pb8")) && File.Exists(N("Pokemon Brilliant Diamond", "Inspected Pokémon", "Reports", bdName + ".txt")),
-            $"inspected Pokémon renamed like PKHeX ({bdName}.pb8), its report in Reports under the same name");
+        Check(File.Exists(N("Pokemon Brilliant Diamond", "Inspected Pokémon", bdName + ".pb8")) && File.Exists(N("Pokemon Brilliant Diamond", "Inspected Pokémon", "Reports", bdName + ".txt"))
+              && Directory.GetFiles(N("Pokemon Brilliant Diamond", "Inspected Pokémon")).Length == 1 && File.ReadAllText(N("Pokemon Brilliant Diamond", "Inspected Pokémon", "Reports", bdName + ".txt")) == "report"
+              && Directory.GetFiles(N("Pokemon Brilliant Diamond", "Inspected Pokémon", "Reports")).Length == 1,
+            $"inspected Pokémon renamed like PKHeX ({bdName}.pb8), its report in Reports under the same name; of two looks at it only the newest is kept");
         var progress = File.ReadAllText(N("Pokemon Violet", "Pokédex trade", "progress.json"));
         Check(File.Exists(N("Pokemon Violet", "Pokédex trade", "player 20261201 Lechonk.pk9")) && progress.Contains(System.Text.Json.JsonSerializer.Serialize(N("Pokemon Violet", "Pokédex trade", "player 20261201 Lechonk.pk9"))[1..^1]),
             "Pokédex trade moved and its progress.json points at the moved player file");
@@ -5515,6 +5521,16 @@ if (tests.Contains("inspector"))
             $"copy saved like a PKHeX export in the game's folder: {Path.Combine("Pokemon Violet", GameFolders.Inspected, Path.GetFileName(saved))} (report in Reports)");
         Check(PokemonInspector.Save(sv, GameVersion.VL) == saved && Directory.GetFiles(Path.GetDirectoryName(saved)!, Path.GetFileNameWithoutExtension(saved) + "*").Length == 1,
             "the same Pokémon saved again is not copied twice");
+        // a newer look at the same Pokémon (same EC + PID: levelled up here, and an old copy under another name) replaces the older ones
+        var insDir = Path.GetDirectoryName(saved)!;
+        File.WriteAllBytes(Path.Combine(insDir, "old copy.pk8"), File.ReadAllBytes(saved));   // e.g. a copy saved under the wrong file type
+        File.WriteAllText(Path.Combine(insDir, "Reports", "old copy.txt"), "old report");
+        var later = sv.Clone(); later.CurrentLevel = (byte)Math.Min(100, sv.CurrentLevel + 5); later.RefreshChecksum();
+        var resaved = PokemonInspector.Save(later, GameVersion.VL);
+        var sameLeft = GameFolders.SameIn(insDir, sv);
+        Check(sameLeft.Count == 1 && sameLeft[0] == resaved && ReceivedPokemon.Read(resaved)!.CurrentLevel == later.CurrentLevel
+              && !File.Exists(Path.Combine(insDir, "Reports", "old copy.txt")) && File.Exists(Path.Combine(insDir, "Reports", Path.GetFileNameWithoutExtension(resaved) + ".txt")),
+            $"a newer look at the same Pokémon replaces the older copies and their reports (left: {Path.GetFileName(resaved)}, level {later.CurrentLevel})");
         Check(GameFolders.Name(GameFolders.GameOf(GameVersion.BD)) == "Pokemon Brilliant Diamond" && GameFolders.Name(GameFolders.GameOf(GameVersion.PLA)) == "Pokemon Legends Arceus"
               && GameFolders.Name(GameFolders.GameOf(GameVersion.FR)) == "Pokemon FireRed (Switch)" && GameFolders.Name(GameCatalog.All.First(g => g.Title == "FireRed")) == "Pokemon FireRed",
             "master folder names: Pokemon Brilliant Diamond, Pokemon Legends Arceus, Pokemon FireRed (Switch) vs Pokemon FireRed");

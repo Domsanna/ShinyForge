@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.6.3
+
+### Changed
+- **Pokémon inspector keeps only the newest look at each Pokémon.** Looking at a Pokémon again replaces its older copy and report in the game's Inspected Pokémon folder, even when it has evolved since or was saved under another file type (same encryption constant and PID). Moving an older version's inspected Pokémon follows the same rule.
+
 ## 2.6.2
 
 ### Changed

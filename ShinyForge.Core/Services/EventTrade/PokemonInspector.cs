@@ -186,10 +186,13 @@ public sealed class PokemonInspector
     internal static string Save(PKM pk, GameVersion v)
     {
         var dir = Folder(v);
-        var file = GameFolders.SavePokemon(pk, dir);
+        var reports = Path.Combine(dir, "Reports");
+        // the newest look at a Pokémon replaces an older one (and its report)
+        var file = GameFolders.SavePokemon(pk, dir, replaceSame: true,
+            removed: old => { try { File.Delete(Path.Combine(reports, Path.GetFileNameWithoutExtension(old) + ".txt")); } catch { } });
         try
         {
-            var reports = Directory.CreateDirectory(Path.Combine(dir, "Reports")).FullName;
+            Directory.CreateDirectory(reports);
             File.WriteAllText(Path.Combine(reports, Path.GetFileNameWithoutExtension(file) + ".txt"), PokemonReport.Text(PokemonReport.Of(pk)));
         }
         catch (Exception e) { AppPaths.Log("Pokémon inspector: couldn't write the report: " + e.Message); }
