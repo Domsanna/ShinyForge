@@ -28,11 +28,12 @@ public sealed class PokemonInspectorWindow : Window
 
     private const string BoardSteps =
         "1. Press Start - the ESP32 board (pokeldn) waits for a local trade.\n" +
-        "2. On the console: search for a local Link Trade ({0}), and trade the Pokémon to look at for ShinyForge's stand-in.\n" +
-        "3. The report shows up here.\n" +
-        "4. Trade again right away: offer the stand-in, and your own Pokémon comes back - byte for byte the same.\n" +
-        "If it evolves by trade (Haunter, Kadabra, or holding its trade item), give it an Everstone first or press B during the " +
-        "evolution when it comes back.";
+        "2. On the console: search for a local Link Trade ({0}) and pick the Pokémon to look at - don't confirm the trade.\n" +
+        "3. The report shows up here as soon as the console shows it to the board.\n" +
+        "4. Press B on the console to back out: nothing is traded, so nothing changes or evolves. Pick another one to look at it too, " +
+        "then press Stop.\n" +
+        "If you confirm a trade anyway, you get ShinyForge's stand-in: trade again right away offering it, and your own Pokémon " +
+        "comes back byte for byte (a trade evolution then starts evolving - press B).";
 
     private const string OnlineSteps =
         "1. Open the game on this Switch (sys-botbase) with your save loaded, then press Start.\n" +

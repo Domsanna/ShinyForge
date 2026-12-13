@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.6.1
+
+### Changed
+- **Pokémon inspector: look without trading through the board.** Pick the Pokémon on the console's trade screen and its report shows up right away (pokeldn's *save shown*), then press B to back out - nothing is traded, so nothing changes and nothing evolves (in 2.6.0 a Pumpkaboo looked at in Legends: Z-A came back and evolved into Gourgeist). Several Pokémon can be looked at in one go. Confirming a trade anyway still works the old way: the stand-in, then the trade back.
+
 ## 2.6.0
 
 ### Added

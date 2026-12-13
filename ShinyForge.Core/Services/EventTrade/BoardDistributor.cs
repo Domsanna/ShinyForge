@@ -33,6 +33,13 @@ internal sealed class BoardDistributor
     /// kept, or null to leave it in the staging folder. Default: kept in Received under the Pokémon's name.
     /// </summary>
     public Func<string, PKM?, bool, string?>? Keep { get; init; }
+    /// <summary>
+    /// pokeldn's --save-shown: every Pokémon the console shows on the trade screen is written into this folder before any trade
+    /// is confirmed (the Pokémon inspector reads it there, so the player can back out). Only used when the installed pokeldn has it.
+    /// </summary>
+    public string? ShownDir { get; init; }
+    /// <summary>Called about once a second while a session runs, and once after it (the inspector looks for shown files).</summary>
+    public Action? Tick { get; init; }
 
     /// <summary>How pokeldn's trade host for a game takes its offers, code and received Pokémon.</summary>
     internal sealed record Host(string Tool, string OfferFlag, string? MoreFlag, string? CodeFlag, string? DefaultCode, string ReceivedFlag,
@@ -268,6 +275,7 @@ internal sealed class BoardDistributor
             if (code != null) { psi.ArgumentList.Add(host.CodeFlag); psi.ArgumentList.Add(code); }
         }
         if (Touch) psi.ArgumentList.Add("--trade-back");
+        if (ShownDir != null && SupportsSaveShown(exe, host)) { psi.ArgumentList.Add("--save-shown"); psi.ArgumentList.Add(ShownDir); }
         psi.ArgumentList.Add("--seconds"); psi.ArgumentList.Add(seconds.ToString());
         psi.ArgumentList.Add(host.ReceivedFlag); psi.ArgumentList.Add(received);
         psi.Environment["POKELDN_MANAGED_RUN"] = "1";   // closing stdin stops it cleanly (pokeldn.app.runner)
@@ -331,6 +339,7 @@ internal sealed class BoardDistributor
             {
                 if (ct.WaitHandle.WaitOne(1000)) break;
                 Count();
+                Tick?.Invoke();
                 // The last trade: pokeldn's "trade complete" comes when the Pokémon are swapped, but the console still plays the trade
                 // animation and saves (about 30 s). Stopping the board then cuts the console off mid-trade and it shows a
                 // communication error. The queue only held the trades that were left, so pokeldn closes by itself once the console
@@ -347,6 +356,7 @@ internal sealed class BoardDistributor
             Stop(p);
         }
         Count();
+        Tick?.Invoke();
         // anything past the queue is kept too, then the staging files go (a file that couldn't be kept stays for the next Organize)
         var staged = ReceivedFiles(received, host);
         foreach (var f in staged.Skip(files)) if ((Keep != null ? Keep(f, null, true) : ReceivedPokemon.Store(f, null, _v)) == null) notKept.Add(f);
@@ -361,6 +371,14 @@ internal sealed class BoardDistributor
         var script = Path.Combine(Path.GetDirectoryName(exe)!, "_internal", "bin", host.Tool.Replace('-', '_') + ".py");
         try { return !File.Exists(script) || File.ReadAllText(script).Contains("trade_back.add_arguments"); }
         catch { return true; }   // can't tell: let pokeldn itself answer
+    }
+
+    /// <summary>Whether the installed pokeldn's trade host for the game takes --save-shown (the Pokémon the console shows, traded or not).</summary>
+    internal static bool SupportsSaveShown(string exe, Host host)
+    {
+        var script = Path.Combine(Path.GetDirectoryName(exe)!, "_internal", "bin", host.Tool.Replace('-', '_') + ".py");
+        try { return File.Exists(script) && File.ReadAllText(script).Contains("save_shown"); }
+        catch { return false; }
     }
 
     /// <summary>The files the host wrote for the Pokémon it received, in trade order.</summary>

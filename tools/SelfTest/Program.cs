@@ -5412,6 +5412,24 @@ if (tests.Contains("inspector"))
         var saved = PokemonInspector.Save(sv, GameVersion.VL);
         Check(File.Exists(saved) && File.Exists(Path.ChangeExtension(saved, ".txt")) && ReceivedPokemon.Read(saved)?.EncryptionConstant == sv.EncryptionConstant
               && saved.Contains(Path.Combine("Inspected", "Pokémon Violet")), $"copy + report saved: {Path.GetFileName(saved)}");
+        // look without trading: pokeldn's --save-shown files are read once each (a file shown again, a half-written file are skipped)
+        var shownDir = Directory.CreateDirectory(Path.Combine(work, "inspector-shown")).FullName;
+        File.WriteAllText(Path.Combine(shownDir, "old-session.pk9"), "left over");
+        var watcher = new PokemonInspector.ShownWatcher(shownDir, GameVersion.VL);
+        Check(Directory.GetFiles(shownDir).Length == 0, "a new session starts with an empty shown folder");
+        File.WriteAllBytes(Path.Combine(shownDir, $"sv-{sv.EncryptionConstant:x8}.pk9"), Bytes.PlainParty(sv));
+        File.WriteAllBytes(Path.Combine(shownDir, "sv-half.pk9"), Bytes.PlainParty(sv)[..40]);
+        var shownFile = Path.Combine(shownDir, $"sv-{sv.EncryptionConstant:x8}.pk9");
+        var first = watcher.Poll();
+        var idle = watcher.Poll();                                   // nothing rewritten: nothing to show
+        File.WriteAllBytes(shownFile, Bytes.PlainParty(sv));          // the cursor back on it
+        File.SetLastWriteTimeUtc(shownFile, DateTime.UtcNow.AddSeconds(5));
+        var second = watcher.Poll();
+        var inspectedFiles = Directory.GetFiles(Path.GetDirectoryName(first.FirstOrDefault().Seen?.File ?? shownDir)!).Length;
+        Check(first.Count == 1 && !first[0].Again && first[0].Seen.Pokemon.EncryptionConstant == sv.EncryptionConstant && File.Exists(first[0].Seen.File)
+              && idle.Count == 0 && second.Count == 1 && second[0].Again && second[0].Seen.File == first[0].Seen.File
+              && watcher.Count == 1 && inspectedFiles == Directory.GetFiles(Path.GetDirectoryName(first[0].Seen.File)!).Length,
+            $"shown Pokémon saved once ({Path.GetFileName(first.FirstOrDefault().Seen?.File ?? "")}); shown again: shown again, no new copy; half-written: skipped");
     }
     finally { EventTradeRunner.OutputDirOverride = null; }
     Check(PokemonInspector.CantInspect(GameVersion.VL, false) == null && PokemonInspector.CantInspect(GameVersion.VL, true) == null

@@ -49,22 +49,37 @@ public sealed class PokemonInspector
         var trainer = EventTradeRunner.FallbackTrainer(AppSettings.Current.EventTrade, v);
         var bait = StandIn(v, trainer);
         var baitName = TradeEvolutionInfo.SpeciesName(bait.Species);
-        Say($"Stand-in for the trade: {baitName} (level {bait.CurrentLevel}, legal). The player gets it for a moment and trades it back.");
+        Say($"Stand-in on the trade screen: {baitName} (level {bait.CurrentLevel}, legal) - only traded if the player confirms a trade.");
         var o = new EventTradeOptions { TouchTrade = true, MaxTrades = 1, LgpeCode = AppSettings.Current.EventTrade.LgpeCode };
         InspectedPokemon? theirs = null;
         var back = false;
+        // pokeldn writes what the console shows on the trade screen here, before anything is confirmed: look, then back out
+        var shown = new ShownWatcher(Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, ".shown")).FullName, v);
         var board = new BoardDistributor(o, v, code, Say, s => Status?.Invoke(s), _ => { })
         {
             Grace = TimeSpan.FromMinutes(10),
+            ShownDir = shown.Dir,
+            Tick = () =>
+            {
+                foreach (var (seen, again) in shown.Poll())
+                {
+                    if (again) Inspected?.Invoke(seen);   // the cursor went back to one already looked at: show it, no new copy
+                    else Report(seen, v, viaBoard: false);
+                    Status?.Invoke($"Looked at {ReceivedPokemon.NameOf(seen.Pokemon)} - press B on the console to back out: nothing is traded. " +
+                                   "Pick another Pokémon to look at it too, or press Stop when you're done.");
+                }
+            },
             Keep = (file, pk, isBack) =>
             {
                 pk ??= ReceivedPokemon.Read(file);
                 if (!isBack)
                 {
                     if (pk == null) { Say("PKHeX can't read what arrived - it stays in the staging folder."); return null; }
-                    var saved = Save(pk, v);
+                    var looked = shown.Seen(pk);
+                    var saved = looked?.File ?? Save(pk, v);
                     theirs = new InspectedPokemon(saved, pk);
-                    Report(theirs, v, viaBoard: true);
+                    if (looked == null) Report(theirs, v, viaBoard: true);
+                    Say($"The player confirmed the trade - ShinyForge has their {ReceivedPokemon.NameOf(pk)} now; the board offers it back.");
                     var evo = TradeEvolution.Check(pk, v, botIsGame: false);
                     Status?.Invoke($"Got the player's {ReceivedPokemon.NameOf(pk)} - trade again on the console to get it back (offer the {baitName})." +
                                    (evo.OnPlayer ? $"\n⚠ It evolves by trade: when it comes back, PRESS B as soon as it starts evolving into {evo.IntoName}, or it won't be the same Pokémon." : ""));
@@ -83,7 +98,11 @@ public sealed class PokemonInspector
             },
         };
         board.RunWith(new TradeOffer($"{baitName} (ShinyForge's stand-in)", "Pokémon inspector stand-in", "inspector stand-in", bait), ct);
-        if (theirs == null) { Status?.Invoke("Stopped - nothing was traded."); return; }
+        if (theirs == null)
+        {
+            Status?.Invoke(shown.Count > 0 ? $"Done - looked at {shown.Count} Pokémon, nothing was traded." : "Stopped - nothing was shown or traded.");
+            return;
+        }
         if (!back)
         {
             Say($"⚠ The trade back didn't happen: ShinyForge still has the player's {ReceivedPokemon.NameOf(theirs.Pokemon)} (saved as {theirs.File}) and the player has the {baitName}. " +
@@ -167,6 +186,46 @@ public sealed class PokemonInspector
         try { File.WriteAllText(Path.ChangeExtension(file, ".txt"), PokemonReport.Text(PokemonReport.Of(pk))); }
         catch (Exception e) { AppPaths.Log("Pokémon inspector: couldn't write the report: " + e.Message); }
         return file;
+    }
+
+    /// <summary>
+    /// The files pokeldn's --save-shown writes (named by encryption constant; a Pokémon shown again - the console's cursor
+    /// back on it - rewrites its file): <see cref="Poll"/> hands back each file written since the last poll, oldest first, so
+    /// the last one is where the cursor is. A new Pokémon is saved once with its report; one shown again comes back as Again.
+    /// </summary>
+    internal sealed class ShownWatcher
+    {
+        private readonly GameVersion _v;
+        private readonly Dictionary<uint, InspectedPokemon> _seen = new();
+        private readonly Dictionary<string, DateTime> _written = new();
+        public string Dir { get; }
+        public int Count => _seen.Count;
+
+        public ShownWatcher(string dir, GameVersion v)
+        {
+            (Dir, _v) = (dir, v);
+            foreach (var f in Directory.EnumerateFiles(dir)) try { File.Delete(f); } catch { }   // last session's
+        }
+
+        /// <summary>The copy of a Pokémon already looked at (same encryption constant and PID), or null.</summary>
+        public InspectedPokemon? Seen(PKM pk) =>
+            _seen.TryGetValue(pk.EncryptionConstant, out var s) && s.Pokemon.PID == pk.PID ? s : null;
+
+        public List<(InspectedPokemon Seen, bool Again)> Poll()
+        {
+            var found = new List<(InspectedPokemon, bool)>();
+            foreach (var (f, at) in Directory.EnumerateFiles(Dir).Select(f => (f, File.GetLastWriteTimeUtc(f))).OrderBy(x => x.Item2))
+            {
+                if (_written.TryGetValue(f, out var was) && was == at) continue;
+                if (ReceivedPokemon.Read(f) is not { Species: > 0 } pk || !pk.ChecksumValid) continue;   // half-written: next poll
+                _written[f] = at;
+                if (Seen(pk) is { } before) { found.Add((before, true)); continue; }
+                var seen = new InspectedPokemon(Save(pk, _v), pk);
+                _seen[pk.EncryptionConstant] = seen;
+                found.Add((seen, false));
+            }
+            return found;
+        }
     }
 
     /// <summary>Common species the stand-in is made of, the first one the game has.</summary>
