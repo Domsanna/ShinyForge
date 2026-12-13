@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.7.3
+
+### Changed
+- **PKHeX library updated to 26.12.2.** Most of the newer Legends: Z-A event cards (Audino, Shiny Xerneas, Spewpa, Vivillon...) can now be made legal, so the trade bot offers 25 of the 28 Z-A cards instead of 6. Scarlet/Violet's Happy Birthday Fidough is legal again too; no other game loses any.
+
 ## 2.7.2
 
 ### Added
