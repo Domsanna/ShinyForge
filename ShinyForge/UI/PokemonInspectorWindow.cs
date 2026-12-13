@@ -12,7 +12,8 @@ namespace ShinyForge.UI;
 /// The Pokémon inspector: trade a Pokémon to ShinyForge and see everything PKHeX knows about it - legal or not (authentic or
 /// fake), form (Antique / Phony, Alcremie's cream and sweet, Pumpkaboo's size...), size, IVs, origin, ribbons, memories - and
 /// get it back unchanged. Local wireless: a touch trade with the ESP32 board (pokeldn's trade back). Online (sys-botbase):
-/// the offer is read from the trade screen and the trade is left, so nothing is traded. Any PKHeX file can be opened too.
+/// the offer is read from the trade screen and the trade is left, so nothing is traded. 3DS (Ultra Sun / Ultra Moon): the offer
+/// the other 3DS makes is read from the bot 3DS's memory through ShinyForge Link. Any PKHeX file can be opened too.
 /// </summary>
 public sealed class PokemonInspectorWindow : Window
 {
@@ -45,11 +46,32 @@ public sealed class PokemonInspectorWindow : Window
         "3. ShinyForge reads it from the trade screen and leaves the trade - nothing is traded, it never leaves your game.\n" +
         "Online needs Nintendo Switch Online on both consoles, and a Switch with custom firmware online risks a ban.";
 
+    private const string OwnSteps =
+        "1. On your 3DS (ShinyForge Link running): open Pokémon {0} with your save loaded.\n" +
+        "2. Press Read my Pokémon - ShinyForge reads your party and boxes straight from the game. Nothing is traded or changed.\n" +
+        "3. Click a Pokémon in the list to see its report (a copy is kept in the game's Inspected Pokémon folder). " +
+        "Moved Pokémon around in the game? Press Read my Pokémon again.";
+
+    private const string ThreeDSSteps =
+        "1. On the bot 3DS (ShinyForge Link running): open Pokémon {0} with your save loaded, then press Start.\n" +
+        "2. On both 3DS: Link Trade over local wireless (Festival Plaza in Sun/Moon, the PSS in X/Y and ORAS), and connect to each other. The bot 3DS can be played from " +
+        "here with the 3DS controller button.\n" +
+        "3. On the other 3DS, pick the Pokémon to look at - its report shows up here. Don't confirm the trade on the bot 3DS: " +
+        "back out (B), so nothing is traded or evolves. Pick another to look at it too, then press Stop.\n" +
+        "The first time, ShinyForge learns where the game keeps the offered Pokémon: open the trade screen, let it read the memory " +
+        "while nothing is picked, then pick when it says so. That takes a minute or two and is remembered.";
+
     private readonly ComboBox _game;
     private readonly List<GameVersion> _versions = TradeGames.EventGames.ToList();
     private readonly CheckBox _online;
     private readonly TextBox _code;
     private readonly NumericUpDown _wait;
+    private readonly CheckBox _relearn = Skin.Check("Learn again where the game keeps the offered Pokémon (if nothing shows up)", false);
+    private readonly CheckBox _station = Skin.Check("Another player's 3DS: Link Trade with them (needs a second 3DS)", false);
+    private readonly FancyButton _readOwn = new("Read my Pokémon", Skin.GlyphPlay, Skin.Accent);
+    private readonly ListBox _own = new() { Height = 300, IsVisible = false };
+    private List<Services.ThreeDS.BoxSlot> _ownSlots = new();
+    private readonly Control _codeRow, _waitRow;
     private readonly TextBlock _support = Skin.T("", 12), _steps = Skin.T("", 12.5, Skin.Text);
     private readonly FancyButton _start = new("Start", Skin.GlyphPlay, Skin.Accent);
     private readonly FancyButton _stop = new("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
@@ -71,7 +93,7 @@ public sealed class PokemonInspectorWindow : Window
         var o = AppSettings.Current.EventTrade;
         var want = gameId != null && TradeGames.FromGameId(gameId) is { } fromPage ? fromPage
                  : Enum.TryParse<GameVersion>(o.Game, out var saved) ? saved : GameVersion.SW;
-        var names = _versions.Select(v => $"Pokémon {TradeGames.Name(v)}" + (TradeGames.For(v).CanTrade ? "" : "  (can't be traded - open a file instead)")).ToList();
+        var names = _versions.Select(v => $"Pokémon {TradeGames.Name(v)}" + (TradeGames.For(v).CanInspect ? "" : "  (can't be traded - open a file instead)")).ToList();
         _game = Skin.Combo(names, names[Math.Max(0, _versions.IndexOf(want))], 400);
         _online = Skin.Check("Online through this Switch's sys-botbase (reads the offer, no trade)", o.Online);
         _code = Skin.Input("", 120);
@@ -84,17 +106,19 @@ public sealed class PokemonInspectorWindow : Window
         var folder = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
         ToolTip.SetTip(folder, "A copy of every Pokémon looked at, with its report as a text file (Documents/ShinyForge/Event Trades/Inspected).");
         _steps.MaxWidth = 500;
+        _codeRow = Skin.Wrap(Note("Link Trade code (8 digits, blank = the game's default / random online):"), _code);
+        _waitRow = Skin.Wrap(Note("Wait for a trainer (s, online):"), _wait);
         var left = new StackPanel
         {
             Margin = new Thickness(16), Spacing = 4, Width = 530,
             Children =
             {
                 Head("Game"), _game, _support,
-                Head("How"), _online,
-                Skin.Wrap(Note("Link Trade code (8 digits, blank = the game's default / random online):"), _code),
-                Skin.Wrap(Note("Wait for a trainer (s, online):"), _wait),
+                Head("How"), _online, _station, _relearn,
+                _codeRow,
+                _waitRow,
                 _steps,
-                Head("Inspect"), Skin.Wrap(_start, _stop), _status, Skin.Wrap(openFile, folder),
+                Head("Inspect"), Skin.Wrap(_readOwn, _start, _stop), _status, _own, Skin.Wrap(openFile, folder),
                 _log,
             },
         };
@@ -113,6 +137,15 @@ public sealed class PokemonInspectorWindow : Window
 
         _game.SelectionChanged += (_, _) => Refill();
         _online.IsCheckedChanged += (_, _) => Refill();
+        _station.IsCheckedChanged += (_, _) => Refill();
+        _readOwn.Click += async (_, _) => await ReadOwn();
+        _own.SelectionChanged += (_, _) =>
+        {
+            if (_own.SelectedIndex < 0 || _own.SelectedIndex >= _ownSlots.Count) return;
+            var s = _ownSlots[_own.SelectedIndex];
+            try { PokemonInspector.SaveLook(s.Pokemon, Version); } catch (Exception e) { Say("Couldn't keep a copy: " + e.Message); }
+            Show(s.Pokemon, s.Where);
+        };
         _start.Click += async (_, _) => await StartInspector();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping..."; };
         folder.Click += (_, _) => OsInfo.OpenFolder(PokemonInspector.Folder(Version));
@@ -142,12 +175,20 @@ public sealed class PokemonInspectorWindow : Window
 
     private void Refill()
     {
-        var online = _online.IsChecked == true;
+        var link = TradeGames.For(Version).Link;
+        var online = _online.IsChecked == true && !link;
+        _online.IsVisible = _codeRow.IsVisible = _waitRow.IsVisible = !link;
+        var own = link && _station.IsChecked != true;
+        _station.IsVisible = link;
+        _relearn.IsVisible = link && !own;
+        _readOwn.IsVisible = own;
+        _start.IsVisible = _stop.IsVisible = !own;
+        _own.IsVisible = own && _ownSlots.Count > 0;
         var cant = PokemonInspector.CantInspect(Version, online);
         _support.Text = cant == null ? "✔ " + TradeGames.For(Version).Note : "✖ " + cant;
         _support.Foreground = Skin.B(cant == null ? Skin.Good : Skin.Warn);
         var host = BoardDistributor.HostFor(Version);
-        _steps.Text = online ? OnlineSteps : string.Format(BoardSteps, host?.ConsoleSteps.TrimEnd('.') ?? "",
+        _steps.Text = own ? string.Format(OwnSteps, TradeGames.Name(Version)) : link ? string.Format(ThreeDSSteps, TradeGames.Name(Version)) : online ? OnlineSteps : string.Format(BoardSteps, host?.ConsoleSteps.TrimEnd('.') ?? "",
             PokemonInspector.FollowsCursor(Version) ? CursorStep : PickStep);
         _wait.IsEnabled = online;
         _start.IsEnabled = cant == null && _cts == null;
@@ -162,11 +203,41 @@ public sealed class PokemonInspectorWindow : Window
         catch (Exception e) { _report.Children.Add(Skin.T("Couldn't read this Pokémon: " + e.Message, 13, Skin.Bad)); }
     }
 
+    /// <summary>One 3DS: read the party and boxes of the game running on it and list them.</summary>
+    private async Task ReadOwn()
+    {
+        if (await IpPrompt.GetChecked3DS(this) is not { } host) return;
+        var v = Version;
+        _readOwn.IsEnabled = false;
+        _status.Text = "Reading your party and boxes from the 3DS...";
+        try
+        {
+            var list = await PokemonInspector.ReadOwnAsync(v, host, s => Dialogs.Ui(() => Say(s)));
+            _ownSlots = list;
+            _own.ItemsSource = list.Select(s => $"{s.Where}:  {ReceivedPokemon.NameOf(s.Pokemon)}  (Lv. {s.Pokemon.CurrentLevel})").ToList();
+            _own.IsVisible = list.Count > 0;
+            var party = list.Count(s => s.InParty);
+            _status.Text = list.Count == 0 ? "No Pokémon found in the party or boxes." :
+                $"Read {party} in the party and {list.Count - party} in the boxes - click one to see its report.";
+            Say(_status.Text);
+        }
+        catch (Exception e)
+        {
+            _status.Text = "Couldn't read the 3DS: " + e.Message;
+            Say(_status.Text);
+            HealthMonitor.Report(PokemonInspector.Feature, HealthState.Error, e.Message);
+        }
+        finally { _readOwn.IsEnabled = true; }
+    }
+
     private async Task StartInspector()
     {
-        var online = _online.IsChecked == true;
+        var link = TradeGames.For(Version).Link;
+        var online = _online.IsChecked == true && !link;
+        string? host = null;
+        if (link && (host = await IpPrompt.GetChecked3DS(this)) == null) return;
         var code = (_code.Text ?? "").Trim();
-        if (code.Length > 0 && EventTradeRunner.ParseCode(code) == null)
+        if (!link && code.Length > 0 && EventTradeRunner.ParseCode(code) == null)
         {
             await Dialogs.Info(this, "The Link Trade code must have 8 digits (or leave it blank).", Title!);
             return;
@@ -178,7 +249,7 @@ public sealed class PokemonInspectorWindow : Window
             return;
         }
         var v = Version;
-        var inspector = new PokemonInspector();
+        var inspector = new PokemonInspector { ThreeDSHost = host ?? "", Relearn = _relearn.IsChecked == true };
         inspector.Log += Say;
         inspector.Status += s => Dialogs.Ui(() => _status.Text = s);
         inspector.Inspected += seen => Dialogs.Ui(() => Show(seen.Pokemon, Path.GetFileName(seen.File)));
@@ -198,6 +269,7 @@ public sealed class PokemonInspectorWindow : Window
         {
             _cts?.Dispose();
             _cts = null;
+            if (link) _relearn.IsChecked = false;
             _stop.IsEnabled = false;
             Refill();
         }

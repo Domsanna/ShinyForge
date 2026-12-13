@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.7.0
+
+### Added
+- **Pokémon inspector for 3DS games (X / Y, ORAS, Sun / Moon, Ultra Sun / Ultra Moon).** A **Pokémon inspector** button on those games' pages (next to 3DS controller). **One 3DS, no trade:** with the game running and ShinyForge Link on, **Read my Pokémon** reads your party and every box straight from the game and lists them - click one for the full report (legal or not, form, size, IVs, origin, ribbons...). ShinyForge finds the boxes in the game's memory (known spots first, otherwise a quick search near the trainer data, remembered afterwards) and the party next to the trainer data. Checked on a real 3DS with Ultra Moon (6 party + 267 boxed Pokémon in about 5 seconds); the other games use the same search.
+- **Two 3DS, someone else's Pokémon (optional):** tick *Another player's 3DS* - their 3DS Link Trades with yours over local wireless, picks a Pokémon, and ShinyForge reads it from your 3DS's memory; back out and nothing is traded. The first time it learns where the game keeps the offered Pokémon (two scans of its memory) and remembers it; **Learn again** redoes that.
+
 ## 2.6.3
 
 ### Changed

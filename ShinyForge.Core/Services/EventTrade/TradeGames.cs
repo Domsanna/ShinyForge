@@ -13,9 +13,11 @@ public static class TradeGames
 {
     /// <param name="Board">local wireless through the ESP32 board (pokeldn's trade host)</param>
     /// <param name="Online">online through this Switch's sys-botbase, on game update <paramref name="GameVersion"/></param>
-    public sealed record Support(bool Board, bool Online, string Note, string? GameVersion = null)
+    /// <param name="Link">the Pokémon inspector reads the other 3DS's offer through ShinyForge Link on the bot 3DS (in person)</param>
+    public sealed record Support(bool Board, bool Online, string Note, string? GameVersion = null, bool Link = false)
     {
         public bool CanTrade => Board || Online;
+        public bool CanInspect => CanTrade || Link;
     }
 
     public static Support For(GameVersion v) => v switch
@@ -27,7 +29,8 @@ public static class TradeGames
         GameVersion.ZA => new(true, true, "Local wireless: X, Link Play, Link Trade, Nearby Players. Online: Link Play on game update 2.0.2.", "2.0.2"),
         GameVersion.GP or GameVersion.GE => new(true, false, "Local wireless only: X, Communicate, Local Communication, Trade (link code Pikachu, Pikachu, Pikachu)."),
         GameVersion.X or GameVersion.Y or GameVersion.OR or GameVersion.AS or GameVersion.SN or GameVersion.MN or GameVersion.US or GameVersion.UM =>
-            new(false, false, "3DS games can't be traded by the bot (Nintendo Network closed in April 2024, and the board speaks Switch local wireless only) - the events can still be saved as files."),
+            new(false, false, "Pokémon inspector: reads the Pokémon in your boxes and party from the game running on your 3DS through ShinyForge Link (one 3DS, no trade). " +
+                              "The trade bot can't trade 3DS games (Nintendo Network closed in April 2024, and the board speaks Switch local wireless only) - the events can still be saved as files.", Link: true),
         GameVersion.D or GameVersion.P or GameVersion.Pt or GameVersion.HG or GameVersion.SS or GameVersion.B or GameVersion.W or GameVersion.B2 or GameVersion.W2 =>
             new(false, false, "DS games can't be traded by the bot (Nintendo Wi-Fi Connection closed in 2014) - the events can still be saved as files."),
         _ => new(false, false, "This game has no event distributions ShinyForge can trade."),

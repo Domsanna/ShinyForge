@@ -1,5 +1,6 @@
 using PKHeX.Core;
 using ShinyForge.Core;
+using ShinyForge.Services.ThreeDS;
 
 namespace ShinyForge.Services.EventTrade;
 
@@ -13,6 +14,8 @@ public sealed record InspectedPokemon(string File, PKM Pokemon);
 ///   theirs, then pokeldn's trade back offers it back byte for byte and the player trades the stand-in back.
 /// - Online (sys-botbase on a Switch): nothing is traded at all - the bot opens a Link Trade, reads the Pokémon the
 ///   player offers from the trade screen and leaves the trade.
+/// - 3DS (Ultra Sun / Ultra Moon, in person): the bot 3DS runs ShinyForge Link; ShinyForge reads the Pokémon the other 3DS
+///   offers on the Link Trade screen from the bot 3DS's memory (<see cref="TradeOffer3DS"/>) - nothing is traded.
 /// A copy of what was looked at (and its report as text) is kept in Event Trades\Inspected.
 /// </summary>
 public sealed class PokemonInspector
@@ -32,14 +35,174 @@ public sealed class PokemonInspector
     public static string? CantInspect(GameVersion v, bool online)
     {
         var t = TradeGames.For(v);
+        if (t.Link) return null;   // the 3DS way: no board, no online
         if (!t.CanTrade) return t.Note.Replace("the events can still be saved as files", "use Open a file with a PKHeX file of it instead");
         if (online && !t.Online) return $"Pokémon {TradeGames.Name(v)} can't be traded online by ShinyForge - use local wireless (the ESP32 board).";
         if (!online && !t.Board) return $"Pokémon {TradeGames.Name(v)} can't be traded over local wireless - tick online.";
         return null;
     }
 
+    /// <summary>The bot 3DS (ShinyForge Link) for the 3DS games.</summary>
+    public string ThreeDSHost { get; set; } = "";
+    /// <summary>3DS: learn again where the game keeps the offered Pokémon (the remembered spot shows nothing).</summary>
+    public bool Relearn { get; set; }
+
     public Task RunAsync(GameVersion v, bool online, string linkCode, int waitSeconds, CancellationToken ct) =>
-        Task.Run(() => { if (online) Online(v, linkCode, waitSeconds, ct); else Board(v, linkCode, ct); }, ct);
+        Task.Run(() =>
+        {
+            if (TradeGames.For(v).Link) ThreeDS(v, ct);
+            else if (online) Online(v, linkCode, waitSeconds, ct);
+            else Board(v, linkCode, ct);
+        }, ct);
+
+    // ------------------------------------------------------------------------------------------------ 3DS (ShinyForge Link)
+    /// <summary>ShinyForge Link on <paramref name="host"/>, attached to the game <paramref name="v"/> (which must be running).</summary>
+    private static LinkMemory Connect3DS(GameVersion v, string host, out Game3DS game)
+    {
+        var want = Games3DS.All.FirstOrDefault(g => g.Name == "Pokémon " + TradeGames.Name(v))
+                   ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(v)} isn't a 3DS game ShinyForge Link can read.");
+        var link = ShinyForgeLink.TryConnectShared(host, 2500)
+                   ?? throw new InvalidOperationException($"ShinyForge Link doesn't answer at {host}. On the 3DS, start it with the " +
+                                                          "ShinyForge Link launcher (Homebrew Launcher), and check the 3DS IP in Settings.");
+        var mem = new LinkMemory(link, ownsLink: true);
+        try
+        {
+            var procs = mem.ListProcesses();
+            var running = Games3DS.Detect(procs, want.ShinyForgeId);
+            if (running == null || running.ShinyForgeId != want.ShinyForgeId || Games3DS.FindProcess(procs, running) is not { } proc)
+                throw new InvalidOperationException($"Pokémon {TradeGames.Name(v)} isn't running on the 3DS" +
+                                                    (running != null ? $" ({running.Name} is)" : "") + ". Open it and load your save first.");
+            mem.Attach(proc.Pid);
+            game = running;
+            return mem;
+        }
+        catch { mem.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// One 3DS, no trade: every Pokémon in the running game's party and boxes, read through ShinyForge Link.
+    /// </summary>
+    public static Task<List<BoxSlot>> ReadOwnAsync(GameVersion v, string host, Action<string>? say) => Task.Run(() =>
+    {
+        using var mem = Connect3DS(v, host, out var game);
+        var at = Boxes3DS.Find(mem, game, say);
+        var list = Boxes3DS.Read(mem, game, at);
+        AppPaths.Log($"Pokémon inspector: read {list.Count} Pokémon from {game.Name}'s party and boxes (boxes at 0x{at:X8}).");
+        return list;
+    });
+
+    /// <summary>Saves a copy and the report of a Pokémon looked at in the game's own boxes (the newest look replaces older ones).</summary>
+    public static string SaveLook(PKM pk, GameVersion v) => Save(pk, v);
+
+    private void ThreeDS(GameVersion v, CancellationToken ct)
+    {
+        Status?.Invoke($"Connecting to ShinyForge Link on the 3DS at {ThreeDSHost}...");
+        using var mem = Connect3DS(v, ThreeDSHost, out var game);
+        var gameId = game.ShinyForgeId;
+        ushort tid = 0, sid = 0;
+        string? ot = null;
+        try
+        {
+            var id = mem.Read(game.TrainerTID, 4);
+            (tid, sid) = (BitConverter.ToUInt16(id, 0), BitConverter.ToUInt16(id, 2));
+            ot = System.Text.Encoding.Unicode.GetString(mem.Read(game.TrainerName, 26)).Split('\0')[0];
+            Say($"Connected to {game.Name} on the bot 3DS (trainer {ot}).");
+        }
+        catch (Exception e) { Say("Couldn't read the bot 3DS's trainer card: " + e.Message); }
+
+        var spots = Relearn ? Array.Empty<uint>() : TradeOffer3DS.Learned(gameId);
+        string? last = null;
+        var count = 0;
+        if (spots.Length == 0)
+        {
+            spots = Learn(mem, game, gameId, tid, sid, ot, ct, out var first);
+            if (first != null) { last = first.Key; count = 1; Report3DS(first.Pokemon, v); }
+        }
+        else
+        {
+            // what's there now was offered before Start: not reported again
+            var stale = spots.Select(a => TradeOffer3DS.ReadAt(mem, game, a)).FirstOrDefault(p => p != null);
+            last = stale != null ? new FoundPokemon(0, stale).Key : null;
+            Say($"Reading the offer from the {spots.Length} spot(s) learned before" + (stale != null ? $" - {ReceivedPokemon.NameOf(stale)} from an earlier offer is still there (not shown again)." : "."));
+        }
+
+        Status?.Invoke(PickNow(v, count));
+        var quiet = DateTime.UtcNow;
+        while (!ct.IsCancellationRequested)
+        {
+            ct.WaitHandle.WaitOne(700);
+            if (ct.IsCancellationRequested) break;
+            PKM? now = null;
+            foreach (var a in spots) if ((now = TradeOffer3DS.ReadAt(mem, game, a)) != null) break;
+            if (now == null)
+            {
+                if (count == 0 && DateTime.UtcNow - quiet > TimeSpan.FromMinutes(3))
+                {
+                    Status?.Invoke("Nothing offered has shown up yet. If the other 3DS has picked one, stop, tick \"Learn again\" and start again.");
+                    quiet = DateTime.UtcNow;
+                }
+                continue;
+            }
+            var key = new FoundPokemon(0, now).Key;
+            if (key == last) continue;
+            last = key;
+            count++;
+            Report3DS(now, v);
+            Status?.Invoke(PickNow(v, count));
+        }
+        Status?.Invoke(count > 0 ? $"Done - looked at {count} Pokémon, nothing was traded." : "Stopped - nothing was offered.");
+    }
+
+    private static string PickNow(GameVersion v, int count) => count == 0
+        ? $"Waiting: on the other 3DS, pick the Pokémon to look at on the Link Trade screen. Don't confirm the trade on the bot 3DS."
+        : $"Looked at {count} - back out on the bot 3DS (B) so nothing is traded; the other 3DS can pick another one, or press Stop.";
+
+    /// <summary>
+    /// First time for a game: scan everything while nothing is offered, then scan until a Pokémon that wasn't there shows up -
+    /// the other 3DS's offer - and remember where it was.
+    /// </summary>
+    private uint[] Learn(I3DSMemory mem, Game3DS game, string gameId, ushort tid, ushort sid, string? ot, CancellationToken ct, out FoundPokemon? offer)
+    {
+        Say("First time: ShinyForge learns where the game keeps the Pokémon the other 3DS offers. This takes a few scans of the game's memory.");
+        var pct = -1;
+        void Progress(string what, double f)
+        {
+            var p = (int)(f * 100);
+            if (p == pct) return;
+            pct = p;
+            Status?.Invoke($"{what} ({p}%)");
+        }
+        var before = TradeOffer3DS.Scan(mem, game, f => Progress("Learning, step 1 of 2: on the other 3DS DON'T pick a Pokémon yet - reading the game's memory", f), ct);
+        Say($"Step 1 done: {before.Count} Pokémon copies in memory (your boxes and party).");
+        for (var round = 1; ; round++)
+        {
+            ct.ThrowIfCancellationRequested();
+            pct = -1;
+            var now = TradeOffer3DS.Scan(mem, game, f => Progress(
+                "Learning, step 2 of 2: NOW pick a Pokémon on the other 3DS (don't confirm the trade) - looking for it" + (round > 1 ? $", scan {round}" : ""), f), ct);
+            var found = TradeOffer3DS.Appeared(before, now, tid, sid, ot);
+            if (found.Count == 0) { before = before.Concat(now).ToList(); continue; }   // nothing offered yet: all of it is the background
+            // the Pokémon offered most often in memory is the offer (a stray new one elsewhere is ignored)
+            var best = found.GroupBy(f => f.Key).OrderByDescending(g => g.Count()).First().ToList();
+            // one more scan picks up every copy of it (the game may have written another while the scan was past it)
+            pct = -1;
+            var confirm = TradeOffer3DS.Scan(mem, game, f => Progress("Found it - checking every copy of it in memory", f), ct);
+            var spots = best.Concat(confirm.Where(f => f.Key == best[0].Key)).Select(f => f.Address).Distinct().ToArray();
+            TradeOffer3DS.Remember(gameId, spots);
+            offer = best[0];
+            Say($"Learned: the offered Pokémon is at {string.Join(", ", spots.Select(a => $"0x{a:X8}"))} - remembered for next time." +
+                (found.Count > best.Count ? $" ({found.Count - best.Count} other new Pokémon copies were ignored.)" : ""));
+            return spots;
+        }
+    }
+
+    private void Report3DS(PKM pk, GameVersion v)
+    {
+        var seen = new InspectedPokemon(Save(pk, v), pk);
+        Report(seen, v, viaBoard: false);
+        var evo = TradeEvolution.Check(pk, v, botIsGame: false);
+        if (evo.OnPlayer) Say($"⚠ It evolves by trade into {evo.IntoName}: don't confirm the trade on the bot 3DS.");
+    }
 
     // ------------------------------------------------------------------------------------------------ local wireless
     private void Board(GameVersion v, string linkCode, CancellationToken ct)

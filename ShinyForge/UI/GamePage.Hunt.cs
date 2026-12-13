@@ -108,6 +108,13 @@ public sealed partial class GamePage
                 if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
             };
             row.Children.Add(pad);
+            // Ultra Sun / Ultra Moon: see everything about a Pokémon another 3DS offers on a Link Trade (read through ShinyForge Link)
+            if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).Link)
+            {
+                var inspect = new FancyButton("Pokémon inspector", Skin.GlyphInfo, Skin.PanelHi);
+                inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
+                row.Children.Add(inspect);
+            }
         }
         card.Body.Children.Add(row);
         card.Body.Children.Add(_profileLabel);

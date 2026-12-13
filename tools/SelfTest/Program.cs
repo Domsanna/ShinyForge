@@ -927,7 +927,7 @@ if (tests.Contains("screen7"))
     }
 }
 
-if (tests.Contains("sflink"))
+if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
 {
     // ---- Simulated ShinyForge Link (the protocol of ThreeDS/sflink/source/main.c) on TCP 4960: controller states go to a fake
     // Rosalina, memory is a dictionary. Checks the client, console-timed input, memory tools, freezes, cheats, the release on
@@ -1268,6 +1268,91 @@ if (tests.Contains("sflink"))
         Poke(0x33012818, trainer);
         Poke(0x33012850, System.Text.Encoding.Unicode.GetBytes("Dom\0\0\0\0\0\0\0\0\0\0"));
     }
+
+    // ---- Pokémon inspector on the 3DS: learns where Ultra Moon keeps the other 3DS's offer, then reports each new pick
+    {
+        var own = (PK7)pool[0].Clone();
+        own.TID16 = 12345; own.SID16 = 54321; own.OriginalTrainerName = "Dom"; own.RefreshChecksum();
+        byte[] Plain(PKM pk) { var d = new byte[232]; pk.WriteDecryptedDataStored(d); return d; }
+        lock (mem) { Poke(0x330D9838, Enc(own)); Poke(0x31000000, Enc(pool[1])); }   // the bot's box + something already in memory
+        var offerA = (PK7)pool[4].Clone(); offerA.EncryptionConstant = 0x11112222; offerA.RefreshChecksum();
+        var offerB = (PK7)pool[2].Clone(); offerB.EncryptionConstant = 0x33334444; offerB.RefreshChecksum();
+        const uint offerEnc = 0x32A870C8, offerDec = 0x30123450;
+        var inspector = new PokemonInspector { ThreeDSHost = "127.0.0.1", Relearn = true };
+        var seen = new List<PKM>();
+        var statuses = new List<string>();
+        var ilog = new List<string>();
+        inspector.Inspected += s => { lock (seen) seen.Add(s.Pokemon); };
+        inspector.Status += s => { lock (statuses) statuses.Add(s); };
+        inspector.Log += s => { lock (ilog) ilog.Add(s); Console.WriteLine("   inspector: " + s); };
+        using var icts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var run = inspector.RunAsync(GameVersion.UM, false, "", 0, icts.Token);
+        bool Wait(Func<bool> ok, int s) { var until = DateTime.UtcNow.AddSeconds(s); while (DateTime.UtcNow < until) { if (ok()) return true; Thread.Sleep(100); } return false; }
+        var step2 = Wait(() => { lock (statuses) return statuses.Any(x => x.Contains("step 2")); }, 120);
+        lock (mem) { Poke(offerEnc, Enc(offerA)); Poke(offerDec, Plain(offerA)); }   // the other 3DS picks: encrypted + decrypted copy
+        var gotA = Wait(() => { lock (seen) return seen.Count >= 1; }, 120);
+        Check(step2 && gotA && seen[0].EncryptionConstant == offerA.EncryptionConstant,
+              $"3DS inspector learns the offer: {(gotA ? ReceivedPokemon.NameOf(seen[0]) : "nothing")} (the bot's own and older Pokémon ignored)");
+        var learned = ShinyForge.Services.ThreeDS.TradeOffer3DS.Learned("3ds_umoon");
+        Check(learned.Contains(offerEnc) && learned.Contains(offerDec) && !learned.Contains(0x330D9838u), $"learned spots remembered: {string.Join(", ", learned.Select(a => a.ToString("X8")))}");
+        lock (mem) { Poke(offerEnc, Enc(offerB)); Poke(offerDec, Plain(offerB)); }   // backs out and picks another
+        var gotB = Wait(() => { lock (seen) return seen.Count >= 2; }, 10);
+        Thread.Sleep(1500);
+        Check(gotB && seen[1].EncryptionConstant == offerB.EncryptionConstant && seen.Count == 2, $"the next pick is reported once ({seen.Count} reports)");
+        var files = Directory.GetFiles(PokemonInspector.Folder(GameVersion.UM), "*.pk7");
+        Check(files.Length >= 2, $"copies saved in the Ultra Moon inspected folder ({files.Length})");
+        icts.Cancel();
+        try { run.Wait(5000); } catch { }
+
+        // second session: uses the remembered spots, the offer already shown isn't reported again, a new one is
+        var again = new PokemonInspector { ThreeDSHost = "127.0.0.1" };
+        var seen2 = new List<PKM>();
+        again.Inspected += s => { lock (seen2) seen2.Add(s.Pokemon); };
+        var alog = new List<string>();
+        again.Log += s => { lock (alog) alog.Add(s); };
+        using var acts = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        var run2 = again.RunAsync(GameVersion.UM, false, "", 0, acts.Token);
+        Thread.Sleep(2500);
+        var noStale = seen2.Count == 0;
+        lock (mem) { Poke(offerEnc, Enc(offerA)); Poke(offerDec, Plain(offerA)); }
+        var gotAgain = Wait(() => { lock (seen2) return seen2.Count >= 1; }, 10);
+        lock (alog) Check(noStale && gotAgain && alog.Any(l => l.Contains("learned before")), "next time: no scan, stale offer not repeated, new pick reported");
+        acts.Cancel();
+        try { run2.Wait(5000); } catch { }
+        lock (mem) { Poke(offerEnc, new byte[232]); Poke(offerDec, new byte[232]); Poke(0x330D9838, new byte[232]); Poke(0x31000000, new byte[232]); }
+
+        // ---- one 3DS, no trade: the party and boxes of the running game, where PKHeX's save layout puts them next to the trainer block
+        const uint tidAt = 0x33012818, boxAt = tidAt + 0x3E00, partyAt = tidAt + 0x200;
+        byte[] Party(PKM pk) { var d = new byte[260]; pk.WriteEncryptedDataParty(d); return d; }
+        var umGame = ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_umoon");
+        ShinyForge.Services.ThreeDS.TradeOffer3DS.Remember("3ds_umoon:boxes", Array.Empty<uint>());
+        lock (mem)
+        {
+            Poke(partyAt, Party(pool[0])); Poke(partyAt + 260, Party(pool[1])); Poke(partyAt + 6 * 260, new byte[] { 2 });
+            Poke(boxAt, Enc(pool[2]));                                   // box 1 slot 1
+            Poke(boxAt + (uint)(31 * 30 + 29) * 232, Enc(pool[3]));      // box 32 slot 30
+            Poke(boxAt + (uint)(1 * 30 + 4) * 232, Enc(pool[4]));        // box 2 slot 5
+        }
+        var mine = PokemonInspector.ReadOwnAsync(GameVersion.UM, "127.0.0.1", s => Console.WriteLine("   own: " + s)).Result;
+        string Where(PKM pk) => mine.FirstOrDefault(s => s.Pokemon.EncryptionConstant == pk.EncryptionConstant)?.Where ?? "missing";
+        Check(mine.Count == 5 && Where(pool[0]) == "Party 1" && Where(pool[1]) == "Party 2" && Where(pool[2]) == "Box 1, slot 1"
+              && Where(pool[3]) == "Box 32, slot 30" && Where(pool[4]) == "Box 2, slot 5",
+              $"one 3DS: party and boxes read from the game ({string.Join(", ", mine.Select(s => s.Where + " " + ReceivedPokemon.NameOf(s.Pokemon)))})");
+        // boxes somewhere else than the layout says: found near the trainer block, lined up with the slots, remembered
+        const uint movedAt = boxAt + 0x1A2C;
+        lock (mem)
+        {
+            Poke(boxAt, new byte[32 * 30 * 232]);
+            Poke(movedAt, Enc(pool[2])); Poke(movedAt + 5 * 232, Enc(pool[4]));
+        }
+        ShinyForge.Services.ThreeDS.TradeOffer3DS.Remember("3ds_umoon:boxes", Array.Empty<uint>());
+        var moved = PokemonInspector.ReadOwnAsync(GameVersion.UM, "127.0.0.1", s => Console.WriteLine("   own: " + s)).Result;
+        Check(moved.Count(s => !s.InParty) == 2 && moved.Any(s => s.Where == "Box 1, slot 1") && moved.Any(s => s.Where == "Box 1, slot 6")
+              && ShinyForge.Services.ThreeDS.TradeOffer3DS.Learned("3ds_umoon:boxes").SequenceEqual(new[] { movedAt }),
+              $"boxes found when they aren't where the layout says ({string.Join(", ", moved.Select(s => s.Where))})");
+        lock (mem) { Poke(movedAt, new byte[32 * 30 * 232]); Poke(partyAt, new byte[7 * 260]); }
+    }
+    if (!tests.Contains("sflink")) goto linkDone;   // inspect3ds alone: skip the hunts
     int next = 0, aPresses = 0, resets = 0;
     bool inBattle = false, cutDone = false;
     uint lastHid = 0xFFF;
@@ -1501,6 +1586,7 @@ if (tests.Contains("sflink"))
                   $"shoved 4000 units off the path, the hunt steered back and stayed (furthest afterwards {worstAfter:0})");
         }
     }
+    linkDone:
     linkCts.Cancel();
     linkListener.Stop();
 }
@@ -5555,8 +5641,9 @@ if (tests.Contains("inspector"))
     }
     finally { EventTradeRunner.OutputDirOverride = null; AppSettings.Current.GamesRoot = gamesRootWas; }
     Check(PokemonInspector.CantInspect(GameVersion.VL, false) == null && PokemonInspector.CantInspect(GameVersion.VL, true) == null
-          && PokemonInspector.CantInspect(GameVersion.GP, true) != null && PokemonInspector.CantInspect(GameVersion.US, false) is { } usNo && usNo.Contains("Open a file"),
-        "which games can be inspected how (3DS: open a file; Let's Go: local only)");
+          && PokemonInspector.CantInspect(GameVersion.GP, true) != null && PokemonInspector.CantInspect(GameVersion.HG, false) is { } hgNo && hgNo.Contains("Open a file") && PokemonInspector.CantInspect(GameVersion.UM, false) == null
+          && PokemonInspector.CantInspect(GameVersion.X, false) == null && !TradeGames.For(GameVersion.UM).CanTrade,
+        "which games can be inspected how (DS: open a file; 3DS Gen 6/7: through ShinyForge Link; Let's Go: local only)");
 }
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");
