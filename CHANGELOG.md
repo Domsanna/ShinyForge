@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 2.7.4
 
 ### Added
 - **ShinyForge's own event cards for everyone.** Events that aren't in Project Pokémon's Event Gallery can be shared from the `events` folder of ShinyForge's GitHub page. Every user's Trade bot gets them with the update checks (at start and every hour) and **Check for event file updates**, in a **ShinyForge Events** folder inside each game's event folder (the card type decides the game). Only new or changed cards are downloaded, cards removed from GitHub are removed again, and your own cards are never touched.
