@@ -145,6 +145,7 @@ public sealed class MainWindow : Window
         {
             if (App.ScreenshotDir != null) return;
             await ShowBackupFolderNoticeOnce();
+            await OfferGameFolders();
             await StartupChecks();
             StartRecheckTimer();
             Services.Achievements.AchievementTracker.Start();
@@ -347,6 +348,45 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates (and the tools' support files).</summary>
+    /// <summary>
+    /// After an update from a version that kept each game's files in several places: asks once whether to move them into
+    /// one folder per game (GameFolderMigration).
+    /// </summary>
+    private async Task OfferGameFolders()
+    {
+        List<GameFolderMigration.Move> plan;
+        try { plan = await Task.Run(() => AppSettings.Current.GameFoldersOrganized ? new List<GameFolderMigration.Move>() : GameFolderMigration.Plan()); }
+        catch (Exception e) { AppPaths.Log("Game folders: " + e.Message); return; }
+        if (plan.Count == 0) return;
+        var games = plan.Select(m => GameFolders.Name(m.Game)).Distinct().ToList();
+        var answer = await Dialogs.Show(this,
+            "ShinyForge now keeps everything about a game in one folder, for example:\n\n" +
+            $"   {GameFolders.For(plan[0].Game)}\n" +
+            "      Save files, Save backups, HOME exports, Received Pokémon, Inspected Pokémon,\n" +
+            "      Pokédex trade, Recordings, Shiny clips, Collection tracker\n\n" +
+            $"Your files for {games.Count} game(s) are still in the old places ({string.Join(", ", games.Take(6))}{(games.Count > 6 ? "..." : "")}).\n" +
+            "Move them now? Nothing is deleted or overwritten, the settings follow the files, and a list of every move is saved " +
+            "as 'Moved files.txt'. New recordings go into each game's Recordings folder (videos already made stay where they are).",
+            "ShinyForge - one folder per game", "Move my files", "Later", "Don't ask again");
+        if (answer == "Don't ask again") { AppSettings.Current.GameFoldersOrganized = true; AppSettings.Current.Save(); return; }
+        if (answer != "Move my files") return;
+        SetStatus("Moving your files into one folder per game...");
+        GameFolderMigration.Result r;
+        try { r = await Task.Run(() => GameFolderMigration.Run()); }
+        catch (Exception e)
+        {
+            AppPaths.Log("Game folders: " + e);
+            await Dialogs.Info(this, "Moving the files stopped: " + e.Message + "\nWhat was already moved is listed in 'Moved files.txt' in " + GameFolders.Root, "ShinyForge");
+            return;
+        }
+        SetStatus($"Moved {r.Files} file(s) into {GameFolders.Root}.");
+        var open = await Dialogs.Show(this,
+            $"Moved {r.Files} file(s) into {GameFolders.Root}." +
+            (r.Failed > 0 ? $"\n\n{r.Failed} file(s) couldn't be moved (open in another program?) - they're still in their old place; see 'Moved files.txt'." : ""),
+            "ShinyForge - one folder per game", "Open the games folder", "OK");
+        if (open == "Open the games folder") OsInfo.OpenFolder(GameFolders.Root);
+    }
+
     private async Task StartupChecks()
     {
         await Task.Run(() => { foreach (var d in DependencyService.All) DependencyService.Refresh(d); });

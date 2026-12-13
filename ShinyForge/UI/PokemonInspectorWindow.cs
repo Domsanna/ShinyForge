@@ -28,12 +28,16 @@ public sealed class PokemonInspectorWindow : Window
 
     private const string BoardSteps =
         "1. Press Start - the ESP32 board (pokeldn) waits for a local trade.\n" +
-        "2. On the console: search for a local Link Trade ({0}) and pick the Pokémon to look at - don't confirm the trade.\n" +
-        "3. The report shows up here as soon as the console shows it to the board.\n" +
-        "4. Press B on the console to back out: nothing is traded, so nothing changes or evolves. Pick another one to look at it too, " +
-        "then press Stop.\n" +
+        "2. On the console: search for a local Link Trade ({0}). {1}\n" +
+        "3. Press B on the console to back out: nothing is traded, so nothing changes or evolves. Then press Stop.\n" +
         "If you confirm a trade anyway, you get ShinyForge's stand-in: trade again right away offering it, and your own Pokémon " +
         "comes back byte for byte (a trade evolution then starts evolving - press B).";
+
+    private const string CursorStep =
+        "Move the cursor over your boxes: this game shows the board the Pokémon under the cursor, and its report follows the cursor here. Don't confirm a trade.";
+    private const string PickStep =
+        "Pick the Pokémon to look at - don't confirm the trade. Its report shows up here. This game only shows the board a Pokémon once " +
+        "it's picked (not while the cursor moves): back out of the pick and pick another to look at it too.";
 
     private const string OnlineSteps =
         "1. Open the game on this Switch (sys-botbase) with your save loaded, then press Start.\n" +
@@ -77,7 +81,7 @@ public sealed class PokemonInspectorWindow : Window
         static TextBlock Note(string t) { var n = Skin.T(t, 13, Skin.Muted); n.VerticalAlignment = VerticalAlignment.Center; return n; }
         var openFile = new FancyButton("Open a file...", Skin.GlyphFolder, Skin.PanelHi);
         ToolTip.SetTip(openFile, "Inspect a PKHeX Pokémon file (any game: .pk9, .pa9, .pk8, .pb8, .pa8, .pb7, .pk7, .pk6 ...).");
-        var folder = new FancyButton("Inspected Pokémon", Skin.GlyphFolder, Skin.PanelHi);
+        var folder = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
         ToolTip.SetTip(folder, "A copy of every Pokémon looked at, with its report as a text file (Documents/ShinyForge/Event Trades/Inspected).");
         _steps.MaxWidth = 500;
         var left = new StackPanel
@@ -111,10 +115,10 @@ public sealed class PokemonInspectorWindow : Window
         _online.IsCheckedChanged += (_, _) => Refill();
         _start.Click += async (_, _) => await StartInspector();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping..."; };
-        folder.Click += (_, _) => OsInfo.OpenFolder(PokemonInspector.Folder);
+        folder.Click += (_, _) => OsInfo.OpenFolder(PokemonInspector.Folder(Version));
         openFile.Click += async (_, _) =>
         {
-            if (await Dialogs.PickFile(this, "Choose a Pokémon file", PokemonInspector.Folder,
+            if (await Dialogs.PickFile(this, "Choose a Pokémon file", PokemonInspector.Folder(Version),
                     ("Pokémon files", new[] { "*.pk9", "*.pa9", "*.pk8", "*.pb8", "*.pa8", "*.pb7", "*.pk7", "*.pk6", "*.pk5", "*.pk4", "*.pk3" })) is not { } f) return;
             if (ReceivedPokemon.Read(f) is { } pk) Show(pk, Path.GetFileName(f));
             else { _report.Children.Clear(); _report.Children.Add(Skin.T("PKHeX can't read this file as a Pokémon.", 13, Skin.Bad)); }
@@ -143,7 +147,8 @@ public sealed class PokemonInspectorWindow : Window
         _support.Text = cant == null ? "✔ " + TradeGames.For(Version).Note : "✖ " + cant;
         _support.Foreground = Skin.B(cant == null ? Skin.Good : Skin.Warn);
         var host = BoardDistributor.HostFor(Version);
-        _steps.Text = online ? OnlineSteps : string.Format(BoardSteps, host?.ConsoleSteps.TrimEnd('.') ?? "");
+        _steps.Text = online ? OnlineSteps : string.Format(BoardSteps, host?.ConsoleSteps.TrimEnd('.') ?? "",
+            PokemonInspector.FollowsCursor(Version) ? CursorStep : PickStep);
         _wait.IsEnabled = online;
         _start.IsEnabled = cant == null && _cts == null;
     }

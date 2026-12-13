@@ -115,6 +115,10 @@ public sealed class AppSettings
     public string PKHeXPath { get; set; } = "";
     /// <summary>The folder holding one save folder per game (blank = Documents\ShinyForge\Pokemon Game Save files) - see GameSaveFolders.</summary>
     public string GameSavesRoot { get; set; } = "";
+    /// <summary>The folder holding one master folder per game (blank = "ShinyForge Games" next to GameSavesRoot, else in Documents\ShinyForge) - see GameFolders.</summary>
+    public string GamesRoot { get; set; } = "";
+    /// <summary>The files of older versions were moved into the games folder, or the user said not to (GameFolderMigration).</summary>
+    public bool GameFoldersOrganized { get; set; }
     /// <summary>The folder of downloaded event cards, one folder per game (blank = Documents\ShinyForge\Pokemon Event Files) - see EventFiles.</summary>
     public string EventFilesRoot { get; set; } = "";
     public string PythonBotFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Switch 1 Pokemon Bot");

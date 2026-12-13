@@ -159,10 +159,11 @@ public static class CheckpointService
         catch { return Directory.GetLastWriteTime(dir); }
     }
 
-    /// <summary>The folder the game's Checkpoint copies and exports go to: SavesDir\&lt;game title&gt;.</summary>
-    public static string GameFolder(Game g, string? savesRoot = null) => Path.Combine(savesRoot ?? AppPaths.SavesDir, SaveService.Sanitize(g.Title));
+    /// <summary>The folder the game's Checkpoint copies go to: "Save backups" in the game's folder (GameFolders).</summary>
+    public static string GameFolder(Game g, string? savesRoot = null) =>
+        savesRoot != null ? Path.Combine(savesRoot, SaveService.Sanitize(g.Title)) : Path.Combine(GameFolders.For(g), GameFolders.SaveBackups);
 
-    /// <summary>Copies a backup to SavesDir\&lt;game&gt;\Checkpoint\&lt;backup&gt; (file times kept) and returns the copied save.</summary>
+    /// <summary>Copies a backup to &lt;game&gt;\Save backups\Checkpoint\&lt;backup&gt; (file times kept) and returns the copied save.</summary>
     public static FoundSave CopyToPc(CheckpointBackup b, Game game, string? savesRoot = null)
     {
         var dest = Path.Combine(GameFolder(game, savesRoot), "Checkpoint", SaveService.Sanitize(b.BackupName == "(no sub-folder)" ? b.Time.ToString("yyyyMMdd-HHmmss") : b.BackupName));

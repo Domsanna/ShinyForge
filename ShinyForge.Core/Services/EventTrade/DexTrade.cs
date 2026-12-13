@@ -87,8 +87,8 @@ public static class DexTrade
 
     private static bool IsBaseForm(string file) => !Path.GetFileName(file).Split(' ')[0].Contains('-');
 
-    public static string Folder(GameVersion v) =>
-        Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Pokedex trade", v.ToString())).FullName;
+    /// <summary>The run's folder: "Pokédex trade" in the game's folder (GameFolders).</summary>
+    public static string Folder(GameVersion v) => GameFolders.Sub(v, GameFolders.DexTrade);
 
     /// <summary>Where a run stands: the next species to give and the player's own Pokémon (owed back at the end).</summary>
     public sealed class Progress
@@ -154,7 +154,7 @@ public static class DexTrade
         public PKM? PlayerPokemon()
         {
             if (PlayerFile == null || !File.Exists(PlayerFile)) return null;
-            try { return EntityFormat.GetFromBytes(File.ReadAllBytes(PlayerFile)); } catch { return null; }
+            return ReceivedPokemon.Read(PlayerFile);
         }
     }
 }

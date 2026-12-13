@@ -23,7 +23,8 @@ public sealed class PokemonInspector
     /// <summary>A Pokémon arrived (its copy is saved) - the window shows its report.</summary>
     public event Action<InspectedPokemon>? Inspected;
 
-    public static string Folder => Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, "Inspected")).FullName;
+    /// <summary>The game's "Inspected Pokémon" folder in its master folder (GameFolders).</summary>
+    public static string Folder(GameVersion v) => GameFolders.Sub(v, GameFolders.Inspected);
 
     private void Say(string s) { Log?.Invoke($"{DateTime.Now:HH:mm:ss}  {s}"); AppPaths.Log("Pokémon inspector: " + s); }
 
@@ -66,7 +67,8 @@ public sealed class PokemonInspector
                     if (again) Inspected?.Invoke(seen);   // the cursor went back to one already looked at: show it, no new copy
                     else Report(seen, v, viaBoard: false);
                     Status?.Invoke($"Looked at {ReceivedPokemon.NameOf(seen.Pokemon)} - press B on the console to back out: nothing is traded. " +
-                                   "Pick another Pokémon to look at it too, or press Stop when you're done.");
+                                   (FollowsCursor(v) ? "Move the cursor to look at another one" : "Back out and pick another to look at it too") +
+                                   ", or press Stop when you're done.");
                 }
             },
             Keep = (file, pk, isBack) =>
@@ -177,16 +179,28 @@ public sealed class PokemonInspector
         Inspected?.Invoke(seen);
     }
 
-    /// <summary>Saves the Pokémon and its report as text in Inspected\Pokémon &lt;game&gt;; returns the Pokémon file.</summary>
+    /// <summary>
+    /// Saves the Pokémon the way PKHeX exports one into the game's "Inspected Pokémon" folder, and its report as text in the
+    /// Reports folder inside it (same name); returns the Pokémon file.
+    /// </summary>
     internal static string Save(PKM pk, GameVersion v)
     {
-        var dir = Directory.CreateDirectory(Path.Combine(Folder, string.Concat($"Pokémon {TradeGames.Name(v)}".Split(Path.GetInvalidFileNameChars())))).FullName;
-        var file = ReceivedPokemon.Unique(dir, $"{DateTime.Now:yyyy-MM-dd HHmm} {ReceivedPokemon.NameOf(pk)}", pk.Extension);
-        File.WriteAllBytes(file, Bytes.PlainParty(pk));
-        try { File.WriteAllText(Path.ChangeExtension(file, ".txt"), PokemonReport.Text(PokemonReport.Of(pk))); }
+        var dir = Folder(v);
+        var file = GameFolders.SavePokemon(pk, dir);
+        try
+        {
+            var reports = Directory.CreateDirectory(Path.Combine(dir, "Reports")).FullName;
+            File.WriteAllText(Path.Combine(reports, Path.GetFileNameWithoutExtension(file) + ".txt"), PokemonReport.Text(PokemonReport.Of(pk)));
+        }
         catch (Exception e) { AppPaths.Log("Pokémon inspector: couldn't write the report: " + e.Message); }
         return file;
     }
+
+    /// <summary>
+    /// Whether the game sends its trade partner the Pokémon under the box cursor (Legends: Z-A, Legends: Arceus), so the report
+    /// follows the cursor; the others send a Pokémon only once it's picked (pokeldn docs/architecture.md, "Shown").
+    /// </summary>
+    public static bool FollowsCursor(GameVersion v) => v is GameVersion.ZA or GameVersion.PLA;
 
     /// <summary>
     /// The files pokeldn's --save-shown writes (named by encryption constant; a Pokémon shown again - the console's cursor

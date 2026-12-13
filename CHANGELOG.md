@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.6.2
+
+### Changed
+- **One folder per game.** Everything ShinyForge keeps for a game is now in that game's folder in the games folder (`Documents\ShinyForge\ShinyForge Games\Pokemon Brilliant Diamond`...): Save files, Save backups (Checkpoint), HOME exports, Received Pokémon, Inspected Pokémon, Pokédex trade, Recordings, Shiny clips and Collection tracker. After the update ShinyForge offers once to move your files there: nothing is deleted or overwritten, the settings follow the files, and every move is listed in `Moved files.txt`. Settings → Paths → **Games folder** moves the whole folder.
+- **Pokémon files are named the way PKHeX exports them** (`0118 - Goldeen - 252807DBF5D5.pb8`): the inspector's copies (reports in `Reports`) and the trade bot's received Pokémon. The same Pokémon isn't copied twice. The inspector's **Open folder** opens the game's Inspected Pokémon folder.
+- **Pokémon inspector:** the window says per game whether the report follows the box cursor (Legends: Z-A, Legends: Arceus) or shows each Pokémon you pick (the other games only send a Pokémon to the other console once it's picked).
+
+### Fixed
+- Brilliant Diamond/Shining Pearl and Legends: Arceus Pokémon (.pb8/.pa8) were read as Sword/Shield ones, the same size, so the inspector called a fine BD/SP Pokémon NOT legal; the trade bot's received files and the Pokédex trade read them the same way.
+
 ## 2.6.1
 
 ### Changed

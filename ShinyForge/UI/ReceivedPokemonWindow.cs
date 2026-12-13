@@ -70,10 +70,10 @@ public sealed class ReceivedPokemonWindow : Window
         var folder = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
         ToolTip.SetTip(openFile, "Show the details of any PKHeX Pokémon file (.pk9, .pa9, .pk8, .pb8, .pa8, .pb7...).");
         refresh.Click += (_, _) => Reload();
-        folder.Click += (_, _) => OsInfo.OpenFolder(_selected != null && File.Exists(_selected) ? Path.GetDirectoryName(_selected)! : EventTradeRunner.ReceivedDir);
+        folder.Click += (_, _) => OsInfo.OpenFolder(_selected != null && File.Exists(_selected) ? Path.GetDirectoryName(_selected)! : GameFolders.Root);
         openFile.Click += async (_, _) =>
         {
-            if (await Dialogs.PickFile(this, "Choose a Pokémon file", EventTradeRunner.ReceivedDir,
+            if (await Dialogs.PickFile(this, "Choose a Pokémon file", GameFolders.Root,
                     ("Pokémon files", new[] { "*.pk9", "*.pa9", "*.pk8", "*.pb8", "*.pa8", "*.pb7", "*.pk7", "*.pk6" })) is { } f)
                 Show(f);
         };

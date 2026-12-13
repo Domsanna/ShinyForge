@@ -306,7 +306,7 @@ internal sealed class BoardDistributor
             while (files < list.Count && files < queue.Count * step)
             {
                 PKM? got = null;
-                try { got = EntityFormat.GetFromBytes(File.ReadAllBytes(list[files])); } catch { }
+                got = ReceivedPokemon.Read(list[files]);
                 var back = Touch && files % 2 == 1;
                 var kept = Keep != null ? Keep(list[files], got, back) : ReceivedPokemon.Store(list[files], got, _v);
                 if (kept == null) notKept.Add(list[files]);

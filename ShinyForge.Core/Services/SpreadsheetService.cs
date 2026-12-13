@@ -26,7 +26,20 @@ public static class SpreadsheetService
         var configured = AppSettings.Current.For(game.Id).SpreadsheetPath;
         if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
             return configured;
-        return FindIn(game, root) ?? FindIn(game, BundledRoot) ?? FindIn(game, Path.Combine(AppPaths.AppDir, "Spreadsheets"));
+        return InGameFolder(game) ?? FindIn(game, root) ?? FindIn(game, BundledRoot) ?? FindIn(game, Path.Combine(AppPaths.AppDir, "Spreadsheets"));
+    }
+
+    /// <summary>The tracker in the game's "Collection tracker" folder (GameFolders), if there is one.</summary>
+    public static string? InGameFolder(Game game)
+    {
+        var dir = Path.Combine(GameFolders.For(game), GameFolders.Tracker);
+        try
+        {
+            return Directory.Exists(dir)
+                ? Directory.EnumerateFiles(dir, "*.xls*").Where(f => !Path.GetFileName(f).StartsWith("~$")).OrderBy(f => f).FirstOrDefault()
+                : null;
+        }
+        catch { return null; }
     }
 
     /// <summary>Every copy of the game's tracker ShinyForge could use: the one you chose, your spreadsheet folder's, the bundled ones.</summary>
@@ -35,7 +48,7 @@ public static class SpreadsheetService
         var found = new List<string?>
         {
             AppSettings.Current.For(game.Id).SpreadsheetPath is { Length: > 0 } c && File.Exists(c) ? c : null,
-            FindIn(game, AppSettings.Current.SpreadsheetRoot), FindIn(game, BundledRoot), FindIn(game, Path.Combine(AppPaths.AppDir, "Spreadsheets")),
+            InGameFolder(game), FindIn(game, AppSettings.Current.SpreadsheetRoot), FindIn(game, BundledRoot), FindIn(game, Path.Combine(AppPaths.AppDir, "Spreadsheets")),
         };
         return found.OfType<string>().Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -48,7 +61,8 @@ public static class SpreadsheetService
             return "Spreadsheet (optional): none - DexTracker is used. If you already have a Pokédex tracker spreadsheet, 'Choose spreadsheet' keeps it updated too.";
         var full = Path.GetFullPath(wb);
         var where = !string.IsNullOrWhiteSpace(AppSettings.Current.For(game.Id).SpreadsheetPath) ? "chosen by you"
-            : full.StartsWith(Path.GetFullPath(AppSettings.Current.SpreadsheetRoot), StringComparison.OrdinalIgnoreCase) ? "your spreadsheet folder"
+            : full.StartsWith(Path.GetFullPath(GameFolders.For(game)), StringComparison.OrdinalIgnoreCase) ? "the game's Collection tracker folder"
+            : !string.IsNullOrWhiteSpace(AppSettings.Current.SpreadsheetRoot) && full.StartsWith(Path.GetFullPath(AppSettings.Current.SpreadsheetRoot), StringComparison.OrdinalIgnoreCase) ? "your spreadsheet folder"
             : "bundled with ShinyForge";
         return $"Spreadsheet (auto-recognized, {where}): {Path.GetFileName(wb)}";
     }

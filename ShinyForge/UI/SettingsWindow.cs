@@ -71,8 +71,8 @@ public sealed class SettingsWindow : Window
         Text("3DS IP address", () => s.ThreeDSIP, v => s.ThreeDSIP = v, "Shown in Rosalina's menu. Saved; ShinyForge asks again only if the 3DS stops answering there.");
         Group("Paths");
         Text("Pokédex spreadsheets folder", () => s.SpreadsheetRoot, v => s.SpreadsheetRoot = v, "Folder containing the Gen 1 ... Gen 9 tracker workbooks.", folder: true);
-        Text("Game save files folder (blank = in Documents)", () => s.GameSavesRoot, v => s.GameSavesRoot = v,
-            $"Holds one folder per game ('Pokemon Scarlet (Switch save)', 'Pokemon FireRed (GBA .sav)'...) - drop each game's save in its folder. Blank = {GameSaveFolders.DefaultRoot}", folder: true);
+        Text("Games folder", () => GameFolders.Root, v => s.GamesRoot = v,
+            "One folder per game ('Pokemon Scarlet', 'Pokemon FireRed'...) holding everything ShinyForge keeps for it: Save files (drop the game's save there), Save backups, HOME exports, Received and Inspected Pokémon, Pokédex trade, Recordings, Shiny clips and Collection tracker. Choosing another folder doesn't move what's already in this one.", folder: true);
         Text("Event files folder (blank = in Documents)", () => s.EventFilesRoot, v => s.EventFilesRoot = v,
             $"Wonder cards from Project Pokémon's Event Gallery, one folder per game ('Pokemon Scarlet & Violet'...). The trade bot gives them out next to PKHeX's own events. ShinyForge downloads the gallery into it and keeps it up to date with the update checks (start + every hour); restart ShinyForge after changing the folder. Blank = {ShinyForge.Services.EventTrade.EventFiles.DefaultRoot}", folder: true);
         Text("Backup Tools folder", () => AppPaths.BackupToolsDir, _ => { }, "Programs not found on this computer are looked for in this folder (open it from Tools & Updates).", readOnly: true);

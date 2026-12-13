@@ -421,7 +421,7 @@
     <li><b>Start recording</b> opens Streamlabs Desktop (if it isn't open yet) and switches it to the game's console scene, then records. A few seconds later the card shows the file being written (<i>● Recording into Recording_0001.mp4</i>). If nothing is written, ShinyForge stops and tells you why.</li>
   </ul>
   <h3>Shiny clips <span class="badge on">on by default</span></h3>
-  <p>While the Switch hunter runs, ShinyForge keeps the last minute of video in a rolling buffer. When a shiny appears, it waits a few more seconds and saves <code>Shiny_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code> (a stop target that isn't shiny: <code>Found_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code>). The clip goes to <code>Shiny Clips</code> in the game's recording folder, or to <code>Data\Shiny Clips</code>.</p>
+  <p>While the Switch hunter runs, ShinyForge keeps the last minute of video in a rolling buffer. When a shiny appears, it waits a few more seconds and saves <code>Shiny_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code> (a stop target that isn't shiny: <code>Found_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code>). The clip goes to the game's <code>Shiny clips</code> folder (see <a href="#files">Where your files live</a>).</p>
   <ul>
     <li>Uses the capture source chosen on the <b>Record Gameplay</b> card.</li>
     <li>The <b>Shiny clips</b> button on the Shiny Hunt card opens the folder the clips are saved in.</li>
@@ -461,9 +461,9 @@
   <h2><span class="num">9</span> Saves, HOME folder &amp; Game Info</h2>
   <p>The <b>Pokémon HOME folder + Game Info</b> card works with your exported save files.</p>
   <ol class="steps">
-    <li>Every game has its own save folder inside <code>Documents\ShinyForge\Pokemon Game Save files</code> (move it in Settings → Paths → <b>Game save files folder</b>), named after the game and the kind of save: <i>Pokemon Scarlet (Switch save)</i>, <i>Pokemon X (3DS save)</i>, <i>Pokemon HeartGold (DS .sav)</i>, <i>Pokemon FireRed (GBA .sav)</i>, <i>Pokemon Crystal (Game Boy Color .sav)</i>... <b>Open save folder</b> opens it: put the save there and click <b>Find save</b>.</li>
+    <li>Every game has its own <b>Save files</b> folder inside its game folder (<code>Documents\ShinyForge\ShinyForge Games\Pokemon Scarlet\Save files</code>...; move the whole games folder in Settings → Paths → <b>Games folder</b>). <b>Open save folder</b> opens it: put the save there and click <b>Find save</b>. Switch and 3DS games take the files from Checkpoint / JKSV (<i>main</i>, <i>SaveData.bin</i>...); DS, GBA and Game Boy games a <i>.sav</i> from an emulator or a cartridge dump.</li>
     <li>Or <b>Browse</b> to another folder where this game's save files are kept (e.g. backups from Checkpoint or JKSV). Both folders are searched, sub-folders too, and the newest save is used.</li>
-    <li><b>Export Pokémon + Game Info</b> writes every Pokémon in the save to its own file. They're sorted into a folder you can use with Pokémon HOME transfer tools and PKHeX.</li>
+    <li><b>Export Pokémon + Game Info</b> writes every Pokémon in the save to its own file, in the game's <b>HOME exports</b> folder - sorted for Pokémon HOME transfer tools and PKHeX.</li>
     <li><b>View Game Info</b> shows a readable report:
       <ul>
         <li>Trainer name and IDs, play time and money.</li>
@@ -499,7 +499,7 @@
       If you copied the SD card to the PC, choose that folder when asked. It's remembered in Settings.</li>
     <li>The game you opened is matched by its <b>title ID</b> (e.g. <code>0x01B51</code> for Ultra Moon, <code>0x0100ABF008968000</code> for Sword), its <b>game code</b> for DS cartridges, or its name for the Game Boy games (Virtual Console).</li>
     <li>When several backups are found, you choose which one to use. The newest is selected.</li>
-    <li>The chosen backup is <b>copied to this PC</b> (<code>Documents\ShinyForge\Saves\&lt;game&gt;</code>, or <code>Saves</code> next to the portable program). The HOME folder, Game Info and the Pokédex tracker then use that copy.</li>
+    <li>The chosen backup is <b>copied to this PC</b>, into the game's <b>Save backups</b> folder. The HOME folder, Game Info and the Pokédex tracker then use that copy.</li>
   </ul>
   <div class="callout warn"><strong>You make the backups</strong>Before the first scan, ShinyForge reminds you to save in-game and back up the save <b>yourself</b> with Checkpoint. ShinyForge can't make Checkpoint backups, and it never writes to your SD card. When you scan again later, it asks whether you'd like to make a fresh backup first and shows the steps.</div>
 
@@ -572,7 +572,7 @@
     <li><b>Pokédex trade</b> (the third choice under What the bot gives) fills one player's Pokédex. The player trades the Pokémon in their box 1 slot 1. The bot then gives one of every species the game has, in National Dex order, from the game's RoCs-PC folders (one legal file per species, non-shiny base forms first). The player trades each one straight back to get the next. Their own Pokémon goes back only after the last species is registered. Through the board, the bot searches again every 100 trades, and once more at the end to return their Pokémon. A run that stops carries on where it was: progress is saved per game in <code>Event Trades\Pokedex trade</code>, along with a copy of the player's Pokémon. <b>Start over (new player)</b> begins a fresh run. Touch trade and the trade limit don't apply here.</li>
     <li><b>Every form and gender</b> (a tick box under the Pokédex trade): instead of one Pokémon per species, the run gives one of every form the folders have (Alolan, Galarian and Paldean forms, Unown letters, Vivillon patterns...) and both male and female where the folder has both, still in National Dex order. A run already under way only carries on with the same list: change it back, or press <b>Start over</b>.</li>
     <li><b>Chosen Pokémon</b> (the fourth choice): for a player who only needs one or a few. The list shows every Pokémon the game's RoCs-PC folders have (each species, form, gender and shiny), with a search box; tick the ones to trade. The ticks are saved per game. By default the player keeps them: one per trade, in National Dex order. Tick <b>Trade each one back for the next</b> to run it like the Pokédex trade: the player trades their box 1 slot 1 Pokémon first, trades each chosen one back for the next, and gets their own back at the end.</li>
-    <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back (the Pokémon players trade to the bot, as PKHeX files) is kept in its <b>Received</b> folder: one folder per game the trade happened in (<code>Received\Pokémon Violet</code>...), each file named after the Pokémon (<code>Shiny Vulpix (Alola).pk9</code>, <code>Pikachu (2).pk9</code>). The <b>Received Pokémon</b> button at the top of the Trade bot window lists them: pick one to see its species and National Dex number, form, gender, shiny, types, Tera Type, Gigantamax, Alpha, origin game and mark, OT, ball, legality and battle details, and <b>Where it goes in Pokémon HOME</b> - the box, row and column of its spot in the living dex set up in the HOME Box Sorter, plus its place in National Dex order. With <b>Show each Pokémon's details as it arrives</b> ticked, the window opens during a trade and follows each new Pokémon. <b>Open a file...</b> shows any PKHeX Pokémon file. <b>Trade log + files</b> opens the whole Event Trades folder. Problems show up in the Health window with a fix list.</li>
+    <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back (the Pokémon players trade to the bot, as PKHeX files) is kept in the <b>Received Pokémon</b> folder of the game the trade happened in (<code>Pokemon Violet\Received Pokémon</code>...), each file named the way PKHeX names an export (<code>0037-01 ★ - Vulpix - 1A2B3C4D5E6F.pk9</code>). The <b>Received Pokémon</b> button at the top of the Trade bot window lists them: pick one to see its species and National Dex number, form, gender, shiny, types, Tera Type, Gigantamax, Alpha, origin game and mark, OT, ball, legality and battle details, and <b>Where it goes in Pokémon HOME</b> - the box, row and column of its spot in the living dex set up in the HOME Box Sorter, plus its place in National Dex order. With <b>Show each Pokémon's details as it arrives</b> ticked, the window opens during a trade and follows each new Pokémon. <b>Open a file...</b> shows any PKHeX Pokémon file. <b>Trade log + files</b> opens the whole Event Trades folder. Problems show up in the Health window with a fix list.</li>
   </ul>
   <div class="callout warn"><strong>Online trades</strong>They need Nintendo Switch Online, and your Switch goes online while running custom firmware - Nintendo can ban consoles it sees doing that. Local wireless through the board never goes online.</div>
 
@@ -598,13 +598,13 @@
 
   <ul>
 
-    <li><b>Local wireless (the default)</b>, through the ESP32-S3 board with pokeldn, like the trade bot. Press <b>Start</b>, search for a local trade on the console (the window shows the steps for the game) and <b>pick the Pokémon</b> on the trade screen - don't confirm the trade. The console shows its pick to the board, and pokeldn passes it to ShinyForge (its <i>save shown</i> option), so the report shows up at once. Then <b>press B to back out</b>: nothing is traded, so nothing about your Pokémon changes and nothing evolves. Pick another one to look at it too, and press <b>Stop</b> when you're done. If you confirm a trade anyway, you get ShinyForge's <b>stand-in</b> (a plain legal Pokémon such as Lechonk or Pidgey): trade again right away offering it, and your Pokémon comes back byte for byte (pokeldn's trade back) - a Pokémon that evolves by trade then starts evolving, so press B. With an older pokeldn that can't pass on what the console shows, only that trade-and-trade-back way works (update pokeldn in Wireless trades).</li>
+    <li><b>Local wireless (the default)</b>, through the ESP32-S3 board with pokeldn, like the trade bot. Press <b>Start</b>, search for a local trade on the console (the window shows the steps for the game) and <b>pick the Pokémon</b> on the trade screen - don't confirm the trade. The console shows its pick to the board, and pokeldn passes it to ShinyForge (its <i>save shown</i> option), so the report shows up at once. In <b>Legends: Z-A</b> and <b>Legends: Arceus</b> the console shows the board the Pokémon under the box cursor, so the report follows the cursor as you move it. Sword/Shield, Brilliant Diamond/Shining Pearl, Scarlet/Violet and Let's Go only show a Pokémon once it's picked: pick one, read its report, back out of the pick and pick the next. Then <b>press B to back out</b>: nothing is traded, so nothing about your Pokémon changes and nothing evolves. Press <b>Stop</b> when you're done. If you confirm a trade anyway, you get ShinyForge's <b>stand-in</b> (a plain legal Pokémon such as Lechonk or Pidgey): trade again right away offering it, and your Pokémon comes back byte for byte (pokeldn's trade back) - a Pokémon that evolves by trade then starts evolving, so press B. With an older pokeldn that can't pass on what the console shows, only that trade-and-trade-back way works (update pokeldn in Wireless trades).</li>
 
     <li><b>Online</b> (tick it; through this Switch's sys-botbase, in the games the trade bot trades online): nothing is traded at all. ShinyForge opens a Link Trade with the code shown, reads the Pokémon the other player offers from the trade screen, and leaves the trade. Same ban warning as for the trade bot.</li>
 
     <li>Every game the trade bot trades in works: Sword / Shield, BD / SP, Legends: Arceus, Scarlet / Violet, Legends: Z-A (local and online) and Let's Go (local only). 3DS and DS games can't be traded by ShinyForge - export the Pokémon with PKHeX and use <b>Open a file...</b>, which shows the same report for any PKHeX Pokémon file.</li>
 
-    <li>A copy of every Pokémon looked at, and its report as a text file, is kept in <code>Documents\ShinyForge\Event Trades\Inspected</code> (one folder per game) - the <b>Inspected Pokémon</b> button opens it.</li>
+    <li>A copy of every Pokémon looked at is kept in the game's <b>Inspected Pokémon</b> folder (<code>Pokemon Brilliant Diamond\Inspected Pokémon</code>...), named the way PKHeX names an export (<code>0118 - Goldeen - 252807DBF5D5.pb8</code>); its report is a text file of the same name in <b>Reports</b>. The same Pokémon looked at again isn't copied twice. <b>Open folder</b> opens it.</li>
 
   </ul>
 </section>
@@ -920,6 +920,21 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
 <section id="files">
   <h2><span class="num">20</span> Where your files live</h2>
   <p>"Data folder" means <code>%AppData%\ShinyForge</code>, or <code>Data</code> next to the program (portable). "Documents" is your Documents folder.</p>
+  <p><b>One folder per game.</b> Everything ShinyForge keeps for a game is in that game's folder inside the <b>games folder</b> - <code>Documents\ShinyForge\ShinyForge Games</code> (installed) or <code>ShinyForge Games</code> next to the program (portable); move it in Settings → Paths → <b>Games folder</b>. For example <code>ShinyForge Games\Pokemon Brilliant Diamond</code> holds:</p>
+  <div class="table-wrap"><table>
+    <tr><th>Folder</th><th>What's in it</th></tr>
+    <tr><td>Save files</td><td>The game's save - put it here (Game Info, the HOME folder, DexTracker and <b>Open in PKHeX</b> read it from here)</td></tr>
+    <tr><td>Save backups</td><td>Copies taken from Checkpoint (<code>Checkpoint\&lt;backup&gt;</code>)</td></tr>
+    <tr><td>HOME exports</td><td>Every Pokémon of the save as PKHeX files (<b>Export Pokémon + Game Info</b>)</td></tr>
+    <tr><td>Received Pokémon</td><td>What players traded to the trade bot</td></tr>
+    <tr><td>Inspected Pokémon</td><td>What the Pokémon inspector looked at (reports in <code>Reports</code>)</td></tr>
+    <tr><td>Pokédex trade</td><td>The Pokédex trade's progress and the player's own Pokémon</td></tr>
+    <tr><td>Recordings</td><td>Record Gameplay (unless you choose another folder on the game page)</td></tr>
+    <tr><td>Shiny clips</td><td>The clips saved when a hunt finds a shiny</td></tr>
+    <tr><td>Collection tracker</td><td>The game's Pokédex tracker spreadsheet, if you have one</td></tr>
+  </table></div>
+  <p>Only <b>Save files</b> is there from the start; the others appear when something goes in them. After updating from a version that kept these in separate places, ShinyForge offers once to <b>move your files</b> into the game folders: nothing is deleted or overwritten (a different file with the same name gets <code>(2)</code>), the settings follow the files, and every move is listed in <code>Moved files.txt</code> in the games folder. Videos already recorded stay where they are; new ones go to each game's Recordings folder. A tracker spreadsheet two games share (FireRed on GBA and on Switch) stays in your spreadsheet folder.</p>
+  <div class="table-wrap"><table>
   <div class="table-wrap"><table>
     <tr><th>What</th><th>Where</th></tr>
     <tr><td>Settings</td><td><code>Data folder\settings.json</code></td></tr>
@@ -929,15 +944,14 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Achievements (what you've earned)</td><td><code>Data folder\achievements.json</code></td></tr>
     <tr><td>HOME Box Sorter (logs, plans, remembered boxes)</td><td><code>Documents\ShinyForge\HOME Sorter</code></td></tr>
     <tr><td>Hunt profiles &amp; timers</td><td><code>Data folder\hunt_profiles.json</code></td></tr>
-    <tr><td>Shiny clips</td><td>The game's recording folder, or <code>Data folder\Shiny Clips</code></td></tr>
     <tr><td>Overlay text files</td><td><code>Data folder\Overlay</code></td></tr>
     <tr><td>Minor problems</td><td><code>Data folder\issues.log</code> (<b>System check → Show minor issues → Open log</b>)</td></tr>
     <tr><td>Downloaded tools</td><td><code>Data folder\Tools</code> (pokeldn, esptool and the ESP32-S3 firmware too)</td></tr>
-    <tr><td>Checkpoint copies &amp; their exports</td><td><code>Documents\ShinyForge\Saves</code> (installed) or <code>Saves</code> (portable)</td></tr>
+    <tr><td>Each game's saves, backups, exports, received / inspected Pokémon, recordings, clips, tracker</td><td>The game's folder in the games folder (above)</td></tr>
     <tr><td>pokeldn's own settings</td><td><code>%AppData%\pokeldn</code></td></tr>
     <tr><td>3DS encounter log</td><td><code>3ds_encounters.csv</code> in the data folder</td></tr>
     <tr><td>Switch encounter log</td><td><code>encounters.csv</code> in the Python bot folder (<code>PythonBot</code> next to the program)</td></tr>
-    <tr><td>Pokédex spreadsheets (if you have them)</td><td><code>Documents\ShinyForge\Spreadsheets</code> (installed) or <code>Spreadsheets</code> (portable), or the folder set in Settings</td></tr>
+    <tr><td>Pokédex spreadsheets (if you have them)</td><td>The game's <code>Collection tracker</code> folder, else <code>Documents\ShinyForge\Spreadsheets</code> (installed) or <code>Spreadsheets</code> (portable), or the folder set in Settings</td></tr>
   </table></div>
 </section>
 

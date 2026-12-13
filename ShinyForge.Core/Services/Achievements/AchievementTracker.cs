@@ -134,7 +134,7 @@ public static class AchievementTracker
     private static string _folders = "";
 
     private static string FolderSignature() => string.Join("|", GameCatalog.All.Where(g => AchievementSets.ForGame(g.Id) != null)
-        .Select(g => AppSettings.Current.For(g.Id)).Select(gs => gs.GameFolder + ">" + gs.SaveFilePath)) + "|" + GameSaveFolders.Root;
+        .Select(g => AppSettings.Current.For(g.Id)).Select(gs => gs.GameFolder + ">" + gs.SaveFilePath)) + "|" + GameFolders.Root;
 
     public static void Stop()
     {
@@ -149,7 +149,7 @@ public static class AchievementTracker
 
     private static void OnFile(Game game, string path)
     {
-        if (path.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".txt") || path.EndsWith(".tmp")) return;
+        if (path.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase) || path.Contains(GameFolders.HomeExports, StringComparison.OrdinalIgnoreCase) || path.EndsWith(".txt") || path.EndsWith(".tmp")) return;
         lock (Pending)
         {
             var first = !Pending.ContainsKey(game.Id);

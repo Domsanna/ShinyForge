@@ -472,12 +472,9 @@ public sealed partial class GamePage
         if (_save == null) { ScanSaves(); await Dialogs.Info(this, "No save file loaded yet - choose the game folder first.", "Export"); return; }
         try
         {
-            var baseFolder = Path.GetDirectoryName(_save.Path)!;
-            if (!string.IsNullOrWhiteSpace(_gs.GameFolder) && Directory.Exists(_gs.GameFolder)) baseFolder = _gs.GameFolder;
             BackupService.Backup(_save.Path, spreadsheet: false);
-            var (folder, count) = SaveService.ExportPokemon(_save.Save, _game, baseFolder);
-            var infoPath = SaveService.WriteGameInfo(_save.Save, _game, _save.Path, baseFolder);
-            File.Copy(infoPath, Path.Combine(folder, "game info.txt"), true);
+            var (folder, count) = SaveService.ExportPokemon(_save.Save, _game);
+            SaveService.WriteGameInfo(_save.Save, _game, _save.Path, folder);
             _saveStatus.Foreground = Skin.B(Skin.Good);
             _saveStatus.Text = $"✔ Exported {count} Pokémon to '{Path.GetFileName(folder)}' and wrote 'game info.txt'.";
             Status($"Exported {count} Pokémon from {_game.Title}.");

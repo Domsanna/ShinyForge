@@ -48,8 +48,8 @@ public static class HomeMissing
         foreach (var g in GameCatalog.All)
         {
             var gs = AppSettings.Current.Games.GetValueOrDefault(g.Id);
-            // the game's own save folder (even for a game never opened in ShinyForge), the chosen game folder, the chosen save's folder
-            var folders = new[] { GameSaveFolders.For(g), gs?.GameFolder ?? "", System.IO.Path.GetDirectoryName(gs?.SaveFilePath ?? "") ?? "" }
+            // the game's own save folder (even for a game never opened in ShinyForge), its Checkpoint copies, the chosen game folder, the chosen save's folder
+            var folders = new[] { GameSaveFolders.For(g), CheckpointService.GameFolder(g), gs?.GameFolder ?? "", System.IO.Path.GetDirectoryName(gs?.SaveFilePath ?? "") ?? "" }
                 .Where(f => f.Length > 0 && Directory.Exists(f)).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var folder in folders)
             {
@@ -58,7 +58,7 @@ public static class HomeMissing
                 catch (Exception e) { AppPaths.Log($"HOME sorter: saves in {folder}: {e.Message}"); }
             }
         }
-        // Checkpoint copies (Documents\ShinyForge\Saves): any game, named by the save itself
+        // Checkpoint copies older versions made (Documents\ShinyForge\Saves): any game, named by the save itself
         var copies = System.IO.Path.Combine(OsInfo.DocumentsDir, "ShinyForge", "Saves");
         if (Directory.Exists(copies))
         {

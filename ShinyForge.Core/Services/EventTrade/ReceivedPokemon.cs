@@ -4,8 +4,8 @@ using ShinyForge.Core;
 namespace ShinyForge.Services.EventTrade;
 
 /// <summary>
-/// The Pokémon players trade to the bot, kept as PKHeX files: one folder per game the trade happened in
-/// ("Received\Pokémon Violet") and each file named after the Pokémon ("Shiny Vulpix (Alola).pk9", "Pikachu (2).pk9").
+/// The Pokémon players trade to the bot, kept as PKHeX files in the "Received Pokémon" folder of the game the trade
+/// happened in (GameFolders), named the way PKHeX names an export ("0037-01 ★ - Vulpix - 1A2B3C4D5E6F.pk9").
 /// The board's pokeldn writes its files into a staging folder first; they are copied here under their names.
 /// </summary>
 public static class ReceivedPokemon
@@ -13,9 +13,8 @@ public static class ReceivedPokemon
     /// <summary>A received Pokémon was saved (the file's full path) - the details window shows it.</summary>
     public static event Action<string>? Saved;
 
-    /// <summary>The game's folder inside Received ("Pokémon Legends Arceus" - characters Windows can't use are left out).</summary>
-    public static string FolderFor(GameVersion v) =>
-        Directory.CreateDirectory(Path.Combine(EventTradeRunner.ReceivedDir, Safe($"Pokémon {TradeGames.Name(v)}"))).FullName;
+    /// <summary>The game's "Received Pokémon" folder (GameFolders).</summary>
+    public static string FolderFor(GameVersion v) => GameFolders.Sub(v, GameFolders.Received);
 
     /// <summary>Where pokeldn writes what it receives during a session, before the files get their names.</summary>
     internal static string IncomingDir
@@ -47,8 +46,7 @@ public static class ReceivedPokemon
     {
         try
         {
-            var file = Unique(FolderFor(v), NameOf(pk), pk.Extension);
-            File.WriteAllBytes(file, Bytes.PlainParty(pk));
+            var file = GameFolders.SavePokemon(pk, FolderFor(v));
             Saved?.Invoke(file);
             return file;
         }
@@ -64,10 +62,14 @@ public static class ReceivedPokemon
         try
         {
             pk ??= Read(file);
-            var name = pk != null ? NameOf(pk) : Path.GetFileNameWithoutExtension(file);
-            var ext = Path.GetExtension(file).TrimStart('.');
-            var to = Unique(FolderFor(v), name, ext.Length > 0 ? ext : pk?.Extension ?? "bin");
-            File.Copy(file, to);
+            string to;
+            if (pk != null) to = GameFolders.SavePokemon(pk, FolderFor(v));
+            else
+            {
+                var ext = Path.GetExtension(file).TrimStart('.');
+                to = Unique(FolderFor(v), Path.GetFileNameWithoutExtension(file), ext.Length > 0 ? ext : "bin");
+                File.Copy(file, to);
+            }
             Saved?.Invoke(to);
             return to;
         }
@@ -76,7 +78,9 @@ public static class ReceivedPokemon
 
     public static PKM? Read(string file)
     {
-        try { return EntityFormat.GetFromBytes(File.ReadAllBytes(file)); }
+        // The extension says which games: a .pb8 (BD/SP) or .pa8 (Legends: Arceus) is the size of a Sword/Shield .pk8 and is
+        // misread as one without it (PKHeX then calls a fine Pokémon illegal).
+        try { return EntityFormat.GetFromBytes(File.ReadAllBytes(file), EntityFileExtension.GetContextFromExtension(Path.GetExtension(file))); }
         catch { return null; }
     }
 
@@ -102,8 +106,8 @@ public static class ReceivedPokemon
                      : pair[0];
             try
             {
-                var name = pk != null ? NameOf(pk) : Path.GetFileNameWithoutExtension(f);
-                var to = Unique(FolderFor(game), name, Path.GetExtension(f).TrimStart('.'));
+                var to = Unique(FolderFor(game), pk != null ? string.Concat(EntityFileNamer.GetName(pk).Split(Path.GetInvalidFileNameChars())) : Path.GetFileNameWithoutExtension(f),
+                                Path.GetExtension(f).TrimStart('.'));
                 File.Move(f, to); // keeps the file's time = when it was traded
                 moved++;
             }
@@ -125,12 +129,13 @@ public static class ReceivedPokemon
         _ => Array.Empty<GameVersion>(),
     };
 
-    /// <summary>Every received Pokémon file, newest first, with its game folder's name.</summary>
+    /// <summary>Every received Pokémon file, newest first, with its game's name ("Pokemon Violet").</summary>
     public static List<(string Game, string File)> All()
     {
-        var root = EventTradeRunner.ReceivedDir;
-        return Directory.EnumerateDirectories(root)
-            .SelectMany(d => Directory.EnumerateFiles(d).Where(f => PairFor(Path.GetExtension(f)).Length > 0).Select(f => (Game: Path.GetFileName(d), File: f)))
+        return TradeGames.EventGames.Select(GameFolders.GameOf).Distinct()
+            .Select(g => (Name: GameFolders.Name(g), Dir: Path.Combine(GameFolders.For(g), GameFolders.Received)))
+            .Where(x => Directory.Exists(x.Dir))
+            .SelectMany(x => Directory.EnumerateFiles(x.Dir).Where(f => PairFor(Path.GetExtension(f)).Length > 0).Select(f => (Game: x.Name, File: f)))
             .OrderByDescending(x => File.GetLastWriteTimeUtc(x.File)).ToList();
     }
 

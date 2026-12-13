@@ -21,7 +21,7 @@ public sealed partial class GamePage
         var card = new Card(Skin.GlyphRecord, "Record Gameplay", Skin.Bad);
         card.Body.Children.Add(Info("Records continuously, split into numbered files with no gap between them."));
         _recStatus = Info("Looking for capture devices...");
-        _recFolder = Skin.Input(_gs.RecordingFolder, 330);
+        _recFolder = Skin.Input(string.IsNullOrWhiteSpace(_gs.RecordingFolder) ? DefaultRecordings : _gs.RecordingFolder, 330);
         _segments = Skin.Combo(new[] { "5", "10", "15", "20", "30" }, _gs.SegmentMinutes.ToString(), 100);
         // Video / Audio get their lists when the capture devices are found (below)
         var sourceRow = new ContentControl();
@@ -195,7 +195,9 @@ public sealed partial class GamePage
         if (!await EnsureDependency("FFmpeg")) return;
         if (_game.IsSwitch && OsInfo.IsWindows && !await EnsureDependency("Streamlabs Desktop")) return;
         if (_source == null || (Sel(_source) ?? "").StartsWith("(")) { await Dialogs.Info(this, "No capture device was found. Install FFmpeg, plug in the capture card, then open this game again.", "Recording"); return; }
-        if (string.IsNullOrWhiteSpace(_recFolder.Text) || !Directory.Exists(_recFolder.Text))
+        if (string.IsNullOrWhiteSpace(_recFolder.Text)) _recFolder.Text = DefaultRecordings;
+        if (SamePath(_recFolder.Text!, DefaultRecordings)) Directory.CreateDirectory(DefaultRecordings);
+        if (!Directory.Exists(_recFolder.Text))
         {
             if (await Dialogs.PickFolder(this, "Choose the folder for the recordings (files are numbered automatically)", _recFolder.Text) is not { } f) return;
             _recFolder.Text = f;
@@ -209,7 +211,7 @@ public sealed partial class GamePage
             if (!await EquipmentReady("Record Gameplay", () => Equipment.VideoSources().Contains(device),
                     $"The capture device \"{device}\" isn't connected. Plug in the capture card (and the console), or choose another video source.")) return;
         }
-        _gs.RecordingFolder = _recFolder.Text!;
+        _gs.RecordingFolder = SamePath(_recFolder.Text!, DefaultRecordings) ? "" : _recFolder.Text!;   // blank = the game's own Recordings folder
         _gs.SegmentMinutes = int.Parse(Sel(_segments) ?? "10");
         _gs.VideoSource = source;
         _gs.AudioDevice = Sel(_audio) ?? "";
@@ -301,5 +303,14 @@ public sealed partial class GamePage
         _recStatus.Text = "Not recording: " + why;
         await Dialogs.Info(this, "The recording didn't start:\n\n" + why + "\n\nCheck that the capture card is plugged in and the console is on, " +
                                  "then press Start recording again. (ShinyForge's log has FFmpeg's full output.)", "Record Gameplay");
+    }
+
+    /// <summary>The game's own Recordings folder (GameFolders) - used while no other folder is chosen.</summary>
+    private string DefaultRecordings => Path.Combine(GameFolders.For(_game), GameFolders.Recordings);
+
+    private static bool SamePath(string a, string b)
+    {
+        try { return Path.GetFullPath(a).TrimEnd('\\', '/').Equals(Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
     }
 }

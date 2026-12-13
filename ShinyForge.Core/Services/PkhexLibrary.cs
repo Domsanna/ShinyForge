@@ -318,8 +318,8 @@ public static class PkhexLibrary
         var files = AppSettings.Current.Games.Values.Select(g => g.SaveFilePath).Where(File.Exists).ToList();
         try
         {
-            if (Directory.Exists(AppPaths.SavesDir))
-                files.AddRange(Directory.EnumerateFiles(AppPaths.SavesDir, "*", SearchOption.AllDirectories)
+            foreach (var dir in GameCatalog.All.Select(g => CheckpointService.GameFolder(g)).Append(AppPaths.SavesDir).Where(Directory.Exists))
+                files.AddRange(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
                     .Where(f => new FileInfo(f) is { Length: >= 0x2000 and <= 16 * 1024 * 1024 } fi
                                 && fi.Extension.ToLowerInvariant() is not (".png" or ".jpg" or ".txt" or ".json" or ".zip" or ".dll" or ".exe")));
         }

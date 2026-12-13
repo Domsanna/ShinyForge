@@ -51,7 +51,7 @@ public static class SaveService
                     : FullDexService.Supports(game) ? FullDexService.GameIdOfRomSave(file) : null;
                 if (paired is not null && paired != game!.Id)
                     continue;
-                if (info.FullName.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase))
+                if (info.FullName.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase) || info.FullName.Contains(GameFolders.HomeExports, StringComparison.OrdinalIgnoreCase))
                     continue;
                 // No size pre-filter: Switch saves (SwSh, SV, Z-A...) have variable sizes and are recognised by content.
                 if (!SaveUtil.TryGetSaveFile(file, out var sav) || sav is null)
@@ -97,12 +97,10 @@ public static class SaveService
         }
     }
 
-    public static string HomeFolderName(Game game) => $"Pokemon Home for {Sanitize(game.Title)}";
-
-    /// <summary>Exports every party and box Pokémon as .pkX files to "&lt;baseFolder&gt;\Pokemon Home for &lt;Title&gt;".</summary>
-    public static (string Folder, int Count) ExportPokemon(SaveFile sav, Game game, string baseFolder)
+    /// <summary>Exports every party and box Pokémon as .pkX files to the game's "HOME exports" folder (GameFolders).</summary>
+    public static (string Folder, int Count) ExportPokemon(SaveFile sav, Game game, string? folder = null)
     {
-        var root = Path.Combine(baseFolder, HomeFolderName(game));
+        var root = folder ?? Path.Combine(GameFolders.For(game), GameFolders.HomeExports);
         Directory.CreateDirectory(root);
         int count = 0;
 

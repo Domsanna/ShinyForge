@@ -477,9 +477,9 @@ public sealed partial class GamePage
     }
 
     /// <summary>Starts the rolling clip buffer from this game's capture source (Record card) - unless already recording.</summary>
-    /// <summary>Where this game's shiny clips are saved: "Shiny Clips" in its recording folder, else ShinyForge's default clips folder.</summary>
+    /// <summary>Where this game's shiny clips are saved: "Shiny clips" in the game's folder (GameFolders).</summary>
     private string ShinyClipsFolder =>
-        Directory.Exists(_gs.RecordingFolder) ? Path.Combine(_gs.RecordingFolder, "Shiny Clips") : ShinyClipService.DefaultFolder;
+        Path.Combine(GameFolders.For(_game), GameFolders.ShinyClips);
 
     /// <summary>Shiny Hunt card: opens the folder the shiny clips are saved in (made first if no clip was saved yet).</summary>
     private FancyButton ShinyClipsButton()
