@@ -91,8 +91,58 @@ public sealed class PokemonInspector
         return list;
     });
 
-    /// <summary>Saves a copy and the report of a Pokémon looked at in the game's own boxes (the newest look replaces older ones).</summary>
-    public static string SaveLook(PKM pk, GameVersion v) => Save(pk, v);
+    /// <summary>
+    /// Saves a copy and the report of every Pokémon read from the game's party and boxes, like <see cref="Save"/> one by one but
+    /// reading the folder once: a Pokémon whose copy is already there unchanged (and has its report) is left alone, an older
+    /// copy of a changed one (levelled up, evolved...) is replaced with its report. Returns how many were written.
+    /// </summary>
+    public static int SaveAll(IReadOnlyList<PKM> pokemon, GameVersion v, Action<int, int>? progress, CancellationToken ct = default)
+    {
+        var dir = Folder(v);
+        var reports = Path.Combine(dir, "Reports");
+        Directory.CreateDirectory(reports);
+        string ReportOf(string file) => Path.Combine(reports, Path.GetFileNameWithoutExtension(file) + ".txt");
+        var have = GameFolders.PokemonFiles(dir).GroupBy(x => (x.Pk.EncryptionConstant, x.Pk.PID)).ToDictionary(g => g.Key, g => g.Select(x => x.File).ToList());
+        // Pokémon of this read that share an encryption constant and PID (a cloned pair) are all kept, side by side
+        var groups = pokemon.GroupBy(p => (p.EncryptionConstant, p.PID)).ToList();
+        int written = 0, done = 0;
+        foreach (var g in groups)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Invoke(done, pokemon.Count);
+            done += g.Count();
+            try
+            {
+                // byte-for-byte copies of each other are one file
+                var unique = g.Select(p => (Pk: p, Data: Bytes.PlainParty(p))).DistinctBy(x => Convert.ToBase64String(x.Data)).ToList();
+                var datas = unique.Select(x => x.Data).ToList();
+                if (have.TryGetValue(g.Key, out var old))
+                {
+                    // already saved exactly like this, reports included: nothing to do
+                    var oldData = old.Select(f => { try { return File.ReadAllBytes(f); } catch { return Array.Empty<byte>(); } }).ToList();
+                    if (old.Count == datas.Count && old.All(f => File.Exists(ReportOf(f))) &&
+                        datas.All(d => oldData.Any(o => o.AsSpan().SequenceEqual(d)))) continue;
+                    foreach (var f in old)
+                    {
+                        try { File.Delete(f); File.Delete(ReportOf(f)); }
+                        catch (Exception e) { AppPaths.Log($"Pokémon inspector: couldn't replace {Path.GetFileName(f)}: {e.Message}"); }
+                    }
+                }
+                var files = new List<string>();
+                foreach (var (pk, _) in unique)
+                {
+                    var file = GameFolders.SavePokemon(pk, dir);
+                    File.WriteAllText(ReportOf(file), PokemonReport.Text(PokemonReport.Of(pk)));
+                    files.Add(file);
+                    written++;
+                }
+                have[g.Key] = files;
+            }
+            catch (Exception e) { AppPaths.Log($"Pokémon inspector: couldn't save {ReceivedPokemon.NameOf(g.First())}: {e.Message}"); }
+        }
+        progress?.Invoke(pokemon.Count, pokemon.Count);
+        return written;
+    }
 
     private void ThreeDS(GameVersion v, CancellationToken ct)
     {

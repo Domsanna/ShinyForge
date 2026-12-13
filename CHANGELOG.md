@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.7.1
+
+### Changed
+- **3DS Pokémon inspector: Read my Pokémon saves them all.** Every Pokémon it reads from the party and boxes gets its copy and report in the game's Inspected Pokémon folder right away - no need to click each one. Reading again only rewrites the Pokémon that changed (levelled up, evolved...); the ones already saved unchanged are left alone. Clicking one just shows its report.
+
 ## 2.7.0
 
 ### Added

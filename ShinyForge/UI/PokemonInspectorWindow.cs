@@ -48,9 +48,10 @@ public sealed class PokemonInspectorWindow : Window
 
     private const string OwnSteps =
         "1. On your 3DS (ShinyForge Link running): open Pokémon {0} with your save loaded.\n" +
-        "2. Press Read my Pokémon - ShinyForge reads your party and boxes straight from the game. Nothing is traded or changed.\n" +
-        "3. Click a Pokémon in the list to see its report (a copy is kept in the game's Inspected Pokémon folder). " +
-        "Moved Pokémon around in the game? Press Read my Pokémon again.";
+        "2. Press Read my Pokémon - ShinyForge reads your party and boxes straight from the game and keeps a copy and a report of " +
+        "every one in the game's Inspected Pokémon folder. Nothing is traded or changed on the 3DS.\n" +
+        "3. Click any Pokémon in the list to see its report here. Moved or levelled up Pokémon in the game? Press Read my Pokémon " +
+        "again - only what changed is saved again.";
 
     private const string ThreeDSSteps =
         "1. On the bot 3DS (ShinyForge Link running): open Pokémon {0} with your save loaded, then press Start.\n" +
@@ -143,8 +144,7 @@ public sealed class PokemonInspectorWindow : Window
         {
             if (_own.SelectedIndex < 0 || _own.SelectedIndex >= _ownSlots.Count) return;
             var s = _ownSlots[_own.SelectedIndex];
-            try { PokemonInspector.SaveLook(s.Pokemon, Version); } catch (Exception e) { Say("Couldn't keep a copy: " + e.Message); }
-            Show(s.Pokemon, s.Where);
+            Show(s.Pokemon, s.Where);   // its copy and report were saved when it was read
         };
         _start.Click += async (_, _) => await StartInspector();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping..."; };
@@ -217,8 +217,20 @@ public sealed class PokemonInspectorWindow : Window
             _own.ItemsSource = list.Select(s => $"{s.Where}:  {ReceivedPokemon.NameOf(s.Pokemon)}  (Lv. {s.Pokemon.CurrentLevel})").ToList();
             _own.IsVisible = list.Count > 0;
             var party = list.Count(s => s.InParty);
-            _status.Text = list.Count == 0 ? "No Pokémon found in the party or boxes." :
-                $"Read {party} in the party and {list.Count - party} in the boxes - click one to see its report.";
+            if (list.Count == 0) { _status.Text = "No Pokémon found in the party or boxes."; Say(_status.Text); return; }
+            Say($"Read {party} in the party and {list.Count - party} in the boxes.");
+            // a copy and a report of every one, so nobody has to click through them all
+            var last = DateTime.MinValue;
+            var saved = false;   // a progress update still queued after the end mustn't cover the final status
+            var written = await Task.Run(() => PokemonInspector.SaveAll(list.Select(s => s.Pokemon).ToList(), v, (i, n) =>
+            {
+                if (i >= n || (DateTime.UtcNow - last).TotalMilliseconds < 200) return;
+                last = DateTime.UtcNow;
+                Dialogs.Ui(() => { if (!saved) _status.Text = $"Saving a copy and report of each one ({i} of {n})..."; });
+            }));
+            saved = true;
+            _status.Text = $"Read {party} in the party and {list.Count - party} in the boxes - copies and reports are in the game's Inspected Pokémon " +
+                           $"folder ({(written == list.Count ? "all new" : $"{written} new or changed, the rest already there")}). Click one to see its report.";
             Say(_status.Text);
         }
         catch (Exception e)

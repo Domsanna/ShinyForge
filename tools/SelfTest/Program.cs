@@ -1338,6 +1338,28 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
         Check(mine.Count == 5 && Where(pool[0]) == "Party 1" && Where(pool[1]) == "Party 2" && Where(pool[2]) == "Box 1, slot 1"
               && Where(pool[3]) == "Box 32, slot 30" && Where(pool[4]) == "Box 2, slot 5",
               $"one 3DS: party and boxes read from the game ({string.Join(", ", mine.Select(s => s.Where + " " + ReceivedPokemon.NameOf(s.Pokemon)))})");
+        // every Pokémon read gets its copy and report at once; reading again only rewrites what changed
+        var umDir = PokemonInspector.Folder(GameVersion.UM);
+        foreach (var f in Directory.Exists(umDir) ? Directory.GetFiles(umDir, "*", SearchOption.AllDirectories) : Array.Empty<string>()) File.Delete(f);
+        var mons = mine.Select(s => s.Pokemon).ToList();
+        var firstSave = PokemonInspector.SaveAll(mons, GameVersion.UM, null);
+        var again0 = PokemonInspector.SaveAll(mons, GameVersion.UM, null);
+        var changed = mons.Select(m => m.Clone()).ToList();
+        changed[0].CurrentLevel = (byte)Math.Min(100, changed[0].CurrentLevel + 1); changed[0].RefreshChecksum();
+        var again1 = PokemonInspector.SaveAll(changed, GameVersion.UM, null);
+        // a cloned pair (same EC and PID, different data) is kept as two files, and a re-read leaves both alone
+        var clone = changed[1].Clone(); clone.EncryptionConstant = changed[2].EncryptionConstant; clone.PID = changed[2].PID; clone.RefreshChecksum();
+        var withClone = changed.Append(clone).ToList();
+        var cloneSave = PokemonInspector.SaveAll(withClone, GameVersion.UM, null);
+        var cloneAgain = PokemonInspector.SaveAll(withClone, GameVersion.UM, null);
+        var clonePair = GameFolders.SameIn(umDir, clone).Count;
+        Check(cloneSave == 2 && cloneAgain == 0 && clonePair == 2, $"a cloned pair is kept side by side ({cloneSave} written, then {cloneAgain}; {clonePair} files)");
+        PokemonInspector.SaveAll(changed, GameVersion.UM, null);
+        var pkFiles = Directory.GetFiles(umDir, "*.pk7");
+        var txt = Directory.GetFiles(Path.Combine(umDir, "Reports"), "*.txt");
+        Check(firstSave == 5 && again0 == 0 && again1 == 1 && pkFiles.Length == 5 && txt.Length == 5
+              && pkFiles.All(f => File.Exists(Path.Combine(umDir, "Reports", Path.GetFileNameWithoutExtension(f) + ".txt"))),
+              $"read Pokémon saved with reports at once ({firstSave} new, then {again0} unchanged re-read, {again1} after a level up; {pkFiles.Length} files, {txt.Length} reports)");
         // boxes somewhere else than the layout says: found near the trainer block, lined up with the slots, remembered
         const uint movedAt = boxAt + 0x1A2C;
         lock (mem)

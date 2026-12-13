@@ -120,16 +120,19 @@ public static class GameFolders
     }
 
     /// <summary>The Pokémon files in <paramref name="dir"/> holding the same Pokémon (same encryption constant and PID).</summary>
-    public static List<string> SameIn(string dir, PKM pk)
+    public static List<string> SameIn(string dir, PKM pk) =>
+        PokemonFiles(dir).Where(x => x.Pk.EncryptionConstant == pk.EncryptionConstant && x.Pk.PID == pk.PID).Select(x => x.File).ToList();
+
+    /// <summary>Every Pokémon file in <paramref name="dir"/> (.pk9 .pb8 .pa8 .ck3 .xk3 .bk4...) that PKHeX can read.</summary>
+    public static List<(string File, PKM Pk)> PokemonFiles(string dir)
     {
-        var found = new List<string>();
+        var found = new List<(string, PKM)>();
         if (!Directory.Exists(dir)) return found;
         foreach (var f in Directory.EnumerateFiles(dir))
         {
             var ext = Path.GetExtension(f).ToLowerInvariant();
-            if (ext.Length < 4 || ext[1] is not ('p' or 'c' or 'x' or 'b') || ext.EndsWith(".txt") || !char.IsDigit(ext[^1])) continue;   // .pk9 .pb8 .pa8 .ck3 .xk3 .bk4...
-            if (ReceivedPokemon.Read(f) is { Species: > 0 } other && other.EncryptionConstant == pk.EncryptionConstant && other.PID == pk.PID)
-                found.Add(f);
+            if (ext.Length < 4 || ext[1] is not ('p' or 'c' or 'x' or 'b') || ext.EndsWith(".txt") || !char.IsDigit(ext[^1])) continue;
+            if (ReceivedPokemon.Read(f) is { Species: > 0 } pk) found.Add((f, pk));
         }
         return found;
     }
