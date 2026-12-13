@@ -1,0 +1,80 @@
+# Builds PKHeX.Core from the newest PKHeX source (kwsch/PKHeX, master) on GitHub's own machines, for ShinyForge's opt-in
+# "Use PKHeX nightly builds" setting. PKHeX itself publishes only tested releases (on NuGet); this gives brand-new events a
+# few days sooner.
+#
+# Every 6 hours (or by hand): when PKHeX's master has a commit this build doesn't have yet, PKHeX.Core.dll is built and put on
+# the "pkhex-nightly" PRE-release with nightly.json (commit, date, SHA-256). A pre-release is never ShinyForge's "latest"
+# release, so the app's own update check doesn't see it. ShinyForge checks each download's SHA-256, then runs its library
+# check against it in a second process before it's ever used.
+name: PKHeX nightly
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pkhex-nightly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build PKHeX.Core from master
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: pkhex-nightly
+    steps:
+      - id: head
+        name: Newest PKHeX commit (and the one already built)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(gh api repos/kwsch/PKHeX/commits/master --jq .sha)"
+          date="$(gh api repos/kwsch/PKHeX/commits/master --jq .commit.committer.date)"
+          have="$(gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p nightly.json -O - 2>/dev/null | jq -r .commit || true)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          if [ "$sha" = "$have" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "Already built $sha"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.head.outputs.skip == 'false'
+        uses: actions/checkout@v7
+        with:
+          repository: kwsch/PKHeX
+          ref: ${{ steps.head.outputs.sha }}
+          path: pkhex
+
+      - if: steps.head.outputs.skip == 'false'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - if: steps.head.outputs.skip == 'false'
+        name: Build PKHeX.Core
+        shell: bash
+        run: dotnet build pkhex/PKHeX.Core/PKHeX.Core.csproj -c Release -o out -nologo
+
+      - if: steps.head.outputs.skip == 'false'
+        name: Publish on the pkhex-nightly pre-release
+        shell: bash
+        env:
+          SHA: ${{ steps.head.outputs.sha }}
+          DATE: ${{ steps.head.outputs.date }}
+        run: |
+          set -euo pipefail
+          hash="$(sha256sum out/PKHeX.Core.dll | cut -d' ' -f1)"
+          jq -n --arg commit "$SHA" --arg date "$DATE" --arg sha256 "$hash" '{commit: $commit, date: $date, sha256: $sha256}' > nightly.json
+          notes="PKHeX.Core built from kwsch/PKHeX@${SHA} (${DATE}) for ShinyForge's opt-in \"Use PKHeX nightly builds\" setting. Untested - not a ShinyForge release."
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target main \
+              --title "PKHeX nightly (for ShinyForge's opt-in setting)" --notes "$notes"
+          fi
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" out/PKHeX.Core.dll nightly.json --clobber
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes "$notes"

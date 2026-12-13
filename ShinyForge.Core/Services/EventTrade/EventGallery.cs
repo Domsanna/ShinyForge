@@ -42,8 +42,10 @@ public static class EventGallery
     /// <summary>The last check's result for the windows ("Event files: up to date (gallery of 13 Nov 2026)").</summary>
     public static string Status { get; private set; } = "";
 
-    /// <summary>Raised (on a background thread) after the folder was updated.</summary>
+    /// <summary>Raised (on a background thread) after the folder was updated (the gallery or ShinyForge's own events).</summary>
     public static event Action? Updated;
+
+    internal static void RaiseUpdated() => Updated?.Invoke();
 
     public static EventGalleryState? ReadState(string? root = null)
     {
@@ -133,6 +135,7 @@ public static class EventGallery
             Status = "Event files: couldn't check for updates (offline?)";
             AppPaths.Log("Event Gallery update: " + e.Message);
         }
+        await ShinyForgeEvents.UpdateQuietly();   // and ShinyForge's own cards, the same way
     }
 
     /// <summary>Unpacks the gallery zip into the per-game folders; returns the files written (relative paths).</summary>
@@ -188,7 +191,7 @@ public static class EventGallery
     }
 
     /// <summary>The game folder a card format belongs to.</summary>
-    private static string? GameOf(string ext) => ext.ToLowerInvariant() switch
+    internal static string? GameOf(string ext) => ext.ToLowerInvariant() switch
     {
         ".wc9" => SV, ".wa9" => ZA, ".wc8" => SWSH, ".wb8" => BDSP, ".wa8" => PLA, ".wb7" or ".wb7full" => LGPE,
         ".wc7" or ".wc7full" => G7, ".wc6" or ".wc6full" => G6, ".pgf" or ".wc5full" => G5, ".pcd" or ".pgt" or ".wc4" => G4,
@@ -250,6 +253,8 @@ public static class EventGallery
                 "cards, Dream World, C-Gear / Pokedex skins, musicals, Pokemon World Tournament files, QR codes, and Sword/Shield\r\n" +
                 "Wild Area, Scarlet/Violet Raid and Outbreak event data. The trade bot uses only the wonder cards; open the rest with\r\n" +
                 "PKHeX (drag a file onto a box slot) or the tools in \"About - Project Pokemon Events Gallery.md\".\r\n\r\n" +
+                "ShinyForge's own cards (github.com/Domsanna/ShinyForge, events folder - cards that aren't in the gallery) go in\r\n" +
+                "\"ShinyForge Events\" inside each game folder and are kept up to date the same way.\r\n\r\n" +
                 "You can add your own cards to a game folder: updates never remove or replace files the gallery doesn't have.\r\n" +
                 "Files from the gallery itself are replaced by the gallery's newest copy. Restart ShinyForge after adding cards.\r\n");
         }

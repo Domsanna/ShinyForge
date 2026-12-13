@@ -4,6 +4,8 @@ using ShinyForge.Services;
 using ShinyForge.Services.EventTrade;
 
 // Usage: SelfTest <workdir> [saves|sheet|record|live|deps|render]...
+// a second process started to check a PKHeX library (the "nightly" test's check runs this exe like ShinyForge.exe)
+if (PkhexLibrary.IsCheckRun(args)) return PkhexLibrary.RunCheckProcess(args);
 var work = args[0];
 // every test keeps the per-game folders in the work folder, never the user's games folder
 AppSettings.Current.GamesRoot = Path.Combine(Path.GetFullPath(work), "ShinyForge Games");
@@ -4814,6 +4816,122 @@ if (tests.Contains("homeplan"))
 // Event files folder (Project Pokémon's Event Gallery, one folder per game): its cards join PKHeX's event database and the
 // trade bot's catalogue, legal by PKHeX. Args: eventfiles [root=<folder>] (default D:\ShinyForge Files\Pokemon Event Files).
 // Run it on its own: the catalogue is read once per process.
+if (tests.Contains("nightly"))
+{
+    // run from a portable copy (portable.flag next to SelfTest.exe) so the PKHeX library folder is the test's own Data folder;
+    // args after the mode: the PKHeX.Core.dll to serve as the nightly
+    Console.WriteLine("== PKHeX nightly: download, checksum, library check ==");
+    var dllPath = args.SkipWhile(a => a != "nightly").Skip(1).FirstOrDefault(File.Exists);
+    if (!AppPaths.IsPortable || dllPath == null) Check(false, "needs portable.flag next to SelfTest.exe and a PKHeX.Core.dll after 'nightly'");
+    else
+    {
+        var dllBytes = File.ReadAllBytes(dllPath);
+        var good = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dllBytes)).ToLowerInvariant();
+        var shaServed = good;
+        var listener = new System.Net.HttpListener();
+        var port = 47000 + Random.Shared.Next(1000);
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var served = 0;
+        _ = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                System.Net.HttpListenerContext c;
+                try { c = await listener.GetContextAsync(); } catch { break; }
+                var body = c.Request.Url!.AbsolutePath.EndsWith("nightly.json")
+                    ? System.Text.Encoding.UTF8.GetBytes($"{{\"commit\":\"86d58ed{new string('0', 33)}\",\"date\":\"2026-12-12T08:31:29Z\",\"sha256\":\"{shaServed}\"}}")
+                    : dllBytes;
+                if (!c.Request.Url.AbsolutePath.EndsWith("nightly.json")) Interlocked.Increment(ref served);
+                c.Response.OutputStream.Write(body); c.Response.Close();
+            }
+        });
+        PkhexLibrary.NightlyBase = $"http://127.0.0.1:{port}/";
+        try
+        {
+            shaServed = new string('a', 64);
+            var bad = "";
+            try { await PkhexLibrary.InstallNightly(_ => { }); } catch (IOException e) { bad = e.Message; }
+            Check(bad.Contains("checksum"), "a download whose checksum doesn't match is refused");
+            shaServed = good;
+            var said = await PkhexLibrary.InstallNightly(s => Console.WriteLine("   " + s));
+            Console.WriteLine("   " + said);
+            Check(said.Contains("downloaded and checked") && File.Exists(Path.Combine(PkhexLibrary.Folder, "PKHeX.Core.dll")),
+                  "the nightly passes ShinyForge's library check and waits for the next start");
+            Check(PkhexLibrary.NightlyStatus().Contains("86d58ed"), "the settings window names it: " + PkhexLibrary.NightlyStatus());
+            var before = served;
+            var again = await PkhexLibrary.InstallNightly(_ => { });
+            Check(served == before && again.Contains("downloaded and checked"), "the same nightly again: not downloaded or checked twice");
+        }
+        finally { listener.Stop(); }
+    }
+}
+
+if (tests.Contains("sfevents"))
+{
+    Console.WriteLine("== ShinyForge's own event cards (the repository's events folder) ==");
+    Check(ShinyForgeEvents.MapPath("Legends Z-A/Some Gift.wa9") == Path.Combine(EventGallery.ZA, "ShinyForge Events", "Some Gift.wa9")
+          && ShinyForgeEvents.MapPath("x.wc9") == Path.Combine(EventGallery.SV, "ShinyForge Events", "x.wc9")
+          && ShinyForgeEvents.MapPath("README.md") == null && ShinyForgeEvents.MapPath("Legends Z-A/notes.txt") == null,
+          "cards go in their game's ShinyForge Events folder by card type; other files are left out");
+    var blobFile = Path.Combine(work, "blob.txt");
+    File.WriteAllText(blobFile, "hello\n");
+    Check(ShinyForgeEvents.BlobSha(blobFile) == "ce013625030ba8dba906f756967f9e9ca394464a", "a file's git blob hash matches GitHub's (unchanged cards aren't downloaded again)");
+    var sfRoot = Path.Combine(work, "sf-events");
+    if (Directory.Exists(sfRoot)) Directory.Delete(sfRoot, true);
+    var gone = Path.Combine(EventGallery.ZA, "ShinyForge Events", "removed from the repo.wa9");
+    var mine = Path.Combine(EventGallery.ZA, "my own card.wa9");
+    foreach (var f in new[] { gone, mine }) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(sfRoot, f))!); File.WriteAllText(Path.Combine(sfRoot, f), "x"); }
+    File.WriteAllText(Path.Combine(sfRoot, ShinyForgeEvents.StateFile),
+        System.Text.Json.JsonSerializer.Serialize(new EventGalleryState { Commit = "old", Files = new() { gone } }));
+    try
+    {
+        using var http = WebClients.Make(TimeSpan.FromMinutes(1), githubJson: false);
+        var latest = await ShinyForgeEvents.LatestAsync(http);
+        var said = await ShinyForgeEvents.UpdateAsync(s => Console.WriteLine("   " + s), sfRoot);
+        var st = ShinyForgeEvents.ReadState(sfRoot);
+        Console.WriteLine($"   {ShinyForgeEvents.Status}");
+        if (latest == null)
+            Check(said == null && File.Exists(Path.Combine(sfRoot, gone)), "no events folder on GitHub yet: nothing downloaded or removed");
+        else
+        {
+            Check(st?.Commit == latest.Value.Commit && !File.Exists(Path.Combine(sfRoot, gone)) && File.Exists(Path.Combine(sfRoot, mine))
+                  && st.Files.All(f => File.Exists(Path.Combine(sfRoot, f))),
+                  $"the events folder on GitHub ({st?.Files.Count} cards): a card removed there is removed here, the user's own card stays");
+            Check(await ShinyForgeEvents.UpdateAsync(_ => { }, sfRoot) == null, "second check: up to date, nothing downloaded");
+        }
+    }
+    catch (Exception e) { Check(false, "ShinyForge events check: " + e.Message); }
+    // the whole download for real: a folder of real cards on GitHub (Project Pokémon's Legends Z-A folder) stands in for ours
+    var (repoWas, folderWas, branchWas) = (ShinyForgeEvents.Repo, ShinyForgeEvents.RepoFolder, ShinyForgeEvents.Branch);
+    (ShinyForgeEvents.Repo, ShinyForgeEvents.RepoFolder, ShinyForgeEvents.Branch) = (EventGallery.Repo, "Released/Gen 9/ZA", "master");
+    try
+    {
+        var real = Path.Combine(work, "sf-events-real");
+        if (Directory.Exists(real)) Directory.Delete(real, true);
+        var said = await ShinyForgeEvents.UpdateAsync(_ => { }, real);
+        var st = ShinyForgeEvents.ReadState(real);
+        var dir = Path.Combine(real, EventGallery.ZA, ShinyForgeEvents.SubFolder);
+        var cards = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.wa9") : Array.Empty<string>();
+        var readable = cards.Count(f => { try { return MysteryGift.GetMysteryGift(File.ReadAllBytes(f), ".wa9") != null; } catch { return false; } });
+        Check(said != null && st != null && st.Files.Count == cards.Length && cards.Length > 0 && readable == cards.Length,
+              $"a real card folder downloads into the game's ShinyForge Events folder ({cards.Length} Z-A cards, all readable by PKHeX)");
+        var one = cards[0];
+        File.WriteAllText(one, "damaged");
+        var rel = Path.GetRelativePath(real, one);
+        var s2 = ShinyForgeEvents.ReadState(real)!; s2.Commit = "older"; s2.Files.Add(Path.Combine(EventGallery.ZA, ShinyForgeEvents.SubFolder, "gone.wa9"));
+        File.WriteAllText(Path.Combine(real, EventGallery.ZA, ShinyForgeEvents.SubFolder, "gone.wa9"), "x");
+        File.WriteAllText(Path.Combine(real, ShinyForgeEvents.StateFile), System.Text.Json.JsonSerializer.Serialize(s2));
+        var again = await ShinyForgeEvents.UpdateAsync(_ => { }, real);
+        Check(again != null && MysteryGift.GetMysteryGift(File.ReadAllBytes(one), ".wa9") != null
+              && !File.Exists(Path.Combine(real, EventGallery.ZA, ShinyForgeEvents.SubFolder, "gone.wa9")),
+              "a newer folder: a changed card is downloaded again, a card no longer there is removed");
+        Check(await ShinyForgeEvents.UpdateAsync(_ => { }, real) == null, "then up to date: nothing downloaded");
+    }
+    catch (Exception e) { Check(false, "real card folder: " + e.Message); }
+    finally { (ShinyForgeEvents.Repo, ShinyForgeEvents.RepoFolder, ShinyForgeEvents.Branch) = (repoWas, folderWas, branchWas); }
+}
+
 if (tests.Contains("eventfiles"))
 {
     var root = args.FirstOrDefault(a => a.StartsWith("root="))?[5..] ?? Path.Combine(devFiles, ShinyForge.Services.EventTrade.EventFiles.RootName);

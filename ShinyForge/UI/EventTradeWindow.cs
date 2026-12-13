@@ -195,7 +195,8 @@ public sealed class EventTradeWindow : Window
             try
             {
                 var said = await Task.Run(() => EventGallery.UpdateAsync(s => Dialogs.Ui(() => galleryInfo.Text = s)));
-                galleryInfo.Text = said ?? EventGallery.Status;
+                var ours = await Task.Run(() => ShinyForgeEvents.UpdateAsync(s => Dialogs.Ui(() => galleryInfo.Text = s)));
+                galleryInfo.Text = (said ?? EventGallery.Status) + "\n" + (ours ?? ShinyForgeEvents.Status);
             }
             catch (Exception ex) { galleryInfo.Text = "Couldn't check for event file updates: " + ex.Message; }
             finally { galleryCheck.IsEnabled = true; }
@@ -440,8 +441,14 @@ public sealed class EventTradeWindow : Window
             return EventGallery.Status.Length > 0 ? EventGallery.Status
                 : $"Event files: Project Pokémon's Event Gallery is downloaded into {EventFiles.Root} with the update check (needs Internet).";
         return $"Event files: Project Pokémon's Event Gallery of {st.CommitDate.ToLocalTime():d MMM yyyy} in {EventFiles.Root}" +
-               (EventFiles.Loaded > 0 ? $" ({EventFiles.Loaded:N0} cards)" : "") + " - checked for updates at start and every hour.";
+               (EventFiles.Loaded > 0 ? $" ({EventFiles.Loaded:N0} cards)" : "") + " - checked for updates at start and every hour." + OursText();
     }
+
+    /// <summary>"ShinyForge events: 3 cards not in the gallery..." - ShinyForge's own cards, when there are any.</summary>
+    private static string OursText() =>
+        ShinyForgeEvents.ReadState() is { Files.Count: > 0 } sf
+            ? $"\nShinyForge events: {sf.Files.Count} card{(sf.Files.Count == 1 ? "" : "s")} not in the gallery (in each game's \"{ShinyForgeEvents.SubFolder}\" folder)."
+            : "";
 
     private void Refill()
     {

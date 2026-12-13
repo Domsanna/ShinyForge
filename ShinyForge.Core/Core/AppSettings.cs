@@ -129,6 +129,8 @@ public sealed class AppSettings
     public string SysBotPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads",
         "Sys-EncounterBot.NET-2.7.1", "Sys-EncounterBot.NET-2.7.1", "SysBot.Pokemon.WinForms", "bin", "x64", "Release", "net47", "SysBot.exe");
     public bool CheckUpdatesOnStart { get; set; } = true;
+    /// <summary>Use PKHeX's newest untested code (a nightly build of its source) instead of its releases - see PkhexLibrary.</summary>
+    public bool PkhexNightly { get; set; }
     /// <summary>A ShinyForge release the user chose to skip ("v1.0.12"); no reminder until a newer one comes out.</summary>
     public string SkippedAppVersion { get; set; } = "";
 

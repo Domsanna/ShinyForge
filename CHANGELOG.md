@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **ShinyForge's own event cards for everyone.** Events that aren't in Project Pokémon's Event Gallery can be shared from the `events` folder of ShinyForge's GitHub page. Every user's Trade bot gets them with the update checks (at start and every hour) and **Check for event file updates**, in a **ShinyForge Events** folder inside each game's event folder (the card type decides the game). Only new or changed cards are downloaded, cards removed from GitHub are removed again, and your own cards are never touched.
+- **PKHeX nightly builds (optional, off by default).** Settings → Updates → **Use PKHeX nightly builds (untested)** uses PKHeX's newest code from its GitHub page instead of its tested releases, so brand-new events are known a few days sooner. A GitHub workflow builds it every 6 hours; each build is checked against ShinyForge (like a PKHeX release) before it's used from the next start, a build that breaks something is skipped, and turning the setting off goes back to the built-in PKHeX at the next start.
+
 ## 2.7.3
 
 ### Changed

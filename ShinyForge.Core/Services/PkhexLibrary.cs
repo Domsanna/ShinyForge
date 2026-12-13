@@ -20,6 +20,9 @@ namespace ShinyForge.Services;
 /// <item>If it still fails while ShinyForge runs (a missing PKHeX method or type), the built-in copy comes back at the next
 ///   start and that version isn't tried again with this ShinyForge build.</item>
 /// </list>
+/// With <see cref="AppSettings.PkhexNightly"/> on, the same steps use a nightly build of PKHeX's source instead of NuGet's release
+/// (<see cref="InstallNightly"/>): built from kwsch/PKHeX's master branch on GitHub's machines by this repository's "PKHeX
+/// nightly" workflow and published as the pkhex-nightly pre-release. Turning it off goes back to the built-in library.
 /// Nothing here may use a PKHeX type outside <see cref="ReadSaves"/>: <see cref="ApplyAtStart"/> runs before PKHeX is loaded.
 /// </summary>
 public static class PkhexLibrary
@@ -35,7 +38,14 @@ public static class PkhexLibrary
     private static string RollbackFlag => Path.Combine(Folder, "rollback.flag");
     /// <summary>The ShinyForge build the downloaded library was switched in for (<see cref="BuildStamp"/>).</summary>
     private static string ActiveFor => Path.Combine(Folder, "active-for.txt");
+    /// <summary>"&lt;commit&gt; &lt;date&gt;" of the nightly the staged library is (absent = a NuGet release).</summary>
+    private static string StagedNightly => Path.Combine(Folder, "nightly.txt");
+    /// <summary>"&lt;commit&gt; &lt;date&gt;" of the nightly in use next to ShinyForge.exe (absent = none).</summary>
+    private static string ActiveNightly => Path.Combine(Folder, "active-nightly.txt");
     private static string AppCopy => Path.Combine(AppPaths.AppDir, Dll);
+
+    public const string NightlyTag = "pkhex-nightly";
+    internal static string NightlyBase = $"https://github.com/{AppInfo.Repo}/releases/download/{NightlyTag}/";
     private static string BundledBackup => AppCopy + ".bundled";
 
     private static readonly HttpClient Http = WebClients.Make(TimeSpan.FromMinutes(5), githubJson: false);
@@ -79,16 +89,24 @@ public static class PkhexLibrary
     public static bool IsRejected(Version v) =>
         Read(RejectedFile).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains($"{Norm(v)}|{BuildStamp()}");
 
-    private static void Reject(Version v, string why)
+    private static bool IsRejected(string key) =>
+        Read(RejectedFile).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains($"{key}|{BuildStamp()}");
+
+    private static void Reject(Version v, string why) => Reject(Norm(v).ToString(), why);
+
+    private static void Reject(string key, string why)
     {
         Directory.CreateDirectory(Folder);
-        File.AppendAllText(RejectedFile, $"{Norm(v)}|{BuildStamp()}\n");
-        Log($"{Norm(v)} rejected: {why}");
+        File.AppendAllText(RejectedFile, $"{key}|{BuildStamp()}\n");
+        Log($"{key} rejected: {why}");
     }
+
+    private static string NightlyKey(string commit) => "nightly-" + commit;
 
     private static void Discard()
     {
-        try { File.Delete(Staged); File.Delete(StagedFor); File.Delete(ActiveFor); File.Delete(BundledBackup); } catch { }
+        foreach (var f in new[] { Staged, StagedFor, ActiveFor, BundledBackup, StagedNightly, ActiveNightly })
+            try { File.Delete(f); } catch { }
     }
 
     // ------------------------------------------------------------------ at start (before PKHeX is loaded)
@@ -108,8 +126,31 @@ public static class PkhexLibrary
             }
             var staged = VersionOf(Staged);
             var app = VersionOf(AppCopy);
-            if (staged == null || app == null) return;
             var stamp = BuildStamp();
+            var active = Read(ActiveNightly);
+            if (active.Length > 0 && (!AppSettings.Current.PkhexNightly || Read(ActiveFor) != stamp))
+            {
+                // the nightly was turned off, or a ShinyForge update brought its own library: back to the built-in one
+                if (Read(ActiveFor) == stamp && File.Exists(BundledBackup)) File.Copy(BundledBackup, AppCopy, true);
+                Discard();
+                Log($"no longer using the PKHeX nightly {Short(active)} - the built-in {VersionOf(AppCopy)} is used.");
+                return;
+            }
+            if (AppSettings.Current.PkhexNightly)
+            {
+                var night = Read(StagedNightly);
+                var builtIn = VersionOf(BundledBackup) ?? app;
+                if (night.Length > 0 && night != active && staged != null && builtIn != null && staged >= builtIn && Read(StagedFor) == stamp)
+                {
+                    if (!File.Exists(BundledBackup)) File.Copy(AppCopy, BundledBackup);
+                    File.Copy(Staged, AppCopy, true);
+                    File.WriteAllText(ActiveFor, stamp);
+                    File.WriteAllText(ActiveNightly, night);
+                    Log($"switched to the PKHeX nightly {Short(night)} (the built-in library is {builtIn}).");
+                }
+                if (Read(ActiveNightly).Length > 0) { WatchForBreakage(); return; }
+            }
+            if (staged == null || app == null || Read(StagedNightly).Length > 0) return;
             if (staged > app)
             {
                 if (Read(StagedFor) != stamp)
@@ -139,7 +180,8 @@ public static class PkhexLibrary
     /// <summary>While a downloaded library is in use: a PKHeX method or type ShinyForge needs and doesn't find → roll back.</summary>
     private static void WatchForBreakage()
     {
-        if (!File.Exists(BundledBackup) || VersionOf(BundledBackup) == VersionOf(AppCopy) || Read(ActiveFor) != BuildStamp()) return;
+        if (!File.Exists(BundledBackup) || Read(ActiveFor) != BuildStamp()) return;
+        if (VersionOf(BundledBackup) == VersionOf(AppCopy) && Read(ActiveNightly).Length == 0) return;
         AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
         {
             if (e.Exception is not (MissingMemberException or TypeLoadException) || !e.Exception.Message.Contains("PKHeX")) return;
@@ -158,9 +200,11 @@ public static class PkhexLibrary
     private static void RollBack(string why)
     {
         var bad = VersionOf(AppCopy);
+        var night = Read(ActiveNightly);
         if (File.Exists(BundledBackup))
             File.Copy(BundledBackup, AppCopy, true);
-        if (bad != null) Reject(bad, why);
+        if (night.Length > 0) Reject(NightlyKey(night.Split(' ')[0]), why);
+        else if (bad != null) Reject(bad, why);
         Discard();
         File.Delete(RollbackFlag);
         Log($"went back to the built-in {VersionOf(AppCopy)}.");
@@ -178,7 +222,7 @@ public static class PkhexLibrary
         await InstallGate.WaitAsync();
         try
         {
-            if (IsReady(v)) return ReadyText(v);
+            if (IsReady(v) && Read(StagedNightly).Length == 0) return ReadyText(v);
             if (IsRejected(v)) return RejectedText(v);
             Directory.CreateDirectory(Folder);
             var work = Path.Combine(Folder, "checking");
@@ -215,9 +259,87 @@ public static class PkhexLibrary
             }
             File.Copy(dll, Staged, true);
             File.WriteAllText(StagedFor, BuildStamp());
+            try { File.Delete(StagedNightly); } catch { }
             Directory.Delete(work, true);
             Log($"{v} passed the check and is used from the next start.");
             return ReadyText(v);
+        }
+        finally { InstallGate.Release(); }
+    }
+
+    /// <summary>"86d58ed (12 Dec 2026)" from "&lt;commit&gt; &lt;date&gt;".</summary>
+    private static string Short(string night)
+    {
+        var p = night.Split(' ', 2);
+        var c = p[0].Length > 7 ? p[0][..7] : p[0];
+        return p.Length > 1 && DateTime.TryParse(p[1], out var d) ? $"{c} ({d.ToLocalTime():d MMM yyyy})" : c;
+    }
+
+    /// <summary>For the settings window: which nightly is in use or waiting, empty when none.</summary>
+    public static string NightlyStatus()
+    {
+        var active = Read(ActiveNightly);
+        var staged = Read(StagedNightly);
+        if (staged.Length > 0 && staged != active && Read(StagedFor) == BuildStamp())
+            return $"Nightly {Short(staged)} is downloaded and checked - used from the next start.";
+        return active.Length > 0 ? $"In use: PKHeX nightly {Short(active)}." : "";
+    }
+
+    /// <summary>
+    /// Downloads the newest PKHeX nightly (the pkhex-nightly pre-release of ShinyForge's repository), checks it in a second process
+    /// like a release and keeps it for the next start. Returns the message for the user.
+    /// </summary>
+    public static async Task<string> InstallNightly(Action<string> progress)
+    {
+        await InstallGate.WaitAsync();
+        try
+        {
+            var info = System.Text.Json.Nodes.JsonNode.Parse(await Http.GetStringAsync(NightlyBase + "nightly.json"))
+                       ?? throw new IOException("The nightly's description is empty.");
+            var commit = info["commit"]?.GetValue<string>() ?? "";
+            var date = info["date"]?.GetValue<string>() ?? "";
+            var sha = info["sha256"]?.GetValue<string>() ?? "";
+            if (!Regex.IsMatch(commit, "^[0-9a-f]{40}$") || !Regex.IsMatch(sha, "^[0-9a-fA-F]{64}$"))
+                throw new IOException("The nightly's description can't be read.");
+            var night = $"{commit} {date}";
+            var stamp = BuildStamp();
+            if (Read(ActiveNightly) == night && Read(ActiveFor) == stamp) return $"PKHeX nightly {Short(night)} is in use (the newest).";
+            if (Read(StagedNightly) == night && Read(StagedFor) == stamp) return $"PKHeX nightly {Short(night)} is downloaded and checked - ShinyForge switches to it the next time it starts.";
+            if (IsRejected(NightlyKey(commit))) return $"PKHeX nightly {Short(night)} doesn't work with this ShinyForge, so it isn't used. The next nightly is tried by itself.";
+
+            progress($"Downloading the PKHeX nightly {Short(night)}...");
+            var bytes = await Http.GetByteArrayAsync(NightlyBase + Dll);
+            if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The nightly download is damaged (its checksum doesn't match).");
+            Directory.CreateDirectory(Folder);
+            var work = Path.Combine(Folder, "checking");
+            if (Directory.Exists(work)) Directory.Delete(work, true);
+            Directory.CreateDirectory(work);
+            var dll = Path.Combine(work, Dll);
+            await File.WriteAllBytesAsync(dll, bytes);
+            var name = AssemblyName.GetAssemblyName(dll);
+            var builtIn = VersionOf(BundledBackup) ?? VersionOf(AppCopy);
+            if (name.Name != "PKHeX.Core") throw new IOException($"The nightly download isn't PKHeX.Core ({name.Name}).");
+            if (builtIn != null && Norm(name.Version!) < builtIn)
+            {
+                Directory.Delete(work, true);
+                return $"The PKHeX nightly ({Norm(name.Version!)}) is older than the library built into ShinyForge ({builtIn}), so the built-in one is kept.";
+            }
+
+            progress($"Checking that ShinyForge works with the PKHeX nightly {Short(night)} (about a minute)...");
+            var problem = await RunCheck(dll);
+            if (problem != null)
+            {
+                Reject(NightlyKey(commit), problem);
+                Directory.Delete(work, true);
+                return $"PKHeX nightly {Short(night)} doesn't work with this ShinyForge, so it isn't used: {problem}";
+            }
+            File.Copy(dll, Staged, true);
+            File.WriteAllText(StagedFor, stamp);
+            File.WriteAllText(StagedNightly, night);
+            Directory.Delete(work, true);
+            Log($"nightly {Short(night)} passed the check and is used from the next start.");
+            return $"PKHeX nightly {Short(night)} is downloaded and checked - ShinyForge switches to it the next time it starts.";
         }
         finally { InstallGate.Release(); }
     }

@@ -562,7 +562,8 @@ public static class DependencyService
             CheckFailures = _failing.Distinct().ToList();
             LastChecked = DateTime.Now;
             UpdatesChanged?.Invoke();
-            if (_libraryAuto is { } lib) UpdateLibraryInBackground(lib);
+            if (AppSettings.Current.PkhexNightly) UpdateNightlyInBackground();
+            else if (_libraryAuto is { } lib) UpdateLibraryInBackground(lib);
             return list;
         }
         finally { CheckGate.Release(); }
@@ -583,6 +584,19 @@ public static class DependencyService
             try { msg = await PkhexLibrary.Install(v, s => AppPaths.Log("PKHeX library: " + s)); }
             catch (Exception e) { msg = $"Couldn't update the PKHeX library to {v}: {e.GetBaseException().Message} (tried again at the next check)."; }
             AppPaths.Log(msg);   // silent: no row in the updates list
+        });
+    }
+
+    /// <summary>The PKHeX nightly (Settings → Updates): downloaded and checked like a release, silently; only the log tells.</summary>
+    public static void UpdateNightlyInBackground()
+    {
+        if (_libraryTask is { IsCompleted: false }) return;
+        _libraryTask = Task.Run(async () =>
+        {
+            string msg;
+            try { msg = await PkhexLibrary.InstallNightly(s => AppPaths.Log("PKHeX library: " + s)); }
+            catch (Exception e) { msg = $"Couldn't get the PKHeX nightly: {e.GetBaseException().Message} (tried again at the next check)."; }
+            AppPaths.Log(msg);
         });
     }
 
@@ -655,7 +669,7 @@ public static class DependencyService
             var app = ParseVersion(All.FirstOrDefault(x => x.Name == "PKHeX")?.Version) is { } a ? PkhexLibrary.Norm(a) : null;
             var follow = app != null && versions.Contains(app) ? app : null;
             var target = follow ?? versions.Max();
-            if (target != null && target > loaded && !PkhexLibrary.IsReady(target) && !PkhexLibrary.IsRejected(target))
+            if (!AppSettings.Current.PkhexNightly && target != null && target > loaded && !PkhexLibrary.IsReady(target) && !PkhexLibrary.IsRejected(target))
             {
                 AppPaths.Log($"PKHeX library: {target} is available (ShinyForge reads saves with {loaded}) - updating in the background.");
                 _libraryAuto = target;

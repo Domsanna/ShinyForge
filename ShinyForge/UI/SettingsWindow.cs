@@ -91,6 +91,12 @@ public sealed class SettingsWindow : Window
         Text("pokeldn program (blank = installed by ShinyForge)", () => s.PokeldnPath, v => s.PokeldnPath = v);
         Group("Updates");
         Bool("Check for updates at start and every hour", () => s.CheckUpdatesOnStart, v => s.CheckUpdatesOnStart = v);
+        var nightlyWas = s.PkhexNightly;
+        Bool("Use PKHeX nightly builds (untested)", () => s.PkhexNightly, v => s.PkhexNightly = v,
+            "PKHeX's newest code from its GitHub page, built every few hours, instead of its tested releases - it knows brand-new " +
+            "events a few days sooner. It can have bugs that make ShinyForge call a Pokémon legal or illegal wrongly. Each build is " +
+            "checked against ShinyForge first and used from the next start; turning this off goes back to the built-in PKHeX at the " +
+            "next start." + (PkhexLibrary.NightlyStatus() is { Length: > 0 } ns ? " " + ns : ""));
         Group("Notifications (phone / Discord)");
         Text("Discord webhook URL", () => s.DiscordWebhookUrl, v => s.DiscordWebhookUrl = v, "Discord: channel settings → Integrations → Webhooks → New Webhook → Copy URL. Paste it here.");
         Bool("Discord: @everyone on a shiny", () => s.DiscordMentionEveryone, v => s.DiscordMentionEveryone = v);
@@ -133,6 +139,7 @@ public sealed class SettingsWindow : Window
         {
             Apply();
             s.Save();
+            if (s.PkhexNightly && !nightlyWas) DependencyService.UpdateNightlyInBackground();
             GameSaveFolders.EnsureAll();
             if (AppPaths.FindPythonBotFolder(s.PythonBotFolder) is { } bot)
                 try { HuntService.SyncBotConfig(bot, s.SwitchIP, s.SwitchPort); HuntService.WriteBotOverrides(bot); } catch { }
