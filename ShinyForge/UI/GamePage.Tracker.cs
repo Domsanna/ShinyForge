@@ -17,7 +17,7 @@ public sealed partial class GamePage
     {
         var card = new Card(Skin.GlyphSheet, "Collection Tracker → DexTracker", Skin.Good);
         var dexId = DexTrackerService.DexFor(_game);
-        card.Body.Children.Add(Info("DexTracker is your Living Dex and Pokédex. Sync marks every Pokémon in your party and boxes in it " +
+        card.Body.Children.Add(Info("DexTracker is your Living Dex and Pokédex. Sync marks every Pokémon in your party and boxes (and the Pokémon inspector's) in it " +
                                     (dexId != null ? $"(National Dex, Form Dex and the {dexId.Replace(" Dex", "")} Pokédex)" : "(National Dex and Form Dex)") +
                                     " - only empty slots are filled, nothing you entered is changed."));
         var dex = new FancyButton(dexId != null ? "Open Pokédex in DexTracker" : "Open DexTracker", Skin.GlyphSparkle, Skin.Accent2);
@@ -243,9 +243,25 @@ public sealed partial class GamePage
             else
             {
                 var save = await Task.Run(ResolveTrackerSave);
-                if (save == null) { Log("No save file found - use 'Choose save file...' or put it in the game's save folder (Pokémon HOME card)."); return; }
-                Log($"Reading {save.Path}");
-                owned = Collection.FromSave(save.Save, save.Path);
+                if (save == null)
+                {
+                    // no save: the Pokémon inspector's saved Pokémon still count
+                    if (await Task.Run(() => InspectedTracker.Build(_game, Log)) is not { } inspected)
+                    { Log("No save file found - use 'Choose save file...' or put it in the game's save folder (Pokémon HOME card)."); return; }
+                    owned = inspected;
+                }
+                else
+                {
+                    Log($"Reading {save.Path}");
+                    owned = Collection.FromSave(save.Save, save.Path);
+                }
+            }
+            // what the Pokémon inspector looked at (Switch trades, 3DS Read my Pokémon) is part of the collection too
+            if (owned.Mons.All(m => m.Where != "Inspected Pokémon"))
+            {
+                var added = await Task.Run(() => InspectedTracker.AddTo(owned, _game));
+                if (added > 0) Log($"Added {added} Pokémon from the inspector's Inspected Pokémon folder" +
+                                   (InspectedTracker.CurrentTrainer(_game) is { } t ? $" ({t})." : "."));
             }
             Log($"{owned.Total} Pokémon, {owned.BySpecies.Count} species ({owned.BySpecies.Values.Count(e => e.Shiny)} shiny) - {owned.Source}");
             await Task.Run(() =>

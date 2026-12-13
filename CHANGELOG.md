@@ -2,6 +2,14 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 2.7.2
+
+### Added
+- **The Pokémon inspector fills the Collection Tracker and DexTracker.** Pokémon the inspector looked at - Switch trades (board and online) and the 3DS **Read my Pokémon** - are added to the game's tracker spreadsheet (In Box, OT, Shiny) and DexTracker (National, Shiny, Form and the game's Pokédex) automatically after every Read my Pokémon and when an inspection is stopped. **Sync now** and **Open Pokédex in DexTracker** use the game's Inspected Pokémon folder too, next to the save (a Pokémon in both counts once), or on its own when there's no save. As always, only empty slots / N cells are filled.
+- **Every inspection asks your trainer name** for the game (Switch and 3DS), pre-filled with the one you typed last. Pokémon with that original trainer get OT = Y in the Collection Tracker; the others still get In Box = Y but OT = N. DexTracker keeps every Pokémon whatever its OT.
+- **A different trainer name is a different player / save file**: the first name typed for a game keeps its Pokémon in Inspected Pokémon, any other name (capitals count: "dom" isn't "Dom") gets a folder of its own inside it. ShinyForge asks before taking a new name, and the trackers read the folder of the name typed last.
+- **Inspected Pokémon are sorted into folders**: event / distribution Pokémon (shiny or not) go in **Event**, your own shiny ones in **Shiny**, another trainer's in a folder named after their OT (**Fred**), and another trainer's shiny ones in **Shiny\Fred**. Each folder keeps its own Reports folder. Copies saved before are moved into place (report included) the next time you inspect that game.
+
 ## 2.7.1
 
 ### Changed

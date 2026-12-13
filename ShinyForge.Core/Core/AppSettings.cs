@@ -7,6 +7,10 @@ public sealed class GameSettings
 {
     public string GameFolder { get; set; } = "";       // where the game's exported save files live
     public string SaveFilePath { get; set; } = "";     // a specific save the user chose for the tracker (optional)
+    /// <summary>The trainer name typed at the start of the last Pokémon inspection (its Pokémon with that OT are the player's own).</summary>
+    public string InspectTrainer { get; set; } = "";
+    /// <summary>Every trainer name typed for the game's inspections and its folder inside Inspected Pokémon ("" = the first one, Inspected Pokémon itself).</summary>
+    public Dictionary<string, string> InspectTrainerFolders { get; set; } = new();
     public string RecordingFolder { get; set; } = "";
     public int SegmentMinutes { get; set; } = 10;
     public string VideoSource { get; set; } = "";

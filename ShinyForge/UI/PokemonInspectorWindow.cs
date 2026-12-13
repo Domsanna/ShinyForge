@@ -148,10 +148,10 @@ public sealed class PokemonInspectorWindow : Window
         };
         _start.Click += async (_, _) => await StartInspector();
         _stop.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Stopping..."; };
-        folder.Click += (_, _) => OsInfo.OpenFolder(PokemonInspector.Folder(Version));
+        folder.Click += (_, _) => OsInfo.OpenFolder(Directory.CreateDirectory(TrainerFolder(Version)).FullName);
         openFile.Click += async (_, _) =>
         {
-            if (await Dialogs.PickFile(this, "Choose a Pokémon file", PokemonInspector.Folder(Version),
+            if (await Dialogs.PickFile(this, "Choose a Pokémon file", TrainerFolder(Version),
                     ("Pokémon files", new[] { "*.pk9", "*.pa9", "*.pk8", "*.pb8", "*.pa8", "*.pb7", "*.pk7", "*.pk6", "*.pk5", "*.pk4", "*.pk3" })) is not { } f) return;
             if (ReceivedPokemon.Read(f) is { } pk) Show(pk, Path.GetFileName(f));
             else { _report.Children.Clear(); _report.Children.Add(Skin.T("PKHeX can't read this file as a Pokémon.", 13, Skin.Bad)); }
@@ -203,11 +203,35 @@ public sealed class PokemonInspectorWindow : Window
         catch (Exception e) { _report.Children.Add(Skin.T("Couldn't read this Pokémon: " + e.Message, 13, Skin.Bad)); }
     }
 
+    /// <summary>
+    /// The Pokémon looked at go into the game's Collection Tracker spreadsheet and DexTracker (only empty slots are filled).
+    /// </summary>
+    private async Task UpdateTrackers(GameVersion v)
+    {
+        if (InspectedTracker.GameOf(v) is not { } game) return;
+        Say("Updating the Collection Tracker and DexTracker with the Pokémon looked at...");
+        await InspectedTracker.SyncAsync(game, s => Dialogs.Ui(() => Say(s)));
+    }
+
+    /// <summary>The trainer name for this inspection (asked every time, the last one pre-filled); null if cancelled.</summary>
+    private async Task<string?> AskTrainer(GameVersion v)
+    {
+        if (InspectedTracker.GameOf(v) is not { } game) return "";
+        if (await TrainerPrompt.Ask(this, game) is not { } name) return null;
+        Say($"Trainer: {name} - Pokémon go in {InspectedTracker.FolderFor(v, name)}");
+        return name;
+    }
+
+    /// <summary>The inspected Pokémon folder of the trainer typed last for the game.</summary>
+    private static string TrainerFolder(GameVersion v) =>
+        InspectedTracker.FolderFor(v, InspectedTracker.GameOf(v) is { } g ? InspectedTracker.CurrentTrainer(g) : null);
+
     /// <summary>One 3DS: read the party and boxes of the game running on it and list them.</summary>
     private async Task ReadOwn()
     {
         if (await IpPrompt.GetChecked3DS(this) is not { } host) return;
         var v = Version;
+        if (await AskTrainer(v) is not { } trainer) return;
         _readOwn.IsEnabled = false;
         _status.Text = "Reading your party and boxes from the 3DS...";
         try
@@ -222,7 +246,7 @@ public sealed class PokemonInspectorWindow : Window
             // a copy and a report of every one, so nobody has to click through them all
             var last = DateTime.MinValue;
             var saved = false;   // a progress update still queued after the end mustn't cover the final status
-            var written = await Task.Run(() => PokemonInspector.SaveAll(list.Select(s => s.Pokemon).ToList(), v, (i, n) =>
+            var written = await Task.Run(() => PokemonInspector.SaveAll(list.Select(s => s.Pokemon).ToList(), v, trainer, (i, n) =>
             {
                 if (i >= n || (DateTime.UtcNow - last).TotalMilliseconds < 200) return;
                 last = DateTime.UtcNow;
@@ -232,6 +256,7 @@ public sealed class PokemonInspectorWindow : Window
             _status.Text = $"Read {party} in the party and {list.Count - party} in the boxes - copies and reports are in the game's Inspected Pokémon " +
                            $"folder ({(written == list.Count ? "all new" : $"{written} new or changed, the rest already there")}). Click one to see its report.";
             Say(_status.Text);
+            await UpdateTrackers(v);
         }
         catch (Exception e)
         {
@@ -261,7 +286,11 @@ public sealed class PokemonInspectorWindow : Window
             return;
         }
         var v = Version;
-        var inspector = new PokemonInspector { ThreeDSHost = host ?? "", Relearn = _relearn.IsChecked == true };
+        if (await AskTrainer(v) is not { } trainer) return;
+        await Task.Run(() => InspectedTracker.Organize(v, trainer));   // copies saved before go into their Event / Shiny / OT folders
+        var inspector = new PokemonInspector { ThreeDSHost = host ?? "", Relearn = _relearn.IsChecked == true, Trainer = trainer };
+        var looked = 0;
+        inspector.Inspected += _ => Interlocked.Increment(ref looked);
         inspector.Log += Say;
         inspector.Status += s => Dialogs.Ui(() => _status.Text = s);
         inspector.Inspected += seen => Dialogs.Ui(() => Show(seen.Pokemon, Path.GetFileName(seen.File)));
@@ -282,6 +311,7 @@ public sealed class PokemonInspectorWindow : Window
             _cts?.Dispose();
             _cts = null;
             if (link) _relearn.IsChecked = false;
+            if (looked > 0) await UpdateTrackers(v);
             _stop.IsEnabled = false;
             Refill();
         }

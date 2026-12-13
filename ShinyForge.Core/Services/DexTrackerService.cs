@@ -442,16 +442,20 @@ public static class DexTrackerService
     /// </summary>
     public static void AddGameSave(FoundSave? save, Game game, Action<string> log)
     {
-        if (save == null) { log($"DexTracker: no {game.Title} save found - opening without adding Pokémon (set the save in the Collection Tracker card)."); return; }
-        if (!game.Versions.Contains(save.Save.Version))
+        if (save != null && !game.Versions.Contains(save.Save.Version))
         {
             log($"DexTracker: the save {Path.GetFileName(save.Path)} is from Pokémon {save.Save.Version}, not {game.Title} - not added.");
-            return;
+            save = null;
         }
         try
         {
-            log($"DexTracker: adding the Pokémon of {Path.GetFileName(save.Path)} ({game.Title}, {save.Save.OT})...");
-            MarkCollection(Collection.FromSave(save.Save, save.Path), game, log);
+            var c = save != null ? Collection.FromSave(save.Save, save.Path) : new Collection();
+            if (save != null) log($"DexTracker: adding the Pokémon of {Path.GetFileName(save.Path)} ({game.Title}, {save.Save.OT})...");
+            // and what the Pokémon inspector saved for this game (Switch trades, 3DS Read my Pokémon)
+            var inspected = InspectedTracker.AddTo(c, game);
+            if (inspected > 0) log($"DexTracker: adding {inspected} Pokémon from the inspector's Inspected Pokémon folder...");
+            if (c.Total == 0) { log($"DexTracker: no {game.Title} save or inspected Pokémon found - opening without adding Pokémon (set the save in the Collection Tracker card)."); return; }
+            MarkCollection(c, game, log);
         }
         catch (Exception e) { log("DexTracker: couldn't add the save: " + e.Message); }
     }

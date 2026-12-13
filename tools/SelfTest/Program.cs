@@ -1342,24 +1342,122 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
         var umDir = PokemonInspector.Folder(GameVersion.UM);
         foreach (var f in Directory.Exists(umDir) ? Directory.GetFiles(umDir, "*", SearchOption.AllDirectories) : Array.Empty<string>()) File.Delete(f);
         var mons = mine.Select(s => s.Pokemon).ToList();
-        var firstSave = PokemonInspector.SaveAll(mons, GameVersion.UM, null);
-        var again0 = PokemonInspector.SaveAll(mons, GameVersion.UM, null);
+        var firstSave = PokemonInspector.SaveAll(mons, GameVersion.UM, null, null);
+        var again0 = PokemonInspector.SaveAll(mons, GameVersion.UM, null, null);
         var changed = mons.Select(m => m.Clone()).ToList();
         changed[0].CurrentLevel = (byte)Math.Min(100, changed[0].CurrentLevel + 1); changed[0].RefreshChecksum();
-        var again1 = PokemonInspector.SaveAll(changed, GameVersion.UM, null);
+        var again1 = PokemonInspector.SaveAll(changed, GameVersion.UM, null, null);
         // a cloned pair (same EC and PID, different data) is kept as two files, and a re-read leaves both alone
         var clone = changed[1].Clone(); clone.EncryptionConstant = changed[2].EncryptionConstant; clone.PID = changed[2].PID; clone.RefreshChecksum();
         var withClone = changed.Append(clone).ToList();
-        var cloneSave = PokemonInspector.SaveAll(withClone, GameVersion.UM, null);
-        var cloneAgain = PokemonInspector.SaveAll(withClone, GameVersion.UM, null);
+        var cloneSave = PokemonInspector.SaveAll(withClone, GameVersion.UM, null, null);
+        var cloneAgain = PokemonInspector.SaveAll(withClone, GameVersion.UM, null, null);
         var clonePair = GameFolders.SameIn(umDir, clone).Count;
         Check(cloneSave == 2 && cloneAgain == 0 && clonePair == 2, $"a cloned pair is kept side by side ({cloneSave} written, then {cloneAgain}; {clonePair} files)");
-        PokemonInspector.SaveAll(changed, GameVersion.UM, null);
+        PokemonInspector.SaveAll(changed, GameVersion.UM, null, null);
         var pkFiles = Directory.GetFiles(umDir, "*.pk7");
         var txt = Directory.GetFiles(Path.Combine(umDir, "Reports"), "*.txt");
         Check(firstSave == 5 && again0 == 0 && again1 == 1 && pkFiles.Length == 5 && txt.Length == 5
               && pkFiles.All(f => File.Exists(Path.Combine(umDir, "Reports", Path.GetFileNameWithoutExtension(f) + ".txt"))),
               $"read Pokémon saved with reports at once ({firstSave} new, then {again0} unchanged re-read, {again1} after a level up; {pkFiles.Length} files, {txt.Length} reports)");
+        // the Collection Tracker and DexTracker get the inspected Pokémon too: next to the save, each Pokémon once, own OT by the
+        // trainer name typed at the start; another name = another player, with a folder of their own
+        {
+            var umPage = InspectedTracker.GameOf(GameVersion.UM)!;
+            var gsUm = AppSettings.Current.For(umPage.Id);
+            var savePathWas = gsUm.SaveFilePath;
+            var umSavePath = $@"{roc}\25 - Gen VII - USUM Collection\Save Data\20180228134254 - Ultra Moon\00001b51\main";
+            try
+            {
+                gsUm.InspectTrainerFolders.Clear(); gsUm.InspectTrainer = "";
+                // a settings file from a test build (trainer names as a list) still loads - nothing else is lost
+                var oldSettings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+                    "{\"ThreeDSIP\":\"1.2.3.4\",\"Games\":{\"um\":{\"InspectTrainers\":[\"Dom\"],\"InspectTrainer\":\"Dom\"}}}");
+                Check(oldSettings?.ThreeDSIP == "1.2.3.4" && oldSettings.Games["um"].InspectTrainer == "Dom",
+                      "settings with the old trainer list still load (the list is ignored)");
+                foreach (var f in Directory.GetFiles(umDir, "*", SearchOption.AllDirectories)) File.Delete(f);
+                var ot = umSave!.OT;
+                InspectedTracker.UseTrainer(umPage, ot);
+                var fromSave = Collection.FromSave(umSave, umSavePath);
+                var inSave = (PK7)SaveService.Boxes(umSave).First().Pk;                 // already in the save: counted once
+                var mineNew = (PK7)pool[4].Clone(); mineNew.EncryptionConstant = 0x5A5A0001; mineNew.OriginalTrainerName = ot; mineNew.TID16 = 7; mineNew.RefreshChecksum();
+                var theirs = (PK7)pool[3].Clone(); theirs.EncryptionConstant = 0x5A5A0002; theirs.OriginalTrainerName = "Other"; theirs.TID16 = 1; theirs.RefreshChecksum();
+                PokemonInspector.SaveAll(new PKM[] { inSave, mineNew, theirs }, GameVersion.UM, ot, null);
+                int PkIn(string d) => Directory.Exists(d) ? Directory.GetFiles(d, "*.pk7").Length : 0;
+                Check(InspectedTracker.FolderFor(GameVersion.UM, ot) == umDir && PkIn(umDir) == 2 && PkIn(Path.Combine(umDir, "Other")) == 1,
+                      "the first trainer name typed keeps its own Pokémon in Inspected Pokémon itself, another OT's in a folder named after it");
+                gsUm.SaveFilePath = umSavePath;
+                var both = InspectedTracker.Build(umPage, null)!;
+                var ins = both.Mons.Where(m => m.Where == "Inspected Pokémon").ToList();
+                Check(both.Total == fromSave.Total + 2 && ins.Count == 2 && ins.Single(m => m.Pk.EncryptionConstant == 0x5A5A0001).OwnOT
+                      && !ins.Single(m => m.Pk.EncryptionConstant == 0x5A5A0002).OwnOT,
+                      $"tracker collection = save ({fromSave.Total}) + 2 inspected (one already in the save skipped); OT = Y only when it's the name typed");
+                // no save: the inspected Pokémon alone (sub folders included)
+                gsUm.SaveFilePath = Path.Combine(work, "no such save");
+                var gameFolderWas = gsUm.GameFolder; gsUm.GameFolder = Path.Combine(work, "empty game folder");
+                Directory.CreateDirectory(gsUm.GameFolder);
+                var alone = InspectedTracker.TrackerSave(umPage) == null ? InspectedTracker.Build(umPage, null) : null;
+                Check(alone != null && alone.Total == 3 && alone.Mons.Count(m => m.OwnOT) == 2,
+                      $"no save: the 3 inspected Pokémon alone, 2 with the typed trainer name ({alone?.Total}, own OT {alone?.Mons.Count(m => m.OwnOT)})");
+
+                // sorting: event (shiny or not) -> Event; own shiny -> Shiny; another OT's shiny -> Shiny\<OT>; another OT's -> <OT>
+                PK7 Mon(int i, uint ec, string trainerName, bool shiny)
+                {
+                    var m = (PK7)pool[i % pool.Count].Clone(); m.EncryptionConstant = ec; m.OriginalTrainerName = trainerName; m.FatefulEncounter = false;
+                    if (shiny) m.SetShiny(); else if (m.IsShiny) m.PID ^= 0x10000000;
+                    m.RefreshChecksum(); return m;
+                }
+                var wc = EncounterEvent.MGDB_G7.First(w => w.Species > 0 && !w.IsItem && !w.IsEgg);
+                var ev = (PK7)wc.ConvertToPKM(umSave); ev.EncryptionConstant = 0x5A5A0010; ev.RefreshChecksum();
+                var evShiny = (PK7)ev.Clone(); evShiny.EncryptionConstant = 0x5A5A0011; evShiny.SetShiny(); evShiny.RefreshChecksum();
+                var ownShiny = Mon(5, 0x5A5A0012, ot, true);
+                var fred = Mon(6, 0x5A5A0013, "Fred", false);
+                var fredShiny = Mon(7, 0x5A5A0014, "Fred", true);
+                var odd = Mon(8, 0x5A5A0015, "Shiny", false);   // an OT that's also a folder name
+                PokemonInspector.SaveAll(new PKM[] { ev, evShiny, ownShiny, fred, fredShiny, odd }, GameVersion.UM, ot, null);
+                Check(InspectedTracker.IsEvent(ev) && InspectedTracker.IsEvent(evShiny) && PkIn(Path.Combine(umDir, "Event")) == 2
+                      && PkIn(Path.Combine(umDir, "Shiny")) == 1 && PkIn(Path.Combine(umDir, "Shiny", "Fred")) == 1 && PkIn(Path.Combine(umDir, "Fred")) == 1
+                      && PkIn(Path.Combine(umDir, "Shiny (OT)")) == 1 && File.Exists(InspectedTracker.ReportOf(Directory.GetFiles(Path.Combine(umDir, "Shiny", "Fred"), "*.pk7")[0])),
+                      $"sorted: {wc.Species} event + shiny event -> Event, own shiny -> Shiny, Fred's -> Fred, Fred's shiny -> Shiny\\Fred, OT 'Shiny' -> 'Shiny (OT)'; reports next to each");
+                // a copy saved before the sorting (flat in the folder) moves where it belongs, its report too
+                var flat = GameFolders.SavePokemon(Mon(9, 0x5A5A0016, "Fred", true), umDir);
+                File.WriteAllText(InspectedTracker.ReportOf(flat), "old report");
+                var movedCount = InspectedTracker.Organize(GameVersion.UM, ot);
+                Check(movedCount == 1 && !File.Exists(flat) && PkIn(Path.Combine(umDir, "Shiny", "Fred")) == 2
+                      && Directory.GetFiles(Path.Combine(umDir, "Shiny", "Fred", "Reports")).Any(f => File.ReadAllText(f) == "old report"),
+                      "a copy saved before the sorting is moved into its folder (Shiny\\Fred) with its report");
+                var savedAgain = PokemonInspector.SaveAll(new PKM[] { ev, evShiny, ownShiny, fred, fredShiny, odd }, GameVersion.UM, ot, null);
+                Check(savedAgain == 0 && InspectedTracker.Organize(GameVersion.UM, ot) == 0, "sorted Pokémon read again: nothing written or moved");
+                var all = InspectedTracker.Build(umPage, null);
+                Check(all?.Total == 10 && all.Mons.Count(m => m.OwnOT) == 3 + (ev.OriginalTrainerName == ot ? 2 : 0),
+                      $"the trackers read every sorted folder ({all?.Total} Pokémon, {all?.Mons.Count(m => m.OwnOT)} with the typed OT)");
+
+                // another name (capitals count) = another player: their own folder, and the trackers read theirs now
+                var other = ot.ToLowerInvariant() == ot ? ot.ToUpperInvariant() : ot.ToLowerInvariant();
+                InspectedTracker.UseTrainer(umPage, other);
+                var otherDir = InspectedTracker.FolderFor(GameVersion.UM, other);
+                var hers = (PK7)pool[2].Clone(); hers.EncryptionConstant = 0x5A5A0003; hers.OriginalTrainerName = other; hers.RefreshChecksum();
+                PokemonInspector.SaveAll(new PKM[] { hers, theirs }, GameVersion.UM, other, null);
+                var second = InspectedTracker.Build(umPage, null);
+                Check(otherDir == Path.Combine(umDir, other) && PkIn(otherDir) == 1 && PkIn(Path.Combine(otherDir, "Other")) == 1
+                      && second != null && second.Total == 2 && second.Mons.Count(m => m.OwnOT) == 1,
+                      $"a new trainer name '{other}' gets the sub folder {Path.GetFileName(otherDir)}; the first one's Pokémon stay apart ({second?.Total} read, own OT {second?.Mons.Count(m => m.OwnOT)})");
+                InspectedTracker.UseTrainer(umPage, ot);
+                Check(InspectedTracker.Build(umPage, null)?.Total == 10 && gsUm.InspectTrainerFolders.Count == 2 && InspectedTracker.Organize(GameVersion.UM, ot) == 0
+                      && PkIn(otherDir) == 1,
+                      "the same name typed again reads its own Pokémon again; the other player's folder is left alone");
+                // folder names Windows would mix up, an OT folder already there, and the reserved names stay apart
+                InspectedTracker.UseTrainer(umPage, other.ToUpperInvariant() == other ? "Xy" + other : other.ToUpperInvariant());
+                InspectedTracker.UseTrainer(umPage, "Reports");
+                InspectedTracker.UseTrainer(umPage, "Fred");
+                var dirs = gsUm.InspectTrainerFolders.Keys.Select(n => InspectedTracker.FolderFor(GameVersion.UM, n)).ToList();
+                Check(dirs.Distinct(StringComparer.OrdinalIgnoreCase).Count() == dirs.Count && Path.GetFileName(dirs[3]) == "Reports (trainer)"
+                      && Path.GetFileName(dirs[4]) == "Fred (2)",
+                      "every trainer gets a folder of their own: " + string.Join(", ", dirs.Select(d => d == umDir ? "(Inspected Pokémon)" : Path.GetFileName(d))));
+                gsUm.GameFolder = gameFolderWas;
+            }
+            finally { gsUm.SaveFilePath = savePathWas; gsUm.InspectTrainerFolders.Clear(); gsUm.InspectTrainer = ""; }
+        }
         // boxes somewhere else than the layout says: found near the trainer block, lined up with the slots, remembered
         const uint movedAt = boxAt + 0x1A2C;
         lock (mem)
@@ -5616,25 +5714,25 @@ if (tests.Contains("inspector"))
             Check(bait.Context == v.Context && !bait.IsShiny && new LegalityAnalysis(bait).Valid && bait.OriginalTrainerName == "ShinyForge",
                 $"{TradeGames.Name(v)}: legal stand-in {ReceivedPokemon.NameOf(bait)} lv {bait.CurrentLevel} ({bait.Extension})");
             // read back from its file as the same games' format (a .pb8/.pa8 is the size of a .pk8 and was misread as one)
-            var file = PokemonInspector.Save(bait, v);
+            var file = PokemonInspector.Save(bait, v, null);
             var back = ReceivedPokemon.Read(file);
             Check(back?.GetType() == bait.GetType() && new LegalityAnalysis(back).Valid,
                 $"{TradeGames.Name(v)}: its saved .{bait.Extension} reads back as {back?.GetType().Name ?? "nothing"} and stays legal");
         }
-        var saved = PokemonInspector.Save(sv, GameVersion.VL);
+        var saved = PokemonInspector.Save(sv, GameVersion.VL, null);
         var report = Path.Combine(Path.GetDirectoryName(saved)!, "Reports", Path.GetFileNameWithoutExtension(saved) + ".txt");
         Check(File.Exists(saved) && File.Exists(report) && ReceivedPokemon.Read(saved)?.EncryptionConstant == sv.EncryptionConstant
               && Path.GetDirectoryName(saved) == Path.GetFullPath(Path.Combine(AppSettings.Current.GamesRoot, "Pokemon Violet", GameFolders.Inspected))
               && Path.GetFileName(saved) == EntityFileNamer.GetName(sv) + ".pk9",
             $"copy saved like a PKHeX export in the game's folder: {Path.Combine("Pokemon Violet", GameFolders.Inspected, Path.GetFileName(saved))} (report in Reports)");
-        Check(PokemonInspector.Save(sv, GameVersion.VL) == saved && Directory.GetFiles(Path.GetDirectoryName(saved)!, Path.GetFileNameWithoutExtension(saved) + "*").Length == 1,
+        Check(PokemonInspector.Save(sv, GameVersion.VL, null) == saved && Directory.GetFiles(Path.GetDirectoryName(saved)!, Path.GetFileNameWithoutExtension(saved) + "*").Length == 1,
             "the same Pokémon saved again is not copied twice");
         // a newer look at the same Pokémon (same EC + PID: levelled up here, and an old copy under another name) replaces the older ones
         var insDir = Path.GetDirectoryName(saved)!;
         File.WriteAllBytes(Path.Combine(insDir, "old copy.pk8"), File.ReadAllBytes(saved));   // e.g. a copy saved under the wrong file type
         File.WriteAllText(Path.Combine(insDir, "Reports", "old copy.txt"), "old report");
         var later = sv.Clone(); later.CurrentLevel = (byte)Math.Min(100, sv.CurrentLevel + 5); later.RefreshChecksum();
-        var resaved = PokemonInspector.Save(later, GameVersion.VL);
+        var resaved = PokemonInspector.Save(later, GameVersion.VL, null);
         var sameLeft = GameFolders.SameIn(insDir, sv);
         Check(sameLeft.Count == 1 && sameLeft[0] == resaved && ReceivedPokemon.Read(resaved)!.CurrentLevel == later.CurrentLevel
               && !File.Exists(Path.Combine(insDir, "Reports", "old copy.txt")) && File.Exists(Path.Combine(insDir, "Reports", Path.GetFileNameWithoutExtension(resaved) + ".txt")),
@@ -5645,7 +5743,7 @@ if (tests.Contains("inspector"))
         // look without trading: pokeldn's --save-shown files are read once each (a file shown again, a half-written file are skipped)
         var shownDir = Directory.CreateDirectory(Path.Combine(work, "inspector-shown")).FullName;
         File.WriteAllText(Path.Combine(shownDir, "old-session.pk9"), "left over");
-        var watcher = new PokemonInspector.ShownWatcher(shownDir, GameVersion.VL);
+        var watcher = new PokemonInspector.ShownWatcher(shownDir, GameVersion.VL, null);
         Check(Directory.GetFiles(shownDir).Length == 0, "a new session starts with an empty shown folder");
         File.WriteAllBytes(Path.Combine(shownDir, $"sv-{sv.EncryptionConstant:x8}.pk9"), Bytes.PlainParty(sv));
         File.WriteAllBytes(Path.Combine(shownDir, "sv-half.pk9"), Bytes.PlainParty(sv)[..40]);

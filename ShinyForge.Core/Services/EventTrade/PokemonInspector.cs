@@ -46,6 +46,8 @@ public sealed class PokemonInspector
     public string ThreeDSHost { get; set; } = "";
     /// <summary>3DS: learn again where the game keeps the offered Pokémon (the remembered spot shows nothing).</summary>
     public bool Relearn { get; set; }
+    /// <summary>The player's trainer name typed at the start: which player's folder the Pokémon go in (InspectedTracker).</summary>
+    public string? Trainer { get; set; }
 
     public Task RunAsync(GameVersion v, bool online, string linkCode, int waitSeconds, CancellationToken ct) =>
         Task.Run(() =>
@@ -96,13 +98,11 @@ public sealed class PokemonInspector
     /// reading the folder once: a Pokémon whose copy is already there unchanged (and has its report) is left alone, an older
     /// copy of a changed one (levelled up, evolved...) is replaced with its report. Returns how many were written.
     /// </summary>
-    public static int SaveAll(IReadOnlyList<PKM> pokemon, GameVersion v, Action<int, int>? progress, CancellationToken ct = default)
+    public static int SaveAll(IReadOnlyList<PKM> pokemon, GameVersion v, string? trainer, Action<int, int>? progress, CancellationToken ct = default)
     {
-        var dir = Folder(v);
-        var reports = Path.Combine(dir, "Reports");
-        Directory.CreateDirectory(reports);
-        string ReportOf(string file) => Path.Combine(reports, Path.GetFileNameWithoutExtension(file) + ".txt");
-        var have = GameFolders.PokemonFiles(dir).GroupBy(x => (x.Pk.EncryptionConstant, x.Pk.PID)).ToDictionary(g => g.Key, g => g.Select(x => x.File).ToList());
+        InspectedTracker.Organize(v, trainer);   // copies saved before (or in the wrong folder) go where they belong first
+        var have = InspectedTracker.TreeFiles(v, trainer).GroupBy(x => (x.Pk.EncryptionConstant, x.Pk.PID))
+                                   .ToDictionary(g => g.Key, g => g.Select(x => x.File).ToList());
         // Pokémon of this read that share an encryption constant and PID (a cloned pair) are all kept, side by side
         var groups = pokemon.GroupBy(p => (p.EncryptionConstant, p.PID)).ToList();
         int written = 0, done = 0;
@@ -120,19 +120,15 @@ public sealed class PokemonInspector
                 {
                     // already saved exactly like this, reports included: nothing to do
                     var oldData = old.Select(f => { try { return File.ReadAllBytes(f); } catch { return Array.Empty<byte>(); } }).ToList();
-                    if (old.Count == datas.Count && old.All(f => File.Exists(ReportOf(f))) &&
+                    if (old.Count == datas.Count && old.All(f => File.Exists(InspectedTracker.ReportOf(f))) &&
                         datas.All(d => oldData.Any(o => o.AsSpan().SequenceEqual(d)))) continue;
-                    foreach (var f in old)
-                    {
-                        try { File.Delete(f); File.Delete(ReportOf(f)); }
-                        catch (Exception e) { AppPaths.Log($"Pokémon inspector: couldn't replace {Path.GetFileName(f)}: {e.Message}"); }
-                    }
+                    foreach (var f in old) InspectedTracker.Delete(f);
                 }
                 var files = new List<string>();
                 foreach (var (pk, _) in unique)
                 {
-                    var file = GameFolders.SavePokemon(pk, dir);
-                    File.WriteAllText(ReportOf(file), PokemonReport.Text(PokemonReport.Of(pk)));
+                    var file = GameFolders.SavePokemon(pk, Directory.CreateDirectory(InspectedTracker.PlaceFor(pk, v, trainer)).FullName);
+                    File.WriteAllText(InspectedTracker.ReportOf(file), PokemonReport.Text(PokemonReport.Of(pk)));
                     files.Add(file);
                     written++;
                 }
@@ -248,7 +244,7 @@ public sealed class PokemonInspector
 
     private void Report3DS(PKM pk, GameVersion v)
     {
-        var seen = new InspectedPokemon(Save(pk, v), pk);
+        var seen = new InspectedPokemon(Save(pk, v, Trainer), pk);
         Report(seen, v, viaBoard: false);
         var evo = TradeEvolution.Check(pk, v, botIsGame: false);
         if (evo.OnPlayer) Say($"⚠ It evolves by trade into {evo.IntoName}: don't confirm the trade on the bot 3DS.");
@@ -268,7 +264,7 @@ public sealed class PokemonInspector
         InspectedPokemon? theirs = null;
         var back = false;
         // pokeldn writes what the console shows on the trade screen here, before anything is confirmed: look, then back out
-        var shown = new ShownWatcher(Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, ".shown")).FullName, v);
+        var shown = new ShownWatcher(Directory.CreateDirectory(Path.Combine(EventTradeRunner.OutputDir, ".shown")).FullName, v, Trainer);
         var board = new BoardDistributor(o, v, code, Say, s => Status?.Invoke(s), _ => { })
         {
             Grace = TimeSpan.FromMinutes(10),
@@ -291,7 +287,7 @@ public sealed class PokemonInspector
                 {
                     if (pk == null) { Say("PKHeX can't read what arrived - it stays in the staging folder."); return null; }
                     var looked = shown.Seen(pk);
-                    var saved = looked?.File ?? Save(pk, v);
+                    var saved = looked?.File ?? Save(pk, v, Trainer);
                     theirs = new InspectedPokemon(saved, pk);
                     if (looked == null) Report(theirs, v, viaBoard: true);
                     Say($"The player confirmed the trade - ShinyForge has their {ReceivedPokemon.NameOf(pk)} now; the board offers it back.");
@@ -307,7 +303,7 @@ public sealed class PokemonInspector
                     return file; // the stand-in: nothing to keep
                 }
                 // the player traded something else back: never lose it
-                var other = pk != null ? Save(pk, v) : file;
+                var other = pk != null ? Save(pk, v, Trainer) : file;
                 Say($"The player sent {(pk != null ? ReceivedPokemon.NameOf(pk) : "a Pokémon")} back instead of the {baitName} - it's kept in {other}.");
                 return other;
             },
@@ -372,7 +368,7 @@ public sealed class PokemonInspector
             catch (Exception ex) { Say("Couldn't put box 1 slot 1 back: " + ex.Message + " - the backup file is in the Event Trades folder."); }
         }
         if (got == null) { Status?.Invoke("Stopped - nothing was looked at."); return; }
-        var seen = new InspectedPokemon(Save(got, v), got);
+        var seen = new InspectedPokemon(Save(got, v, Trainer), got);
         Report(seen, v, viaBoard: false);
         Status?.Invoke($"Done - {ReceivedPokemon.NameOf(got)} looked at; it never left the player's game.");
     }
@@ -393,21 +389,17 @@ public sealed class PokemonInspector
     }
 
     /// <summary>
-    /// Saves the Pokémon the way PKHeX exports one into the game's "Inspected Pokémon" folder, and its report as text in the
+    /// Saves the Pokémon the way PKHeX exports one into the player's inspected Pokémon folder, and its report as text in the
     /// Reports folder inside it (same name); returns the Pokémon file.
     /// </summary>
-    internal static string Save(PKM pk, GameVersion v)
+    internal static string Save(PKM pk, GameVersion v, string? trainer)
     {
-        var dir = Folder(v);
-        var reports = Path.Combine(dir, "Reports");
-        // the newest look at a Pokémon replaces an older one (and its report)
-        var file = GameFolders.SavePokemon(pk, dir, replaceSame: true,
-            removed: old => { try { File.Delete(Path.Combine(reports, Path.GetFileNameWithoutExtension(old) + ".txt")); } catch { } });
-        try
-        {
-            Directory.CreateDirectory(reports);
-            File.WriteAllText(Path.Combine(reports, Path.GetFileNameWithoutExtension(file) + ".txt"), PokemonReport.Text(PokemonReport.Of(pk)));
-        }
+        // the newest look at a Pokémon replaces an older one (and its report), wherever in the trainer's folders it is
+        foreach (var (old, _) in InspectedTracker.TreeFiles(v, trainer).Where(x => x.Pk.EncryptionConstant == pk.EncryptionConstant && x.Pk.PID == pk.PID))
+            InspectedTracker.Delete(old);
+        var dir = Directory.CreateDirectory(InspectedTracker.PlaceFor(pk, v, trainer)).FullName;
+        var file = GameFolders.SavePokemon(pk, dir);
+        try { File.WriteAllText(InspectedTracker.ReportOf(file), PokemonReport.Text(PokemonReport.Of(pk))); }
         catch (Exception e) { AppPaths.Log("Pokémon inspector: couldn't write the report: " + e.Message); }
         return file;
     }
@@ -431,9 +423,11 @@ public sealed class PokemonInspector
         public string Dir { get; }
         public int Count => _seen.Count;
 
-        public ShownWatcher(string dir, GameVersion v)
+        private readonly string? _trainer;
+
+        public ShownWatcher(string dir, GameVersion v, string? trainer)
         {
-            (Dir, _v) = (dir, v);
+            (Dir, _v, _trainer) = (dir, v, trainer);
             foreach (var f in Directory.EnumerateFiles(dir)) try { File.Delete(f); } catch { }   // last session's
         }
 
@@ -450,7 +444,7 @@ public sealed class PokemonInspector
                 if (ReceivedPokemon.Read(f) is not { Species: > 0 } pk || !pk.ChecksumValid) continue;   // half-written: next poll
                 _written[f] = at;
                 if (Seen(pk) is { } before) { found.Add((before, true)); continue; }
-                var seen = new InspectedPokemon(Save(pk, _v), pk);
+                var seen = new InspectedPokemon(Save(pk, _v, _trainer), pk);
                 _seen[pk.EncryptionConstant] = seen;
                 found.Add((seen, false));
             }
