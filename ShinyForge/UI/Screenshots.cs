@@ -51,15 +51,16 @@ public static class Screenshots
             main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "3_game_home.png"), log);
-            main.Navigate(() => new AchievementsView(), "Achievements");
+            main.ShowAchievements();
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements.png"), log);
             // the sidebar pages: Tools & Updates, every Settings section, Hunts and the system check
             main.ShowTools();
             await Settle(2500);
             await Snap(main, Path.Combine(dir, "5_tools.png"), log);
-            var settings = new SettingsPage();
-            main.Navigate(() => settings, "Settings");
+            main.ShowSettings();
+            await Settle(800);
+            var settings = main.GetVisualDescendants().OfType<SettingsPage>().First();
             for (var i = 0; i < settings.SectionCount; i++)
             {
                 settings.Select(i);
@@ -70,10 +71,12 @@ public static class Screenshots
             main.ShowHunts();
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "5_hunts.png"), log);
+            main.ShowHome();
+            await Settle(500);
             main.ShowHealth();
             await Settle(1500);
             await Snap(main, Path.Combine(dir, "5_health.png"), log);
-            main.Navigate(() => new AchievementsView(selectGame: "nds_black"), "Achievements");
+            main.ShowAchievements("nds_black");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements_retro.png"), log);
             await Window(AchievementToast.Preview(new Services.Achievements.Toast(1, "Masuda's Method", "Own a shiny Pokémon you hatched from an Egg.",
@@ -88,7 +91,7 @@ public static class Screenshots
                 await Settle(2500);
                 await Snap(main, Path.Combine(dir, $"3_game_{id}_smallest.png"), log);
             }
-            main.Navigate(() => new AchievementsView(), "Achievements");
+            main.ShowAchievements();
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements_smallest.png"), log);
             main.ShowGames();
@@ -122,7 +125,7 @@ public static class Screenshots
             await Window(new FullDexWindow(GameCatalog.Get("nds_heartgold"), _ => { }), Path.Combine(dir, "6_fulldex.png"), log, 3000);
             await Window(new MgbaWindow(GameCatalog.Get("gbc_crystal"), _ => { }), Path.Combine(dir, "6_mgba.png"), log, 3000);
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);
-            await Window(new ThreeDSControllerWindow("127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
+            await Window(new ThreeDSControllerWindow(AppSettings.Current.ThreeDSIP is { Length: > 0 } ip3 ? ip3 : "127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
             await Window(new HuntOptionsWindow(GameCatalog.Get("sw_frlg_lg"), true), Path.Combine(dir, "5_hunt_options.png"), log);
             await Window(new HuntStatsWindow(), Path.Combine(dir, "5_hunt_stats.png"), log, 2000);
             await Window(new BackupsWindow(), Path.Combine(dir, "5_backups.png"), log);

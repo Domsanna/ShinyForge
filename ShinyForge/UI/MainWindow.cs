@@ -60,7 +60,7 @@ public sealed class MainWindow : Window
         _navSettings.Click += ShowSettings;
         _navHome.Click += ShowHome;
         _navGames.Click += ShowGames;
-        _navAchievements.Click += () => ShowSection(_navAchievements, () => new AchievementsView(), "Achievements");
+        _navAchievements.Click += () => ShowAchievements();
         _navTools.Click += ShowTools;
         _runningBox.Child = _runningText;
         _runningBox.PointerReleased += (_, _) => ShowHome();
@@ -274,6 +274,8 @@ public sealed class MainWindow : Window
         if (_history.Count == 0 || CurrentPage is not GamesPage) ShowSection(_navGames, () => { var p = new GamesPage(); p.Chosen += OpenGame; return p; }, "Games", show: false);
         Navigate(() => BuildGamePage(game), $"Games  ›  Pokémon {game.Title}");
     }
+
+    public void ShowAchievements(string? game = null) => ShowSection(_navAchievements, () => new AchievementsView(selectGame: game), "Achievements");
 
     public void ShowTools() => ShowSection(_navTools, () => new ToolsPage(), "Tools & Updates");
 

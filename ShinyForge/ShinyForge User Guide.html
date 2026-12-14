@@ -74,6 +74,29 @@
   .credits td:first-child { font-weight: 600; white-space: nowrap; }
   .theme-toggle { margin-top: 18px; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
   footer { color: var(--muted); font-size: 13.5px; text-align: center; padding: 10px; }
+  .searchbar { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 12px 0 10px; margin: -12px 0 18px; }
+  .search { position: relative; }
+  .search input { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px 12px 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); box-shadow: var(--shadow); outline: none; }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .s-ico { position: absolute; left: 14px; top: 50%; transform: translateY(-52%); color: var(--muted); font-size: 20px; pointer-events: none; }
+  .results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.28); max-height: 62vh; overflow: auto; padding: 6px; }
+  .results[hidden], .zoom[hidden] { display: none; }
+  .results a.r { display: block; padding: 9px 12px; border-radius: 9px; color: var(--text); text-decoration: none; }
+  .results a.r.on, .results a.r:hover { background: var(--panel2); }
+  .r-head { display: block; font-size: 12.5px; color: var(--accent); font-weight: 600; }
+  .r-text { display: block; font-size: 14px; color: var(--muted); max-width: none; }
+  .r-text mark { background: color-mix(in srgb, var(--gold) 35%, transparent); color: var(--text); border-radius: 3px; padding: 0 1px; }
+  .r-best { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; background: var(--good); border-radius: 99px; padding: 0 8px; margin-bottom: 3px; }
+  .r-none { padding: 12px; color: var(--muted); }
+  .ask-status { font-size: 12.5px; color: var(--muted); margin: 6px 4px 0; min-height: 1.2em; }
+  .ask-status.warn { color: var(--warn); }
+  .found { animation: found 4s ease-out; border-radius: 8px; }
+  @keyframes found { 0%, 35% { background: color-mix(in srgb, var(--gold) 26%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold) 26%, transparent); } 100% { background: transparent; box-shadow: 0 0 0 6px transparent; } }
+  figure.shot { margin: 18px 0; }
+  figure.shot img { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow); cursor: zoom-in; }
+  figure.shot figcaption { font-size: 13.5px; color: var(--muted); margin-top: 7px; max-width: 78ch; }
+  .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: grid; place-items: center; z-index: 50; cursor: zoom-out; padding: 20px; }
+  .zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
   @media (max-width: 900px) {
     .layout { grid-template-columns: 1fr; }
     nav.toc { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 16px; }
@@ -84,7 +107,7 @@
     header.hero h1 { font-size: 28px; }
   }
   @media print {
-    nav.toc, .theme-toggle { display: none; }
+    nav.toc, .theme-toggle, .searchbar, .zoom { display: none; }
     .layout { display: block; }
     section { break-inside: avoid-page; box-shadow: none; }
     header.hero { color: #000; background: none; border: 1px solid #ccc; }
@@ -135,6 +158,10 @@
 </nav>
 
 <main>
+  <div class="searchbar" role="search">
+  <div class="search"><span class="s-ico" aria-hidden="true">&#x2315;</span><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search the guide or ask a question - press /" aria-label="Search the guide or ask a question"><div id="results" class="results" hidden></div></div>
+  <div id="askStatus" class="ask-status"></div>
+</div>
 
 <header class="hero">
   <h1>ShinyForge User Guide</h1>
@@ -156,6 +183,7 @@
     <div class="card"><b>📦 HOME Box Sorter</b><p>Sorts your Pokémon HOME boxes or builds a living dex on an unmodded Switch or Switch 2, with an ESP32-S3 board and your capture card.</p></div>
     <div class="card"><b>📈 Hunts, statistics &amp; alerts</b><p>Hunt profiles with a hunt timer, odds, encounter rate and time estimates, plus phone and Discord alerts, a stream overlay and a phone remote.</p></div>
   </div>
+  <div class="callout"><strong>Finding things</strong>Type in the <b>search box</b> at the top (or press <kbd>/</kbd>): the matching parts of the guide show up as you type, even with a typo or a different word for the same thing. Or <b>ask a question in your own words</b>, like <i>"how do I get a notification on my phone?"</i>, and press <kbd>Enter</kbd> to jump straight to the answer. Questions are understood by a small language model that runs in your browser: the first time, it's downloaded from Hugging Face (about 25 MB, needs the internet; your browser keeps it afterwards). What you type never leaves your PC. Without the internet the search still finds matching words. Click any picture to see it full size.</div>
   <div class="callout tip"><strong>Good to know</strong>Nothing risky happens unless you turn it on. Shiny RNG manipulation and auto-catch are <b>off</b> until you switch them on yourself. ShinyForge never changes your save files: it reads copies and makes backups before touching a spreadsheet.</div>
 </section>
 
@@ -203,6 +231,7 @@
 <!-- ============================================================ 3 -->
 <section id="quickstart">
   <h2><span class="num">3</span> Quick start</h2>
+  <figure class="shot"><img src="Guide images/home.webp" alt="The Home page" width="1320" height="920" loading="lazy"><figcaption>ShinyForge opens on <b>Home</b>: what's running now, the games you opened last, and whether everything is OK.</figcaption></figure>
   <ol class="steps">
     <li><b>Open ShinyForge.</b> It starts on <b>Home</b>: what's running right now, the games you opened last, and whether everything is OK.</li>
     <li>If a yellow banner says programs are missing, click <b>Review</b> → <b>Install all</b> (or open <b>Tools &amp; Updates</b> in the sidebar).</li>
@@ -212,6 +241,7 @@
     <li>For hunting, make sure your console is set up (see <a href="#hardware">Switch &amp; 3DS setup</a>). Stand in front of the Pokémon, <b>save in-game</b>, then click <b>Start hunting</b> on the <b>Hunt</b> tab.</li>
     <li>Optional: open <b>Settings → Notifications</b> and add a Discord webhook or ntfy topic so your phone buzzes when a shiny appears. <b>Send a test notification</b> checks it works.</li>
   </ol>
+  <figure class="shot"><img src="Guide images/games.webp" alt="The Games page" width="1320" height="920" loading="lazy"><figcaption><b>Games</b>: every game in one list, with filters and a search box. <b>BOT</b> marks the games ShinyForge can hunt automatically.</figcaption></figure>
   <div class="callout tip"><strong>Tip</strong>Click <b>Guide</b> in the sidebar any time to open this page.</div>
 </section>
 
@@ -239,13 +269,15 @@
     <tr><td><b>Hunt</b></td><td>The game's shiny hunting bot: <b>Start hunting</b>, <b>Stop</b> and its options; <b>More</b> holds statistics, shiny clips, <a href="#stats">hunts</a> and the <a href="#encounter-viewer">encounter viewer</a>. See <a href="#hunt">Shiny hunting</a>.</td></tr>
     <tr><td><b>Record</b></td><td>Recording the game, with its capture source, sound and console frame. See <a href="#record">Recording</a>.</td></tr>
     <tr><td><b>Collection</b></td><td>Filling DexTracker (and an Excel spreadsheet) from your save. See <a href="#tracker">Collection tracker</a>.</td></tr>
-    <tr><td><b>Saves</b></td><td>The game's save, the Pokémon HOME export and Game Info, and getting the save from your console. See <a href="#saves">Saves</a>.</td></tr>
-    <tr><td><b>Console tools</b></td><td>Switch: sys-botbase, Pokémon Automation, the WiFi fix, the trade bot and the Pokémon inspector. 3DS: the 3DS controller (and the inspector in Ultra Sun / Ultra Moon).</td></tr>
+    <tr><td><b>Saves</b></td><td>The game's save, the Pokémon HOME export and Game Info, and getting the save from your console (Checkpoint; on Switch games also <b>Wireless trades (pokeldn)</b>; FullDex and mGBA for the DS, GBA and Game Boy games). See <a href="#saves">Saves</a>.</td></tr>
+    <tr><td><b>Console tools</b></td><td>Switch: sys-botbase, Pokémon Automation, the WiFi fix, the trade bot and the Pokémon inspector. 3DS: the 3DS controller and the Pokémon inspector (X/Y to Ultra Sun / Ultra Moon).</td></tr>
   </table></div>
+  <figure class="shot"><img src="Guide images/tab-console-tools.webp" alt="A Switch game's Console tools tab" width="1320" height="920" loading="lazy"><figcaption>A game's page: the header with <b>Open Pokédex</b>, then the five tabs (here <b>Console tools</b> of Pokémon Shield).</figcaption></figure>
   <p>A hunt or a recording keeps running while you switch tabs. <b>Back</b> (top left) returns to the games list. Leaving a game's page while it records (or while its 3DS hunt runs) asks first, because that stops them.</p>
   <h3 id="settings">Settings</h3>
   <p><b>Settings</b> in the sidebar has its sections in a list on the left: <b>Consoles</b> (Switch and 3DS IP addresses, sys-botbase port, the Switch screen's capture card), <b>Folders</b>, <b>Programs</b> (leave a box blank and ShinyForge finds the program itself), <b>Updates</b>, <b>Notifications</b>, <b>Backups</b>, <b>Shiny clips</b>, <b>Stream &amp; phone</b> and <b>Portable copy</b>.</p>
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
+  <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
   <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.0.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
@@ -268,12 +300,13 @@
       </ul></li>
     <li>Every encounter is logged with its species, level, IVs, EVs, nature, Hidden Power, PID and shiny value. The log is used by <a href="#stats">Hunt statistics</a>.</li>
     <li><b>The game doesn't have to be open.</b> If it isn't, ShinyForge offers to open it when you click <b>Start hunting</b>. The same happens if the FTP app or Homebrew Menu is still open. ShinyForge closes the FTP app, then finds FireRed / LeafGreen and starts it. It presses A through the title screen until your save is loaded, and the hunt starts from there. See <a href="#switch-open-game">how ShinyForge finds and opens the game</a>. It never closes a game you're playing.</li>
-    <li>Use <b>Pause / Resume</b> to stop after the current attempt and carry on later. <b>Stop Python hunter</b> ends the hunt.</li>
+    <li>Use <b>Pause / Resume</b> to stop after the current attempt and carry on later. <b>Stop</b> ends the hunt.</li>
     <li><b>Hunter output</b>, at the bottom of the Hunt tab, shows what the Python hunter is doing live, so no separate window opens. When it finds something, it stops pressing buttons and asks there: <b>Keep hunting</b> (this can reset the game, so catch and save first) or <b>Stop hunter</b>. Closing ShinyForge while something is running (a hunt, SysBot.exe or a recording) asks first: it lists what is running and says closing will stop it too. <b>Yes</b> stops everything (recordings are saved properly) and closes; <b>No</b> keeps ShinyForge open. With nothing running it just closes.</li>
     <li><b>Shiny failsafe.</b> A find stays <i>held</i> until you press <b>Keep hunting</b> yourself. If the Switch falls asleep while it waits and you reconnect (even with a new IP address), ShinyForge never restarts the hunter on its own, so the game isn't reset. A hunter that gets started again while a find is held presses nothing until you answer. <b>Start hunting</b> asks first, because starting resets the game. Catch and save first.</li>
     <li>The same Pokémon coming back (same PID) is fixed automatically and quietly: the hunter retries the reset or adds a little random timing. You're only told if it can't be fixed.</li>
     <li><b>Hunt options</b> sets stop rules, auto-catch and shiny RNG. <b>Statistics</b> opens this hunt's numbers.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/hunt-frlg.webp" alt="The Hunt tab of LeafGreen (Switch)" width="1320" height="920" loading="lazy"><figcaption>The <b>Hunt</b> tab of FireRed / LeafGreen: <b>Start hunting</b>, <b>Stop</b>, <b>Hunt options</b> and <b>More</b>, the active hunt's timer, and the hunter's output below.</figcaption></figure>
   <div class="callout"><strong>Wild hunting tip</strong>Lead with a Pokémon that's faster or higher level than the wild ones, or one holding a Smoke Ball. Failed escapes cost HP, and the bot stops if your lead faints.</div>
 
   <h3 id="switch-open-game">How ShinyForge finds and opens the game on the Switch</h3>
@@ -300,13 +333,14 @@
     <li><b>Start</b> / <b>Stop</b> run the bot. Its log shows under the buttons, and every Pokémon it meets is written to the encounter log shown below it. A find stops the bot, counts in the hunt profile and is sent to your alerts; shiny clips are saved as for the other hunts.</li>
     <li>If the Switch drops the connection (Sword/Shield do, as a Max Lair adventure ends and the next one starts), the bot reconnects and goes on by itself. It stops only when the connection keeps dropping before it gets anywhere. If it keeps pressing buttons for 3 minutes without anything happening (sys-botbase-cpp can lose its virtual controller without saying so), it attaches the controller again and carries on.</li>
   </ul>
-  <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. The <b>WiFi fix (ldn_mitm)</b> button on those game pages installs <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
+  <figure class="shot"><img src="Guide images/hunt-encounter-bot.webp" alt="The encounter bot on the Hunt tab of Pokémon Shield" width="1320" height="920" loading="lazy"><figcaption>The built-in encounter bot on Pokémon Shield's Hunt tab: pick the <b>Bot</b>, then <b>Bot settings</b>, <b>Stop targets</b> and <b>Start</b>.</figcaption></figure>
+  <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. <b>WiFi fix (ldn_mitm)</b> on those games' <b>Console tools</b> tab installs <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
   <p>Legends: Arceus, Scarlet/Violet and Legends: Z-A don't have a hunting bot yet. Recording, tracking and save export still work for them.</p>
 
   <h3 id="hunt-3ds">Nintendo 3DS: X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon</h3>
   <p>ShinyForge controls your 3DS over WiFi through Luma3DS (see <a href="#hardware">setup</a>), so no extra hardware is needed. With <b>ShinyForge Link</b> running on the 3DS the hunter reads the game without pausing it and every button press is confirmed and timed on the 3DS itself. Without it, ShinyForge uses Rosalina's debugger and InputRedirection.</p>
   <ol class="steps">
-    <li>Click <b>Test connection</b>. Enter your 3DS's IP address if asked. ShinyForge should say which game is running and show your trainer name.</li>
+    <li>Click <b>More → Test connection</b>. Enter your 3DS's IP address if asked. ShinyForge should say which game is running and show your trainer name.</li>
     <li>Pick a <b>Mode</b>:
       <ul>
         <li><b>Auto</b> soft resets for legendaries and walks for wild encounters.</li>
@@ -316,9 +350,10 @@
     <li>For walking, pick <b>Left / Right</b> or <b>Up / Down</b>, or teach your own route: click <b>Teach movement</b>, stand still for a second, walk the route with the 3DS yourself, then click <b>Stop teaching</b>. ShinyForge only watches while you teach (it reads where your character is from the game's memory and presses nothing). The hunt follows your route exactly and keeps repeating it until it finds what you're looking for: an open route there and back, a route that ends where it started round and round.</li>
     <li>Click <b>Start hunting</b>. Every encounter appears in the bot log on the tab.</li>
   </ol>
+  <figure class="shot"><img src="Guide images/hunt-3ds.webp" alt="The Hunt tab of Pokémon Ultra Moon" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's Hunt tab: <b>Mode</b>, <b>Walk</b>, <b>Teach movement</b>, and <b>Test connection</b> under <b>More</b>.</figcaption></figure>
   <p><b>Stop rules</b> and <b>Statistics</b> work for 3DS hunts too.</p>
   <h3 id="controller-3ds">3DS controller</h3>
-  <p>Click <b>3DS controller</b> on any 3DS game's page to play the 3DS from the PC, for example to walk to the right spot before a hunt or to hunt by hand. It uses Luma3DS's InputRedirection (Rosalina menu: <b>L + Down + Select → InputRedirection</b>) - nothing else to install.</p>
+  <p>Open <b>3DS controller</b> on any 3DS game's <b>Console tools</b> tab to play the 3DS from the PC, for example to walk to the right spot before a hunt or to hunt by hand. It uses Luma3DS's InputRedirection (Rosalina menu: <b>L + Down + Select → InputRedirection</b>) - nothing else to install.</p>
   <ul>
     <li>Click the buttons, or use the keyboard: arrows = D-pad, <b>I J K L</b> = circle pad, <b>X</b> = A, <b>Z</b> = B, <b>S</b> = X, <b>A</b> = Y, <b>Q / E</b> = L / R, <b>1 / 3</b> = ZL / ZR, <b>Enter</b> = START, <b>Backspace</b> = SELECT, <b>H</b> = HOME. A button stays pressed while you hold it.</li>
     <li>Click the grey <b>touch screen</b> area to tap the 3DS's bottom screen at that spot, or drag across it to swipe.</li>
@@ -326,10 +361,12 @@
     <li><b>Let go of everything</b> releases every button. Closing the window gives the 3DS its own buttons back.</li>
   </ul>
 
+  <figure class="shot"><img src="Guide images/tab-console-tools-3ds.webp" alt="A 3DS game's Console tools tab" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's <b>Console tools</b> tab opens the <b>3DS controller</b> and the <b>Pokémon inspector</b>.</figcaption></figure>
+  <figure class="shot"><img src="Guide images/3ds-controller.webp" alt="The 3DS controller window" width="1300" height="660" loading="lazy"><figcaption>The <b>3DS controller</b>: the buttons and touch screen on the left, ShinyForge Link's 3DS tools on the right.</figcaption></figure>
   <h3 id="hunt-3ds-vc">Nintendo 3DS Virtual Console: Red, Blue, Yellow, Gold, Silver, Crystal</h3>
   <p>The Game Boy and Game Boy Color games from the 3DS eShop (English versions) work with the same 3DS Hunt tab.</p>
   <ul>
-    <li>Start the game on the 3DS and <b>CONTINUE into your save</b>, with at least one Pokémon in your party. Then click <b>Test connection</b>.</li>
+    <li>Start the game on the 3DS and <b>CONTINUE into your save</b>, with at least one Pokémon in your party. Then click <b>More → Test connection</b> on the Hunt tab.</li>
     <li><b>If the game isn't open</b>, ShinyForge opens it for you. It presses A on the HOME Menu, which starts the selected game (the cursor stays on the game you played last) or goes back to a suspended one. Then it goes through the title screen and CONTINUE. So leave the HOME Menu cursor on the game's icon. If the wrong game would open, start it yourself.</li>
     <li>The first time, ShinyForge searches the 3DS memory for the Game Boy's memory inside the Virtual Console emulator. This can take a minute. It recognises it by your party list, then reads the wild Pokémon's species, level and DVs from it (the addresses come from the pret disassemblies).</li>
     <li>Soft resets use <b>A + B + Start + Select</b>. Running away picks RUN (bottom right of the battle menu).</li>
@@ -348,6 +385,7 @@
     <li>Memory locations come from SysBot.NET, Sys-EncounterBot.NET, PokeViewer.NET and NotForkBot.NET; they fit the latest game versions (Sword/Shield 1.3.2, BD/SP 1.3.0, Legends: Arceus 1.1.1, Scarlet/Violet 4.0.0).</li>
   </ul>
 
+  <figure class="shot"><img src="Guide images/encounter-viewer.webp" alt="The encounter viewer" width="900" height="720" loading="lazy"><figcaption>The <b>Encounter viewer</b> reading a wild Pokémon: a shiny Antique Sinistea, with every detail and the session list on the right.</figcaption></figure>
   <div class="callout"><strong>Shiny after moving up to later games</strong>A game's Pokédex shows, for each Pokémon you own:
     <ul>
       <li><b>Gen 1 / Gen 2:</b> its DVs, and whether it will be shiny in Pokémon Bank (the rule above).</li>
@@ -368,6 +406,7 @@
     <li><b>Find in Checkpoint</b>: not on GBA games, which Checkpoint can't back up.</li>
   </ul>
 
+  <figure class="shot"><img src="Guide images/hunt-options.webp" alt="The Hunt options window" width="820" height="860" loading="lazy"><figcaption><b>Hunt options</b>: stop targets at the top, then natures and IVs to stop on as well.</figcaption></figure>
   <h3 id="stop-targets">Stop targets</h3>
   <p>Each game has its own list of <b>stop targets</b>: "stop when THIS Pokémon shows up". Pick any Pokémon you can get in that game (type its name or number), then:</p>
   <ul>
@@ -436,6 +475,8 @@
     <li><b>You stay in control.</b> Recording never touches your console: it doesn't open, close or press anything in the game. You play, ShinyForge records.</li>
     <li><b>Start recording</b> opens Streamlabs Desktop (if it isn't open yet) and switches it to the game's console scene, then records. A few seconds later the tab shows the file being written (<i>● Recording into Recording_0001.mp4</i>). If nothing is written, ShinyForge stops and tells you why.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/tab-record.webp" alt="The Record tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Record</b> tab: video, audio, console frame, segment length and folder.</figcaption></figure>
+  <figure class="shot"><img src="Guide images/streamlabs-scenes.webp" alt="The Streamlabs scenes window" width="660" height="461" loading="lazy"><figcaption><b>Streamlabs scenes</b> makes one scene per console in Streamlabs Desktop.</figcaption></figure>
   <h3>Shiny clips <span class="badge on">on by default</span></h3>
   <p>While the Switch hunter runs, ShinyForge keeps the last minute of video in a rolling buffer. When a shiny appears, it waits a few more seconds and saves <code>Shiny_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code> (a stop target that isn't shiny: <code>Found_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code>). The clip goes to the game's <code>Shiny clips</code> folder (see <a href="#files">Where your files live</a>).</p>
   <ul>
@@ -463,12 +504,13 @@
     <li><b>Monitor automatically</b> syncs whenever a new save appears in the game folder (or every 5 minutes for the live Switch game).</li>
     <li><b>Pokémon the <a href="#inspector">Pokémon inspector</a> looked at count too</b> (Switch trades and the 3DS <b>Read my Pokémon</b>): Sync now and Open Pokédex in DexTracker add the game's <b>Inspected Pokémon</b> folder next to the save - a Pokémon in both counts once - and fill the tracker spreadsheet and DexTracker from them. With no save at all, the inspected Pokémon alone are used. Every inspection starts by asking your <b>trainer name</b> in that game (the last one is filled in): Pokémon with that OT get OT = Y, the others In Box = Y and OT = N, and DexTracker keeps them all. A name you haven't used for the game before (capitals count) is taken as another player or save file: its Pokémon go in a folder of their own inside Inspected Pokémon, and the trackers use the folder of the name typed last. Inside it the Pokémon are sorted: event / distribution Pokémon (shiny or not) in <b>Event</b>, your own shiny ones in <b>Shiny</b>, another trainer's in a folder with their OT name (for example <b>Fred</b>) and another trainer's shiny ones in <b>Shiny\Fred</b>; your own other Pokémon stay in the folder itself. The inspector also does this by itself after every Read my Pokémon and when an inspection is stopped.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/tab-collection.webp" alt="The Collection tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Collection</b> tab: <b>Sync now</b> fills DexTracker from your save; <b>Monitor automatically</b> keeps it up to date.</figcaption></figure>
   <h3>Excel spreadsheets (if you already have them)</h3>
   <p>The Excel Pokédex trackers are no longer downloaded, because DexTracker replaced them. If you already have one, ShinyForge still keeps it up to date on every sync:</p>
   <ul>
     <li><b>Auto-recognize</b> finds the right tracker for this game in your spreadsheet folder (named like <code>Gen 3\(10) Fire Red\…</code>). You can also pick one with <b>Choose spreadsheet</b>, or open it with <b>Open</b>.</li>
     <li>Sync marks <i>In Box</i>, <i>OT</i> (caught by you) and <i>Shiny</i> as <b>Y</b>. It only ever adds a Y, never removes your own ticks, and backs the spreadsheet up first.</li>
-    <li><b>Start over (reset tracker)</b>: for when you start the game over. After you confirm, it turns off automatic monitoring for the game, forgets the save file chosen for the tracker (the newest save is found automatically again), and sets every <i>In Box</i>, <i>OT</i> and <i>Shiny</i> mark back to <b>N</b> in the game's tracker spreadsheet(s). Each spreadsheet is backed up first, so the <b>Backups</b> window can bring your old progress back. <i>N/A</i> cells and other columns aren't touched.</li>
+    <li><b>Start over (reset tracker)</b>: for when you start the game over. After you confirm, it turns off automatic monitoring for the game, forgets the save file chosen for the tracker (the newest save is found automatically again), and sets every <i>In Box</i>, <i>OT</i> and <i>Shiny</i> mark back to <b>N</b> in the game's tracker spreadsheet(s). Each spreadsheet is backed up first, so <b>Settings → Backups → See and restore backups</b> can bring your old progress back. <i>N/A</i> cells and other columns aren't touched.</li>
   </ul>
   <div class="callout"><strong>Excel needed for spreadsheets</strong>Updating a spreadsheet uses Microsoft Excel in the background. Close the tracker in Excel before syncing. DexTracker doesn't need Excel.</div>
 </section>
@@ -488,6 +530,7 @@
       </ul></li>
     <li><b>Open in PKHeX</b> opens the save in PKHeX, if it's installed, and adds the game's save folder to PKHeX's own save folder list.</li>
   </ol>
+  <figure class="shot"><img src="Guide images/tab-saves.webp" alt="The Saves tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Saves</b> tab: the save folder, export and Game Info, and getting the save from your console.</figcaption></figure>
   <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them and never writes to them.</p>
 
   <h3 id="checkpoint">Saves from Checkpoint (SD card)</h3>
@@ -521,7 +564,7 @@
   <div class="callout warn"><strong>You make the backups</strong>Before the first scan, ShinyForge reminds you to save in-game and back up the save <b>yourself</b> with Checkpoint. ShinyForge can't make Checkpoint backups, and it never writes to your SD card. When you scan again later, it asks whether you'd like to make a fresh backup first and shows the steps.</div>
 
   <h3 id="fulldex">Playing in FullDex (DS and GBA games in widescreen)</h3>
-  <p><b>FullDex</b> (by mamesj) plays Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2 and the GBA games Ruby, Sapphire, Emerald, FireRed and LeafGreen in widescreen at 60 fps, on a PC, a Mac, Linux, Android, iPhone or a modded Switch. On those games' pages, the <b>FullDex</b> button (Pokémon HOME card) opens its window:</p>
+  <p><b>FullDex</b> (by mamesj) plays Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2 and the GBA games Ruby, Sapphire, Emerald, FireRed and LeafGreen in widescreen at 60 fps, on a PC, a Mac, Linux, Android, iPhone or a modded Switch. On those games' <b>Saves</b> tab, the <b>FullDex</b> button opens its window:</p>
   <ul>
     <li><b>Install FullDex</b> downloads FullDex's own release for your PC from its GitHub page, checks it against the release's SHA-256 checksums and unpacks it into ShinyForge's Tools folder. Already have it? <b>Choose FullDex program</b> (<code>Pokemon Fulldex.exe</code>). FullDex updates itself when it starts, and ShinyForge never replaces a FullDex folder (it holds your ROMs and saves).</li>
     <li><b>You bring your own ROMs</b>: neither program comes with any. <b>Open ROMs folder</b> opens FullDex's <code>roms</code> folder; the window says whether a ROM of this game is there (by the cartridge's game code, any language).</li>
@@ -531,26 +574,29 @@
     <li><b>Use this save</b> makes it this game's save: the Collection Tracker, DexTracker, the Pokémon HOME export and Game Info read it, and with automatic monitoring on, the tracker updates whenever FullDex saves again. A folder of FullDex saves holds every game's: ShinyForge goes by the name, so a Diamond save is never taken for Pearl's.</li>
     <li><b>Read from FullDex on my Switch (WiFi)</b>: with ftpd (or Checkpoint's FTP server) open on the Switch, ShinyForge copies this game's FullDex saves from its SD card to this PC (<code>FullDex Switch saves</code> beside ShinyForge's settings). It only reads; nothing on the Switch changes.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/fulldex.webp" alt="The FullDex window" width="840" height="680" loading="lazy"><figcaption>The <b>FullDex</b> window (HeartGold): install FullDex, play the game, and pick its save.</figcaption></figure>
   <div class="callout"><strong>Only reading</strong>ShinyForge never writes to FullDex's saves or settings. To bring a save back into FullDex (say from a cartridge), copy it into FullDex's <code>saves</code> folder under the game's name yourself, with FullDex closed.</div>
 
   <h3 id="mgba">Game Boy and Game Boy Color saves from mGBA</h3>
-  <p><b>mGBA</b> (mgba.io) plays Red, Blue, Yellow, Green, Gold, Silver and Crystal - on the Switch as homebrew, and on a PC. It keeps each game's save <b>beside its ROM, under the ROM's name</b> (<code>Pokemon Crystal.gbc</code> → <code>Pokemon Crystal.sav</code>). On those games' pages, the <b>mGBA</b> button (Pokémon HOME card) opens its window:</p>
+  <p><b>mGBA</b> (mgba.io) plays Red, Blue, Yellow, Green, Gold, Silver and Crystal - on the Switch as homebrew, and on a PC. It keeps each game's save <b>beside its ROM, under the ROM's name</b> (<code>Pokemon Crystal.gbc</code> → <code>Pokemon Crystal.sav</code>). On those games' <b>Saves</b> tab, the <b>mGBA</b> button opens its window:</p>
   <ul>
     <li><b>ROMs folders</b>: ShinyForge looks in FullDex's <code>roms</code> folder (one ROMs folder for every emulator), a folder you choose (<b>Choose ROMs folder</b>), and on a Switch SD card in a card reader: <code>/switch/pokemon-ds-wide/roms</code>, mGBA's own folder (<code>/switch/mGBA…</code>) and <code>/roms</code>.</li>
     <li><b>Which game</b>: a Red and a Blue save (or a Gold and a Silver one) are the same format, so ShinyForge goes by the <b>ROM's header</b> - its title and, on Game Boy Color cartridges, its game code - in any language. A save without a Pokémon ROM beside it isn't taken for any game.</li>
     <li><b>Read from mGBA on my Switch (WiFi)</b>: with ftpd (or Checkpoint's FTP server) open, ShinyForge reads each Game Boy ROM that has a save beside it to learn its game (1-2 MB each), and copies this game's save to this PC (<code>mGBA Switch saves</code> beside ShinyForge's settings). It only reads; nothing on the Switch changes.</li>
     <li><b>Use this save</b> makes it this game's save for the Collection Tracker, DexTracker, the Pokémon HOME export and Game Info.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/mgba.webp" alt="The mGBA window" width="840" height="680" loading="lazy"><figcaption>The <b>mGBA</b> window (Crystal): the ROMs folders and the saves found beside them.</figcaption></figure>
 </section>
 
 <!-- ============================================================ 10 -->
 <section id="trades">
   <h2><span class="num">10</span> Wireless trades &amp; Mystery Gift</h2>
-  <p>On every Switch game's page, <b>Wireless trades (pokeldn)</b> opens trading and Mystery Gift over the console's local wireless. This uses <b>pokeldn</b> by Decryptu: a small board acts as the radio, and nothing is installed on the console. It works with FireRed/LeafGreen, Let's Go, Sword/Shield, BD/SP, Legends: Arceus, Scarlet/Violet and Legends: Z-A.</p>
+  <p>On every Switch game's <b>Saves</b> tab, <b>Wireless trades (pokeldn)</b> opens trading and Mystery Gift over the console's local wireless. This uses <b>pokeldn</b> by Decryptu: a small board acts as the radio, and nothing is installed on the console. It works with FireRed/LeafGreen, Let's Go, Sword/Shield, BD/SP, Legends: Arceus, Scarlet/Violet and Legends: Z-A.</p>
   <div class="callout warn"><strong>You need an ESP32-S3 board</strong>An ESP32-S3 is a small, inexpensive microcontroller board. <a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">This ESP32-S3 board on Amazon</a> works (other ESP32-S3 boards, such as the Seeed XIAO ESP32S3, do too). Connect it with a USB <b>data</b> cable (charge-only cables don't work) to the board's <b>native USB</b> socket. You also need the <code>prod.keys</code> dumped from <b>your own</b> Switch.</div>
+  <figure class="shot"><img src="Guide images/wireless-trades.webp" alt="The Wireless trades window" width="880" height="740" loading="lazy"><figcaption><b>Wireless trades (pokeldn)</b>: the checklist shows what's ready and what ShinyForge can install for you.</figcaption></figure>
   <h3>First time</h3>
   <ol class="steps">
-    <li>ShinyForge asks whether you have an ESP32-S3 (<a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">get one here</a>). If you don\'t, it shows pokeldn's list of supported boards and stops there.</li>
+    <li>ShinyForge asks whether you have an ESP32-S3 (<a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">get one here</a>). If you don't, it shows pokeldn's list of supported boards and stops there.</li>
     <li>It checks that the board is plugged in, which pokeldn firmware it runs, and whether the pokeldn app and esptool are installed and up to date.</li>
     <li>If anything is missing or old, it lists what it would do and <b>asks first</b>. Then it downloads from the official GitHub releases, checks every file against its published SHA-256 checksum, installs, and writes the radio firmware to the board with Espressif's esptool.</li>
     <li>Finally it asks where <code>prod.keys</code> is on this PC. Only the location is stored, in ShinyForge and in pokeldn's own settings. The file is never copied, uploaded or shown.</li>
@@ -589,8 +635,9 @@
     <li><b>Pokédex trade</b> (the third choice under What the bot gives) fills one player's Pokédex. The player trades the Pokémon in their box 1 slot 1. The bot then gives one of every species the game has, in National Dex order, from the game's RoCs-PC folders (one legal file per species, non-shiny base forms first). The player trades each one straight back to get the next. Their own Pokémon goes back only after the last species is registered. Through the board, the bot searches again every 100 trades, and once more at the end to return their Pokémon. A run that stops carries on where it was: progress is saved per game in <code>Event Trades\Pokedex trade</code>, along with a copy of the player's Pokémon. <b>Start over (new player)</b> begins a fresh run. Touch trade and the trade limit don't apply here.</li>
     <li><b>Every form and gender</b> (a tick box under the Pokédex trade): instead of one Pokémon per species, the run gives one of every form the folders have (Alolan, Galarian and Paldean forms, Unown letters, Vivillon patterns...) and both male and female where the folder has both, still in National Dex order. A run already under way only carries on with the same list: change it back, or press <b>Start over</b>.</li>
     <li><b>Chosen Pokémon</b> (the fourth choice): for a player who only needs one or a few. The list shows every Pokémon the game's RoCs-PC folders have (each species, form, gender and shiny), with a search box; tick the ones to trade. The ticks are saved per game. By default the player keeps them: one per trade, in National Dex order. Tick <b>Trade each one back for the next</b> to run it like the Pokédex trade: the player trades their box 1 slot 1 Pokémon first, trades each chosen one back for the next, and gets their own back at the end.</li>
-    <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back (the Pokémon players trade to the bot, as PKHeX files) is kept in the <b>Received Pokémon</b> folder of the game the trade happened in (<code>Pokemon Violet\Received Pokémon</code>...), each file named the way PKHeX names an export (<code>0037-01 ★ - Vulpix - 1A2B3C4D5E6F.pk9</code>). The <b>Received Pokémon</b> button at the top of the Trade bot window lists them: pick one to see its species and National Dex number, form, gender, shiny, types, Tera Type, Gigantamax, Alpha, origin game and mark, OT, ball, legality and battle details, and <b>Where it goes in Pokémon HOME</b> - the box, row and column of its spot in the living dex set up in the HOME Box Sorter, plus its place in National Dex order. With <b>Show each Pokémon's details as it arrives</b> ticked, the window opens during a trade and follows each new Pokémon. <b>Open a file...</b> shows any PKHeX Pokémon file. <b>Trade log + files</b> opens the whole Event Trades folder. Problems show up in the Health window with a fix list.</li>
+    <li>Every trade goes into <code>Documents\ShinyForge\Event Trades\trades.csv</code>; what people send back (the Pokémon players trade to the bot, as PKHeX files) is kept in the <b>Received Pokémon</b> folder of the game the trade happened in (<code>Pokemon Violet\Received Pokémon</code>...), each file named the way PKHeX names an export (<code>0037-01 ★ - Vulpix - 1A2B3C4D5E6F.pk9</code>). The <b>Received Pokémon</b> button at the top of the Trade bot window lists them: pick one to see its species and National Dex number, form, gender, shiny, types, Tera Type, Gigantamax, Alpha, origin game and mark, OT, ball, legality and battle details, and <b>Where it goes in Pokémon HOME</b> - the box, row and column of its spot in the living dex set up in the HOME Box Sorter, plus its place in National Dex order. With <b>Show each Pokémon's details as it arrives</b> ticked, the window opens during a trade and follows each new Pokémon. <b>Open a file...</b> shows any PKHeX Pokémon file. <b>Trade log + files</b> opens the whole Event Trades folder. Problems show up in the system check with a fix list.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/trade-bot.webp" alt="The Trade bot window" width="1420" height="900" loading="lazy"><figcaption>The <b>Trade bot</b> for Pokémon Violet: what it gives, regions and events on the left, its log on the right.</figcaption></figure>
   <div class="callout warn"><strong>Online trades</strong>They need Nintendo Switch Online, and your Switch goes online while running custom firmware - Nintendo can ban consoles it sees doing that. Local wireless through the board never goes online.</div>
 
   <h3 id="inspector">Pokémon inspector: is it real, what form, what size?</h3>
@@ -621,7 +668,7 @@
 
     <li>Every game the trade bot trades in works: Sword / Shield, BD / SP, Legends: Arceus, Scarlet / Violet, Legends: Z-A (local and online) and Let's Go (local only). Other 3DS and DS games can't be inspected live - export the Pokémon with PKHeX and use <b>Open a file...</b>, which shows the same report for any PKHeX Pokémon file.</li>
 
-    <li><b>3DS (X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon, Ultra Sun / Ultra Moon)</b>: the button is on the game's page next to <b>3DS controller</b>. With one 3DS running the game and <a href="#controller-3ds">ShinyForge Link</a>, press <b>Read my Pokémon</b>: ShinyForge reads your party and all your boxes straight from the game - nothing is traded or changed - lists them, and keeps a copy and a report of <b>every one</b> in the game's Inspected Pokémon folder right away (no need to click through them). Click any one to see its report. Moved or levelled up Pokémon? Read again: only what changed is saved again. Afterwards the game's <a href="#tracker">Collection Tracker</a> spreadsheet and DexTracker are filled in from them automatically. (A 3DS can't be traded with by a board the way a Switch can, so this is the one-console way.)</li>
+    <li><b>3DS (X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon, Ultra Sun / Ultra Moon)</b>: open it from the game's <b>Console tools</b> tab (under <b>3DS controller</b>). With one 3DS running the game and <a href="#controller-3ds">ShinyForge Link</a>, press <b>Read my Pokémon</b>: ShinyForge reads your party and all your boxes straight from the game - nothing is traded or changed - lists them, and keeps a copy and a report of <b>every one</b> in the game's Inspected Pokémon folder right away (no need to click through them). Click any one to see its report. Moved or levelled up Pokémon? Read again: only what changed is saved again. Afterwards the game's <a href="#tracker">Collection Tracker</a> spreadsheet and DexTracker are filled in from them automatically. (A 3DS can't be traded with by a board the way a Switch can, so this is the one-console way.)</li>
 
     <li><b>Another player's 3DS</b> (tick it; two 3DS, in person): your hacked 3DS runs the game with ShinyForge Link; the other player's 3DS connects to it with a Link Trade over local wireless (Festival Plaza in Sun/Moon, the PSS in X/Y and ORAS). When the other 3DS picks a Pokémon, ShinyForge reads it from your 3DS's memory and shows its report - back out on your 3DS (B) and nothing is traded or evolves. The first time, ShinyForge learns where the game keeps the offered Pokémon: open the trade screen, let it read the game's memory while nothing is picked, then pick when the window says so (a minute or two; remembered afterwards). If nothing shows up later, tick <b>Learn again</b>.</li>
 
@@ -644,9 +691,11 @@
   <div class="callout tip"><strong>Needs ShinyForge running</strong>DexTracker is served by ShinyForge, so keep ShinyForge open while you use it. Pokémon pictures come from the internet (Serebii and Bulbagarden).</div>
 
   <h3 id="homesorter">HOME Box Sorter</h3>
+  <figure class="shot"><img src="Guide images/pokemon-home-page.webp" alt="The Pokémon HOME page" width="1320" height="920" loading="lazy"><figcaption>The <b>Pokémon HOME</b> page: Pokémon Automation, the HOME Box Sorter and the live console screen.</figcaption></figure>
   <p><b>Live screen:</b> the HOME page shows the console's screen live from its capture card (<b>Console screen (live)</b>), and so does the sorter window while it works. Both share one connection to the card, so watching never blocks the sorter, even with a "USB Video" card that only one program can open. Leaving the page closes the card again. If the picture says the card is busy, close Streamlabs / OBS and click the picture to try again.</p>
-  <p>Sorts your <b>Pokémon HOME</b> boxes on an <b>unmodded Switch or Switch 2</b>, or builds a living dex in them. Open the <b>HOME</b> tile and click <b>Open HOME Box Sorter</b>. It has every option of Pokémon Automation's <i>Box Sorter</i> and <i>Box Sorter Living Dex</i>, with the same names and defaults, plus a few of its own. The first time it opens, it fills them in from your Pokémon Automation settings.</p>
+  <p>Sorts your <b>Pokémon HOME</b> boxes on an <b>unmodded Switch or Switch 2</b>, or builds a living dex in them. In <b>Games</b>, open <b>Pokémon HOME</b> (the last Switch game) and click <b>Open HOME Box Sorter</b>. It has every option of Pokémon Automation's <i>Box Sorter</i> and <i>Box Sorter Living Dex</i>, with the same names and defaults, plus a few of its own. The first time it opens, it fills them in from your Pokémon Automation settings.</p>
   <p><b>You need:</b> a microcontroller flashed with Pokémon Automation's <b>PABotBase2</b> firmware (<a href="https://www.amazon.com/dp/B0BVVGNBB3?th=1">ESP32-S3</a>, ESP32, Pico W, RP2040... from the <code>Firmware</code> folder of Pokémon Automation, flashed with their instructions), plugged into the dock as a wired Pro Controller; the capture card for that console; and Pokémon Automation unzipped on this PC (its living dex templates and ball / type pictures are read from its <code>Resources</code> folder). <b>Close Pokémon Automation first</b>: the board's COM port can only be open in one program. A cheap "USB Video" capture card can't be shared either, so close Streamlabs / OBS while the sorter runs (Elgato cards can be shared).</p>
+  <figure class="shot"><img src="Guide images/home-box-sorter.webp" alt="The HOME Box Sorter window" width="1400" height="900" loading="lazy"><figcaption>The <b>HOME Box Sorter</b>: the program and its options on the left, the buttons and the live picture on the right.</figcaption></figure>
   <div class="callout warn"><strong>Box 1 is kept free</strong>HOME puts Pokémon gifts and transfers in box 1, so the sorter never sorts anything into it: the living dex, the reject boxes and the Box Sorter's range must start at box 2 or later (the window says what to change otherwise). Every scan starts at box 1 and goes up from there, so where each Pokémon is always counts from the same place. Box 1 is read too: a new arrival that fills a missing living dex slot moves into the dex, everything else stays in box 1.</div>
   <ol>
     <li>Open Pokémon HOME on the console and go to <b>Pokémon</b> (the boxes).</li>
@@ -702,6 +751,7 @@
     <li>When the bot finds a <b>shiny of the target</b>, the hunt finishes by itself. <b>Found it!</b> finishes it by hand. A finished hunt shows when it was <b>started</b>, when it was <b>finished</b>, the <b>hunting time</b> and the time from start to finish. <b>Reopen</b> continues a finished hunt.</li>
     <li><b>Edit</b> (under <b>More</b>) changes the name, target, notes or the hunting time; <b>Delete</b> is there too. The active hunt and its timer are also shown on the game's Hunt tab.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/hunts.webp" alt="The Hunts page" width="1320" height="920" loading="lazy"><figcaption><b>Hunts</b>: active, paused and finished hunts on the left, the chosen hunt on the right.</figcaption></figure>
   <h3>Statistics</h3>
   <p>Click <b>Statistics</b> under <b>More</b> on a game's Hunt tab, or on a hunt in Hunts. Pick a hunt log, or a hunt profile (only that hunt's encounters), at the top.</p>
   <ul>
@@ -712,6 +762,7 @@
     <li>Best IVs this hunt, the last encounter, most common natures, species seen and shinies found.</li>
     <li>A <b>24-hour chart</b> of encounters per hour, which makes it easy to spot when a hunt stopped.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/hunt-statistics.webp" alt="The Hunt statistics window" width="980" height="640" loading="lazy"><figcaption><b>Statistics</b> of a 3DS hunt: encounters, odds, speed, best IVs and what the hunt has met.</figcaption></figure>
   <p>The window refreshes itself every 10 seconds. <b>Open log</b> opens the raw CSV file.</p>
 
 </section>
@@ -720,6 +771,7 @@
 <section id="achievements">
   <h2><span class="num">13</span> Achievements</h2>
   <p>Click <b>Achievements</b> in the sidebar. Every game has achievements in four tiers: <b>Bronze</b> (easy, 15 points), <b>Silver</b> (30), <b>Gold</b> (90) and <b>Platinum</b> (the hardest, 180). <b>Pop out</b> opens the same page in a window of its own, which you can keep next to the game (tick <b>Keep on top</b> there).</p>
+  <figure class="shot"><img src="Guide images/achievements.webp" alt="The Achievements page" width="1320" height="920" loading="lazy"><figcaption><b>Achievements</b>: every game on the left with its progress, the chosen game's achievements on the right.</figcaption></figure>
   <h3>Getting started</h3>
   <ol class="steps">
     <li><b>Tell ShinyForge where your save is.</b> Put it in the game's save folder (Saves tab → <b>Open save folder</b>), or on that tab <b>Browse</b> to the folder your save backups go to and click <b>Find save</b> (or use <b>Find in Checkpoint</b>, or <b>Choose save file</b> on the Collection tab). For FireRed / LeafGreen on the Switch, ShinyForge can also read the live game over sys-botbase.</li>
@@ -747,6 +799,7 @@
     <li><b>Stream pop-ups</b>: open Streamlabs Desktop first, then press it. ShinyForge adds a <i>ShinyForge Achievements</i> Browser source to every scene, at the bottom right and on top, and the same pop-ups show on your stream. Move or resize it in Streamlabs if you like - ShinyForge leaves it where you put it. For OBS, the button copies the address (<code>http://localhost:8765/achievements</code>): add a Browser source with it, 560 x 150.</li>
     <li><b>Test pop-up</b> shows a sample on screen and on stream. ShinyForge must be running for the stream pop-ups to appear.</li>
   </ul>
+  <figure class="shot"><img src="Guide images/achievement-popup.webp" alt="An achievement pop-up" width="440" height="112" loading="lazy"><figcaption>A new achievement pops up at the bottom right of your screen (and on stream, with <b>Stream pop-ups</b>).</figcaption></figure>
   <h3 id="retroachievements">RetroAchievements (Game Boy to DS games)</h3>
   <p>The Game Boy, Game Boy Color, Game Boy Advance and DS games already have achievement sets on <a href="https://retroachievements.org">retroachievements.org</a>, so ShinyForge shows those instead. <b>They only register while you're logged in to RetroAchievements</b> in an emulator that supports it, such as RetroArch. FullDex, mGBA and cartridges don't unlock them.</p>
   <ol class="steps">
@@ -755,12 +808,14 @@
     <li>Press <b>Link my account</b> and enter your user name and your <b>Web API key</b> (retroachievements.org → Settings → Authentication; <b>Where's my Web API key?</b> opens that page). ShinyForge checks them with RetroAchievements before saving. It never sees your password.</li>
     <li>Now each game shows your progress (earned and still to do, with points), and every new unlock pops up while ShinyForge runs - on screen and on stream.</li>
   </ol>
+  <figure class="shot"><img src="Guide images/retroachievements.webp" alt="A RetroAchievements game before linking" width="1320" height="920" loading="lazy"><figcaption>A Game Boy to DS game before your RetroAchievements account is linked: the steps and buttons to link it.</figcaption></figure>
 </section>
 
 <!-- ============================================================ 12 -->
 <section id="notify">
   <h2><span class="num">14</span> Phone &amp; Discord alerts</h2>
   <p>Get a message the moment a shiny appears, or if something goes wrong while you're away. Set it up in <b>Settings → Notifications</b>.</p>
+  <figure class="shot"><img src="Guide images/settings-notifications.webp" alt="Settings, Notifications section" width="1320" height="920" loading="lazy"><figcaption><b>Settings → Notifications</b>: Discord, ntfy and <b>Send a test notification</b>.</figcaption></figure>
   <h3>Discord</h3>
   <ol class="steps">
     <li>In your Discord server: <b>Server Settings → Integrations → Webhooks → New Webhook</b>. Pick a channel and click <b>Copy Webhook URL</b>.</li>
@@ -784,6 +839,7 @@
 <section id="overlay">
   <h2><span class="num">15</span> Stream overlay &amp; phone remote</h2>
   <p>Both are turned on in <b>Settings → Stream &amp; phone</b>. Click <b>Show the overlay and remote addresses</b> to see and copy them.</p>
+  <figure class="shot"><img src="Guide images/settings-stream.webp" alt="Settings, Stream & phone section" width="1320" height="920" loading="lazy"><figcaption><b>Settings → Stream &amp; phone</b>: the overlay, the phone remote, its port and PIN.</figcaption></figure>
   <h3>Stream overlay <span class="badge off">off by default</span></h3>
   <ul>
     <li>In Streamlabs or OBS, add a <b>Browser Source</b> with the address <code>http://localhost:8765/overlay</code>. It shows the Pokémon's sprite, the encounter count, the odds, your chance so far, encounters per hour, shinies found and time hunting. It updates every 2 seconds.</li>
@@ -803,6 +859,7 @@
 <!-- ============================================================ 14 -->
 <section id="safety">
   <h2><span class="num">16</span> Safety features</h2>
+  <figure class="shot"><img src="Guide images/system-check.webp" alt="The System check page" width="1320" height="920" loading="lazy"><figcaption>The <b>System check</b> (click the status-bar light, or <b>Details</b> on Home).</figcaption></figure>
   <div class="grid">
     <div class="card"><b>System check (every minute)</b><p>Checks that everything running still works: hunts, recordings, clip buffer, console connections, disk space and data folders. Problems show in the status bar and a banner, and go to your phone if you set that up. Click the status-bar light for details, <b>Check now</b> or <b>Open log</b>.</p></div>
     <div class="card"><b>Same-Pokémon guard</b><p>If the hunter sees exactly the same Pokémon twice in a row, the reset didn't register. It warns you, holds the reset buttons longer and checks that the game really restarted. If it happens 3 times in a row, ShinyForge restarts the hunter automatically (up to 3 times), then stops and tells you.</p></div>
@@ -814,12 +871,14 @@
     <div class="card"><b>Automatic backups</b><p>Before ShinyForge updates a spreadsheet or exports a save, it backs up the file (only if it changed). It keeps 20 save backups and 3 spreadsheet backups by default. Restore any of them from <b>Settings → Backups → See and restore backups</b>, which first backs up the current file too.</p></div>
     <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read, and the bot never saves your game.</p></div>
   </div>
+  <figure class="shot"><img src="Guide images/backups.webp" alt="The Backups window" width="1000" height="560" loading="lazy"><figcaption><b>Settings → Backups → See and restore backups</b>: pick a copy and <b>Restore selected</b>.</figcaption></figure>
 </section>
 
 <!-- ============================================================ 15 -->
 <section id="tools">
   <h2><span class="num">17</span> Tools &amp; updates</h2>
   <p><b>Tools &amp; Updates</b> lists every helper program, whether it was found, where, and <b>which version you have</b> (shown next to its name a moment after the page opens). Updates waiting are listed first, then the programs, missing ones at the top.</p>
+  <figure class="shot"><img src="Guide images/tools.webp" alt="The Tools & Updates page" width="1320" height="822" loading="lazy"><figcaption><b>Tools &amp; Updates</b>: ShinyForge itself, then every program it uses, with <b>Install</b> for missing ones.</figcaption></figure>
   <div class="callout warn"><strong>SysBot must be up to date</strong>Before a hunt or a tool starts (recording, sys-botbase, Pokémon Automation, PKHeX, wireless trades, the Checkpoint save reader), ShinyForge checks that SysBot.exe is on its latest release. If it isn't, it asks you to update first: <b>Yes</b> updates it (or, for a copy you built yourself, opens the download page to rebuild), <b>No</b> carries on this time, <b>Cancel</b> stops.</div>
   <ul>
     <li><b>Install all updates</b> installs every update ShinyForge can install itself, one after the other, and then lists what happened to each. Updates that need you (such as a SysBot you built yourself) are listed instead.</li>
@@ -839,7 +898,7 @@
       Each row says what the check found: <b>Up to date</b> with the newest version it compared against, <b>Update available</b>, or why it couldn't check. Microsoft Excel publishes no version to compare with; it's updated by Office itself (in Excel: File → Account → Update Options → Update Now).</li>
   </ul>
   <h3 id="updates">Updating ShinyForge</h3>
-  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v2.1.2</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
+  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v3.0.0</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
   <ul>
     <li>When ShinyForge starts, it checks the <a href="https://github.com/Domsanna/ShinyForge/releases">ShinyForge GitHub page</a> for a newer release. If there is one, a window shows <b>what's new</b> with these options:
       <ul>
@@ -847,12 +906,12 @@
         <li><b>View on GitHub</b>: opens the release page.</li>
         <li><b>Skip this version</b> or <b>Later</b>.</li>
       </ul></li>
-    <li>Check any time in <b>Tools &amp; Updates</b>: the top row shows your version, with a <b>Check now</b> button.</li>
+    <li>Check any time in <b>Tools &amp; Updates</b>: the <b>ShinyForge</b> row at the top shows your version, with a <b>Check now</b> button.</li>
     <li>Turn the automatic check off in <b>Settings → Updates</b>.</li>
   </ul>
   <h3>The Backup Tools folder</h3>
   <p>If a program isn't installed on the PC, ShinyForge also looks in the <b>Backup Tools</b> folder (sub-folders too). Copy FFmpeg, PKHeX, SysBot, 3DS Capture or a portable Python into it, and ShinyForge finds them on any PC. This is handy for the portable version on a USB drive.</p>
-  <p>Settings also has <b>Create portable copy…</b>, which makes a portable ShinyForge with your settings, ready to take to another PC.</p>
+  <p><b>Settings → Portable copy → Create a portable copy</b> makes a portable ShinyForge with your settings, ready to take to another PC.</p>
 </section>
 
 <!-- ============================================================ 16 -->
@@ -870,14 +929,14 @@
   <h3 id="ldn-mitm">Sword/Shield and BD/SP: ldn_mitm</h3>
   <p>Sword/Shield and Brilliant Diamond/Shining Pearl switch the Switch to local wireless for Y-Comm, raids and the Union Room (an <b>L</b> appears next to the WiFi icon). Local wireless takes the home WiFi down, and sys-botbase with it, so ShinyForge loses the Switch. <b>ldn_mitm</b> (<a href="https://github.com/spacemeowx2/ldn_mitm">github.com/spacemeowx2/ldn_mitm</a>, GPL-2.0) runs local wireless over your home network instead, so WiFi stays up. Sys-EncounterBot's own guide asks for it too.</p>
   <ul>
-    <li><b>WiFi fix (ldn_mitm)</b> button on the Sword, Shield, Brilliant Diamond and Shining Pearl pages (next to sys-botbase): it explains the problem, shows whether ldn_mitm is installed (<b>Check my Switch</b> reads it from the SD card) and installs or updates it. Also under <b>sys-botbase → Install ldn_mitm</b>, and offered the first time you start a Sword/Shield or BD/SP bot). Close your game first: ShinyForge starts the FTP app, reads your Atmosphère version from the SD card (<code>atmosphere/package3</code>), backs up any ldn_mitm already there into <code>Data\Backups</code> and copies the right one to <code>atmosphere/contents/4200000000000010/</code>. Then restart the Switch.</li>
+    <li><b>WiFi fix (ldn_mitm)</b> on the <b>Console tools</b> tab of Sword, Shield, Brilliant Diamond and Shining Pearl: it explains the problem, shows whether ldn_mitm is installed (<b>Check my Switch</b> reads it from the SD card) and installs or updates it. It's also under <b>sys-botbase → Install ldn_mitm</b>, and offered the first time you start a Sword/Shield or BD/SP bot. Close your game first: ShinyForge starts the FTP app, reads your Atmosphère version from the SD card (<code>atmosphere/package3</code>), backs up any ldn_mitm already there into <code>Data\Backups</code> and copies the right one to <code>atmosphere/contents/4200000000000010/</code>. Then restart the Switch.</li>
     <li>Each ldn_mitm only works with the Atmosphère it was built for. ShinyForge uses the official release for Atmosphère 1.9.1 to 1.11.1 (downloaded from GitHub) and its own builds for Atmosphère 1.12.2 and 1.12.3 (made from ldn_mitm's source with that Atmosphère's libraries; it also leaves the system's HID service alone, which crashes firmware 22.5 and newer). For any other Atmosphère it installs nothing, because a mismatched one can stop the Switch from booting. Use USB then (below).</li>
     <li><b>It works for every game while it's on.</b> Local wireless then only finds other Switches running ldn_mitm, so local trades and battles with a friend's Switch (Union Circle, Let's Go and Legends: Z-A local trades, Link Trades in local mode...) don't find each other. Online trades, Pokémon HOME and the trade bot aren't affected.</li>
     <li><b>Switching it off and on:</b> the install also puts ldn_mitm's own on/off switch on the SD card, and an overlay menu to open it if you don't have one (nx-ovlloader and Ultrahand Overlay's menu; a Tesla or Ultrahand menu you already have is kept). After restarting the Switch, press <kbd>ZL</kbd> + <kbd>ZR</kbd> + <kbd>D-Pad Down</kbd> in any game or on the HOME menu, open <b>ldnmitm_config</b> and turn it off, then start the game you want to trade in. It's on again after every restart (or turn it back on there) - leave it on for the Sword/Shield and BD/SP bots. <b>ldnmitm_config</b> in the Homebrew Menu does the same.</li>
     <li>If the Switch ever doesn't boot after installing it, take out the SD card and delete <code>atmosphere/contents/4200000000000010</code> on it.</li>
   </ul>
   <h3>Optional: sys-botbase-cpp</h3>
-  <div class="callout warn"><strong>Screenshots come from your capture card</strong>sys-botbase-cpp has only 3 MB of memory: once a game or the Homebrew Menu runs, a screenshot asked from it doesn't fit, and it stops answering until the Switch restarts (its log says "std::bad_alloc in pixelPeek"). So with sys-botbase-cpp, ShinyForge and its hunter take every screenshot from the capture card your Switch is docked to (the card your Switch games record from, else an Elgato card; <b>Settings → Switch</b> can name it). The <b>sys-botbase</b> window says which card it uses. Without a capture card, ShinyForge can't open games, find the FTP app or save with sys-botbase-cpp. Use the original sys-botbase then (<b>Restore previous sys-botbase</b>). Older ShinyForge versions and some other bots still ask sys-botbase-cpp for screenshots; if it stops answering, restart the Switch.</div>
+  <div class="callout warn"><strong>Screenshots come from your capture card</strong>sys-botbase-cpp has only 3 MB of memory: once a game or the Homebrew Menu runs, a screenshot asked from it doesn't fit, and it stops answering until the Switch restarts (its log says "std::bad_alloc in pixelPeek"). So with sys-botbase-cpp, ShinyForge and its hunter take every screenshot from the capture card your Switch is docked to (the card your Switch games record from, else an Elgato card; <b>Settings → Consoles</b> can name it). The <b>sys-botbase</b> window says which card it uses. Without a capture card, ShinyForge can't open games, find the FTP app or save with sys-botbase-cpp. Use the original sys-botbase then (<b>Restore previous sys-botbase</b>). Older ShinyForge versions and some other bots still ask sys-botbase-cpp for screenshots; if it stops answering, restart the Switch.</div>
   <p>Pokémon Automation's <b>sys-botbase-cpp</b> (<a href="https://github.com/PokemonAutomation/sys-botbase-cpp">github.com/PokemonAutomation/sys-botbase-cpp</a>, GPL-3.0) is a rewrite of sys-botbase with the same commands. It uses less memory, fixes a bug that could randomly crash the Switch, times button presses exactly, writes a log file to <code>atmosphere/contents/430000000000000B/log.txt</code>, and can talk over a USB cable. On any Switch game page, <b>Console tools → sys-botbase</b> shows which version your Switch runs. Its <b>Install sys-botbase-cpp</b> button downloads the latest release from GitHub, starts the FTP app, backs up your current sys-botbase into <code>Data\Backups</code> and copies the new one onto the SD card. Close your game first, then restart the Switch when it's done.</p>
   <h3>WiFi or USB</h3>
   <ul>
@@ -886,7 +945,7 @@
     <li>If the Switch keeps dropping off the network (Switch error <b>2124-4508</b>), that's its WiFi connection: move it closer to the router or use a wired LAN adapter in the dock.</li>
   </ul>
   <h3 id="pa">Unmodified Switch / Switch 2: Pokémon Automation</h3>
-  <p><a href="https://pokemonautomation.github.io/">Pokémon Automation</a>'s <b>Computer Control</b> has tested programs for every Switch Pokémon game (shiny hunts, eggs, raids, auto-saving). It runs on an <b>unmodified (non-hacked) Switch or Switch 2</b>, so you can shiny hunt without custom firmware. You need an <b><a href="https://www.amazon.com/dp/B0BVVGNBB3?th=1">ESP32-S3 board</a></b> (this one on Amazon works; a Raspberry Pi Pico W and others do too) flashed with their firmware, which acts as a wired controller, plus your capture card. It also runs on a modded Switch through sys-botbase. ShinyForge doesn't include any of it. Download it from <a href="https://github.com/PokemonAutomation/ComputerControl/releases/latest">their GitHub</a> and unzip it into Downloads, Desktop or Documents (not OneDrive). The <b>Pokémon Automation</b> button on each Switch game page then starts it and opens that game's program list. <b>Pokémon HOME</b> has its own tile at the end of the Switch games with only this button, for their Box Sorter, Box Sorter Living Dex and Page Swap programs. An ESP32-S3 can't run pokeldn and Pokémon Automation's firmware at the same time. Their programs are for personal, non-profit use. Ask their Discord admins about anything else.</p>
+  <p><a href="https://pokemonautomation.github.io/">Pokémon Automation</a>'s <b>Computer Control</b> has tested programs for every Switch Pokémon game (shiny hunts, eggs, raids, auto-saving). It runs on an <b>unmodified (non-hacked) Switch or Switch 2</b>, so you can shiny hunt without custom firmware. You need an <b><a href="https://www.amazon.com/dp/B0BVVGNBB3?th=1">ESP32-S3 board</a></b> (this one on Amazon works; a Raspberry Pi Pico W and others do too) flashed with their firmware, which acts as a wired controller, plus your capture card. It also runs on a modded Switch through sys-botbase. ShinyForge doesn't include any of it. Download it from <a href="https://github.com/PokemonAutomation/ComputerControl/releases/latest">their GitHub</a> and unzip it into Downloads, Desktop or Documents (not OneDrive). <b>Pokémon Automation</b> on each Switch game's <b>Console tools</b> tab then starts it and opens that game's program list. <b>Pokémon HOME</b> has its own tile at the end of the Switch games with only this button, for their Box Sorter, Box Sorter Living Dex and Page Swap programs. An ESP32-S3 can't run pokeldn and Pokémon Automation's firmware at the same time. Their programs are for personal, non-profit use. Ask their Discord admins about anything else.</p>
   <h3>Nintendo 3DS (Luma3DS / Rosalina)</h3>
   <ol class="steps">
     <li>Your 3DS needs <b>Luma3DS</b> custom firmware, on the same WiFi as your PC.</li>
@@ -896,7 +955,7 @@
         <li>Turn on <b>InputRedirection</b>.</li>
         <li>Open <b>Debugger options → Enable debugger</b> (not needed when ShinyForge Link runs).</li>
       </ul></li>
-    <li>Find the 3DS's IP address (Rosalina shows it). Enter it when ShinyForge asks, then click <b>Test connection</b>.</li>
+    <li>Find the 3DS's IP address (Rosalina shows it). Enter it when ShinyForge asks, then click <b>More → Test connection</b> on the game's Hunt tab.</li>
   </ol>
   <h4>ShinyForge Link (recommended)</h4>
   <p>ShinyForge's own small 3DS program (a sysmodule). It replaces the debugger, never pauses the game, confirms every button press, and adds the 3DS tools in the <b>3DS controller</b> window.</p>
@@ -956,7 +1015,6 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   </table></div>
   <p>Only <b>Save files</b> is there from the start; the others appear when something goes in them. After updating from a version that kept these in separate places, ShinyForge offers once to <b>move your files</b> into the game folders: nothing is deleted or overwritten (a different file with the same name gets <code>(2)</code>), the settings follow the files, and every move is listed in <code>Moved files.txt</code> in the games folder. Videos already recorded stay where they are; new ones go to each game's Recordings folder. A tracker spreadsheet two games share (FireRed on GBA and on Switch) stays in your spreadsheet folder.</p>
   <div class="table-wrap"><table>
-  <div class="table-wrap"><table>
     <tr><th>What</th><th>Where</th></tr>
     <tr><td>Settings</td><td><code>Data folder\settings.json</code></td></tr>
     <tr><td>Program log</td><td><code>Data folder\shinyforge.log</code> (also under <b>System check → Open log</b>)</td></tr>
@@ -996,7 +1054,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>No Checkpoint folder found</td><td>Put the console's SD card into the PC (or connect it), or choose the copied folder when asked. Checkpoint must have made at least one backup of the game.</td></tr>
     <tr><td>"No FTP server answers" (reading over WiFi)</td><td>Open Checkpoint on the console and turn on its FTP server in Checkpoint's settings (or start the ftpd app), and keep it open. Check that the console's IP address is right (choose <b>No</b> to enter a new one) and that it's on the same WiFi.</td></tr>
     <tr><td>"Couldn't start the FTP app on the Switch"</td><td>ShinyForge needs sys-botbase, Atmosphère's Homebrew Menu (a game started while holding R), and ftpd or Checkpoint in the Homebrew Menu. It uses the default Homebrew Menu theme to recognise the apps. If it can't, start the FTP app yourself; ShinyForge then carries on.</td></tr>
-    <tr><td>ESP32-S3 not found</td><td>Make sure you have an <a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">ESP32-S3 board</a> (other ESP32 chips don\'t work for wireless trades). Use a USB <b>data</b> cable and the board's native USB socket. The board appears as a COM port in Device Manager; ESP32-S3 boards need no driver on Windows 10/11.</td></tr>
+    <tr><td>ESP32-S3 not found</td><td>Make sure you have an <a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">ESP32-S3 board</a> (other ESP32 chips don't work for wireless trades). Use a USB <b>data</b> cable and the board's native USB socket. The board appears as a COM port in Device Manager; ESP32-S3 boards need no driver on Windows 10/11.</td></tr>
     <tr><td>Firmware "not answering"</td><td>Close pokeldn (it holds the port), then click <b>Check again</b>. If it still doesn't answer, use <b>Install firmware on the board</b>.</td></tr>
     <tr><td>Achievements don't update</td><td>ShinyForge reads the game's save: put it in the game's save folder or set the game folder (Saves tab → <b>Open save folder</b> / <b>Browse</b>) or choose the save on the Collection tab, make a fresh backup of your save, then press <b>Check now</b> on the Achievements page. The page says which save it last read and when. Make sure <b>Track achievements</b> is ticked.</td></tr>
     <tr><td>Achievement pop-ups don't show on stream</td><td>Open Streamlabs Desktop first, then press <b>Stream pop-ups</b>. The <i>ShinyForge Achievements</i> source must be visible in the scene, and ShinyForge must be running (it serves the pop-ups). Press <b>Test pop-up</b> to check.</td></tr>
@@ -1016,6 +1074,9 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
     <tr><td>Avalonia</td><td>AvaloniaUI OÜ and contributors. MIT</td><td>ShinyForge's interface</td></tr>
     <tr><td>SkiaSharp &amp; HarfBuzzSharp</td><td>Microsoft and the Mono project (Skia by Google, HarfBuzz by its authors). MIT</td><td>Drawing, text and pictures</td></tr>
+  <tr><td>Transformers.js</td><td>Hugging Face. Apache-2.0</td><td>Runs the guide's question helper in your browser (downloaded when you first search)</td></tr>
+    <tr><td>all-MiniLM-L6-v2</td><td>sentence-transformers (Nils Reimers and contributors, Microsoft's MiniLM); ONNX version by Xenova. Apache-2.0</td><td>The small language model that matches your question to the right part of the guide</td></tr>
+    <tr><td>ONNX Runtime Web</td><td>Microsoft. MIT</td><td>Runs that model inside the browser</td></tr>
   </table></div>
 
   <h3>Built into ShinyForge</h3>
@@ -1121,6 +1182,273 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
       try { localStorage.setItem(key, next); } catch (e) {}
     });
   })();
+</script>
+<div id="zoom" class="zoom" hidden><img alt=""></div>
+<script>
+/* Search and ask: every paragraph, list item, table row, card and note of the guide is a passage. Words are matched at once
+   (also offline, with typos and related words); with the internet, a small language model running in this browser also
+   understands questions in your own words. The model is downloaded once; nothing you type leaves this PC. */
+(function () {
+  var box = document.getElementById("q"), list = document.getElementById("results"), status = document.getElementById("askStatus");
+  if (!box) return;
+  var STOP = ("a an the and or but of to in on at for with from by is are was were be been it its this that these those i me my " +
+    "you your we our they them do does did can could should would will how what why where when which who whom whose " +
+    "there here if then than so as not no yes get got have has had into about up out over any all some just only also " +
+    "very much many more most use using used want need make made way please help").split(" ");
+  var stop = {}; STOP.forEach(function (w) { stop[w] = 1; });
+  // words people use for the same thing, both ways
+  var GROUPS = [
+    "ip address network wifi lan", "record recording video film capture clip clips", "phone notification notifications alert alerts notify push ntfy discord message",
+    "update updates upgrade version latest newer", "save saves savefile backup backups checkpoint jksv", "dex pokedex dextracker living tracker collection",
+    "trade trades trading pokeldn esp32 board", "error errors problem problems crash crashes broken fix fails failed wrong issue trouble troubleshooting doesnt",
+    "sleep awake asleep", "stream streaming obs streamlabs overlay", "sort sorter sorting boxes home", "shiny shinies sparkle", "hunt hunting hunter bot bots",
+    "stop rule rules target targets", "3ds rosalina luma luma3ds", "switch atmosphere sysbotbase sys-botbase", "install installer setup download",
+    "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
+    "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
+    "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real",
+    "emulator mgba fulldex rom roms", "slow lag fast speed"];
+  var syn = {};
+  GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
+
+  function norm(t) { return t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, ""); }
+  function stem(w) {
+    if (w.length > 5 && /ing$/.test(w)) return w.slice(0, -3);
+    if (w.length > 4 && /ies$/.test(w)) return w.slice(0, -3) + "y";
+    if (w.length > 4 && /(ches|shes|xes|sses)$/.test(w)) return w.slice(0, -2);
+    if (w.length > 4 && /ed$/.test(w)) { var b = w.slice(0, -2); return /([bdgklmnprt])\1$/.test(b) ? b.slice(0, -1) : /[vczsu]$/.test(b) ? b + "e" : b; }
+    if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  function words(t) { return norm(t).split(/[^a-z0-9]+/).filter(function (w) { return w && !stop[w]; }).map(stem); }
+  function lev1(a, b) { // true when a and b differ by one letter (typed, missed, swapped or extra)
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a[i + 1] === b[j + 1] && a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; continue; }
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+
+  // ---- the passages
+  var docs = [];
+  function sectionOf(el) { var s = el.closest("section"); return s ? s : null; }
+  function headingFor(el) {
+    var s = sectionOf(el); if (!s) return "";
+    var h2 = s.querySelector("h2"), title = h2 ? h2.textContent.replace(/^\s*\d+\s*/, "").trim() : "";
+    var h3 = null, all = s.querySelectorAll("h3, h4");
+    for (var i = 0; i < all.length; i++) if (all[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) h3 = all[i];
+    return h3 ? title + " › " + h3.textContent.trim() : title;
+  }
+  function ownText(el) { // the passage's own words: nested lists left out, a title and what follows it kept apart
+    var c = el.cloneNode(true);
+    c.querySelectorAll("ul, ol, table, figure").forEach(function (x) { x.remove(); });
+    if (el.matches("tr")) return Array.prototype.map.call(c.children, function (td) { return td.textContent.trim(); }).filter(Boolean).join(" - ");
+    var t = c.querySelector(":scope > b:first-child, :scope > strong:first-child");
+    if (t && el.matches(".card, .callout")) t.textContent = t.textContent.trim() + ": ";
+    return c.textContent.replace(/\s+/g, " ").trim();
+  }
+  document.querySelectorAll("main section").forEach(function (sec) {
+    sec.querySelectorAll("h3, p, li, tr, .card, .callout, figcaption, pre").forEach(function (el) {
+      if (el.matches("tr") && el.querySelector("th")) return;
+      if (el.closest(".card") && !el.matches(".card")) return;
+      if (el.closest(".callout") && !el.matches(".callout")) return;
+      var text = ownText(el);
+      if (text.length < 3) return;
+      var head = headingFor(el);
+      docs.push({ el: el, text: text, head: head, w: words(text), hw: words(head) });
+    });
+  });
+  var df = {}, avg = 0;
+  docs.forEach(function (d) { avg += d.w.length; var seen = {}; d.w.concat(d.hw).forEach(function (w) { if (!seen[w]) { seen[w] = 1; df[w] = (df[w] || 0) + 1; } }); });
+  avg /= Math.max(1, docs.length);
+  var vocab = Object.keys(df);
+  function idf(w) { return Math.log(1 + (docs.length - (df[w] || 0) + 0.5) / ((df[w] || 0) + 0.5)); }
+
+  // query words -> the words they match in the guide, with a weight (exact 1, related word 0.5, one letter off 0.7)
+  function expand(q) {
+    var out = {}, ws = words(q), typing = /[a-z0-9]$/i.test(q) ? ws[ws.length - 1] : null;
+    ws.forEach(function (w) {
+      function add(x, k) { if (df[x] && !(out[x] >= k)) out[x] = k; }
+      add(w, 1);
+      (syn[w] || []).forEach(function (x) { add(x, 0.5); });
+      if (w.length >= 4 && !df[w]) vocab.forEach(function (v) { if (v.length >= 4 && lev1(w, v)) add(v, 0.7); });
+      if (w === typing && w.length >= 3) vocab.forEach(function (v) { if (v.length > w.length + 1 && v.indexOf(w) === 0) add(v, 0.6); });
+    });
+    return out;
+  }
+  function keywordScores(q) {
+    var terms = expand(q), keys = Object.keys(terms), scores = new Float32Array(docs.length);
+    if (!keys.length) return scores;
+    docs.forEach(function (d, i) {
+      var tf = {}, s = 0;
+      d.w.forEach(function (w) { tf[w] = (tf[w] || 0) + 1; });
+      keys.forEach(function (k) {
+        var f = tf[k] || 0, h = d.hw.indexOf(k) >= 0 ? 1 : 0;
+        if (!f && !h) return;
+        s += terms[k] * idf(k) * ((f * 2.2) / (f + 1.2 * (0.25 + 0.75 * d.w.length / avg)) + 1.2 * h);
+      });
+      // all the words of the search in one passage count extra
+      scores[i] = s * (1 + 0.15 * keys.filter(function (k) { return tf[k] || d.hw.indexOf(k) >= 0; }).length);
+    });
+    return scores;
+  }
+
+  // ---- the question helper: a sentence model running in this browser (downloaded once, then cached by the browser)
+  var model = null, vecs = null, loading = false;
+  var MODEL = "Xenova/all-MiniLM-L6-v2", LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js";
+  function say(t, cls) { status.textContent = t; status.className = "ask-status" + (cls ? " " + cls : ""); }
+  function idleText() {
+    say(model && vecs ? "Ask in your own words, e.g. “why does my Switch lose WiFi in Sword?” - Enter goes to the best answer."
+      : navigator.onLine === false ? "Offline: finding matching words. Connect to the internet to ask questions in your own words."
+      : "Type words to search, or ask a question.");
+  }
+  function passageText(d) { return d.head + ": " + d.text.slice(0, 600); }
+  async function loadModel() {
+    if (model || loading || navigator.onLine === false) return;
+    loading = true;
+    try {
+      say("Getting the question helper ready (a one-time download of about 25 MB)...");
+      var lib = await import(LIB);
+      lib.env.allowLocalModels = false;
+      try { if (typeof caches === "undefined") lib.env.useBrowserCache = false; } catch (e) { lib.env.useBrowserCache = false; }
+      var pct = {};
+      var m = await lib.pipeline("feature-extraction", MODEL, { dtype: "q8", progress_callback: function (p) {
+        if (p.status === "progress" && p.total) { pct[p.file] = p.loaded / p.total;
+          var v = Object.keys(pct).map(function (k) { return pct[k]; }); say("Downloading the question helper... " + Math.round(100 * v.reduce(function (a, b) { return a + b; }, 0) / v.length) + "%"); }
+      } });
+      var key = "shinyforge-guide-vectors:" + MODEL + ":" + hash(docs.map(passageText).join("\n"));
+      var saved = null; try { saved = localStorage.getItem(key); } catch (e) {}
+      if (saved) vecs = unpack(saved, docs.length);
+      else {
+        var out = [];
+        for (var i = 0; i < docs.length; i += 24) {
+          say("Reading the guide... " + Math.round(100 * i / docs.length) + "%");
+          var t = await m(docs.slice(i, i + 24).map(passageText), { pooling: "mean", normalize: true });
+          out = out.concat(t.tolist());
+          await new Promise(function (r) { setTimeout(r, 0); });
+        }
+        vecs = out.map(function (v) { return Float32Array.from(v); });
+        try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("shinyforge-guide-vectors:") === 0) localStorage.removeItem(k); }); localStorage.setItem(key, pack(vecs)); } catch (e) {}
+      }
+      model = m;
+      idleText();
+      if (box.value.trim()) run(true);
+    } catch (e) {
+      say(navigator.onLine === false ? "You're offline, so the search finds matching words - connect to the internet to ask questions in your own words."
+        : "The question helper couldn't be downloaded right now, so the search finds matching words. Reopen the guide later to try again.", "warn");
+      if (window.console) console.warn("guide question helper:", e);
+    } finally { loading = false; }
+  }
+  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + "-" + s.length; }
+  function pack(vs) { // 8-bit numbers keep the stored copy small
+    var dim = vs[0].length, b = new Uint8Array(vs.length * dim);
+    vs.forEach(function (v, i) { for (var j = 0; j < dim; j++) b[i * dim + j] = Math.max(0, Math.min(255, Math.round(v[j] * 255 + 128))); });
+    var s = ""; for (var k = 0; k < b.length; k += 8192) s += String.fromCharCode.apply(null, b.subarray(k, k + 8192));
+    return dim + ":" + btoa(s);
+  }
+  function unpack(s, n) {
+    var dim = +s.slice(0, s.indexOf(":")), raw = atob(s.slice(s.indexOf(":") + 1)), out = [];
+    if (raw.length !== n * dim) return null;
+    for (var i = 0; i < n; i++) { var v = new Float32Array(dim); for (var j = 0; j < dim; j++) v[j] = (raw.charCodeAt(i * dim + j) - 128) / 255; out.push(v); }
+    return out;
+  }
+
+  // ---- results
+  var shown = [], sel = 0, timer = null, runId = 0;
+  function esc(t) { return t.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function snippet(d, q) {
+    var terms = Object.keys(expand(q)), t = d.text, best = 0, bestAt = 0;
+    var ws = t.split(/(\s+)/), pos = 0, hits = [];
+    ws.forEach(function (w) { var s = stem(norm(w).replace(/[^a-z0-9]/g, "")); if (terms.indexOf(s) >= 0) hits.push(pos); pos += w.length; });
+    hits.forEach(function (h) { var c = hits.filter(function (x) { return x >= h && x < h + 160; }).length; if (c > best) { best = c; bestAt = h; } });
+    var from = Math.max(0, bestAt - 60), cut = t.slice(from, from + 220);
+    var html = esc(cut).replace(/[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9'-]*/g, function (w) { return terms.indexOf(stem(norm(w).replace(/[^a-z0-9]/g, ""))) >= 0 ? "<mark>" + w + "</mark>" : w; });
+    return (from > 0 ? "… " : "") + html + (from + 220 < t.length ? " …" : "");
+  }
+  async function run(semantic) {
+    var q = box.value.trim(), id = ++runId;
+    if (q.length < 2) { list.hidden = true; shown = []; idleText(); return; }
+    var kw = keywordScores(q), max = 0;
+    for (var i = 0; i < kw.length; i++) if (kw[i] > max) max = kw[i];
+    var score = new Float32Array(docs.length);
+    for (i = 0; i < docs.length; i++) score[i] = max ? kw[i] / max : 0;
+    var asked = false;
+    if (semantic && model && vecs && q.split(/\s+/).length >= 2) {
+      var qv = (await model([q], { pooling: "mean", normalize: true })).tolist()[0];
+      if (id !== runId) return;
+      for (i = 0; i < docs.length; i++) {
+        var v = vecs[i], dot = 0; for (var j = 0; j < v.length; j++) dot += v[j] * qv[j];
+        score[i] = 0.72 * Math.max(0, (dot - 0.15) / 0.6) + 0.28 * score[i];
+      }
+      asked = true;
+    }
+    var order = []; for (i = 0; i < docs.length; i++) if (score[i] > 0.05) order.push(i);
+    order.sort(function (a, b) { return score[b] - score[a]; });
+    // one passage per place in the guide: a list item inside a card that already matched isn't shown twice
+    var picked = [], used = new Set();
+    for (i = 0; i < order.length && picked.length < 8; i++) {
+      var d = docs[order[i]], key = d.head + "|" + d.text.slice(0, 40);
+      if (used.has(key)) continue; used.add(key); picked.push(order[i]);
+    }
+    shown = picked; sel = 0;
+    if (!picked.length) {
+      list.innerHTML = '<div class="r-none">Nothing found for “' + esc(q) + '”. Try other words, or look in Troubleshooting.</div>';
+      list.hidden = false; return;
+    }
+    list.innerHTML = picked.map(function (n, k) {
+      var d = docs[n];
+      return '<a href="#" class="r' + (k === 0 ? " on" : "") + '" data-n="' + n + '">' + (k === 0 && asked ? '<span class="r-best">Best answer</span>' : "") +
+        '<span class="r-head">' + esc(d.head) + '</span><span class="r-text">' + snippet(d, q) + "</span></a>";
+    }).join("");
+    list.hidden = false;
+    if (asked) say("Answered from what you asked - Enter goes to the best answer, ↑ ↓ to pick another.");
+  }
+  function go(n) {
+    var d = docs[n]; if (!d) return;
+    list.hidden = true;
+    var el = d.el; el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("found"); void el.offsetWidth; el.classList.add("found");
+    setTimeout(function () { el.classList.remove("found"); }, 4200);
+  }
+  list.addEventListener("mousedown", function (e) {
+    var a = e.target.closest("a.r"); if (!a) return;
+    e.preventDefault(); go(+a.getAttribute("data-n"));
+  });
+  list.addEventListener("click", function (e) { if (e.target.closest("a")) e.preventDefault(); });
+  box.addEventListener("input", function () {
+    run(false);
+    clearTimeout(timer); timer = setTimeout(function () { run(true); }, 280);
+  });
+  box.addEventListener("focus", function () { loadModel(); if (shown.length) list.hidden = false; else idleText(); });
+  box.addEventListener("blur", function () { setTimeout(function () { list.hidden = true; }, 150); });
+  box.addEventListener("keydown", async function (e) {
+    if (e.key === "Escape") { list.hidden = true; box.blur(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!shown.length) return;
+      sel = (sel + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
+      list.querySelectorAll("a.r").forEach(function (a, k) { a.classList.toggle("on", k === sel); if (k === sel) a.scrollIntoView({ block: "nearest" }); });
+      return;
+    }
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); if (!shown.length || list.hidden) await run(true); if (shown.length) go(shown[sel]); }
+  });
+  document.addEventListener("keydown", function (e) {
+    var typing = /input|textarea|select/i.test(document.activeElement.tagName);
+    if ((e.key === "/" && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) { e.preventDefault(); box.focus(); box.select(); }
+  });
+  window.addEventListener("online", idleText); window.addEventListener("offline", idleText);
+  idleText();
+
+  // ---- pictures: click one to see it full size
+  var zoom = document.getElementById("zoom");
+  document.querySelectorAll("figure.shot img").forEach(function (img) {
+    img.addEventListener("click", function () { zoom.querySelector("img").src = img.src; zoom.querySelector("img").alt = img.alt; zoom.hidden = false; });
+  });
+  zoom.addEventListener("click", function () { zoom.hidden = true; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") zoom.hidden = true; });
+})();
 </script>
 </body>
 </html>

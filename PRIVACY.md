@@ -18,6 +18,7 @@ Below is everything ShinyForge connects to, and why.
 | Installing tools ShinyForge needs | The tool's official download page (for example FFmpeg, Python, PKHeX, sys-botbase, 3DS Capture, Streamlabs) | A normal download request. Only when you click to install that tool. |
 | RetroAchievements (Achievements → RetroAchievements) | [retroachievements.org](https://retroachievements.org) | Your RetroAchievements user name and Web API key, to read your progress. Only after you link your account; the key is kept in your settings on this PC. |
 | Pokémon pictures and data | GitHub (PokeAPI sprites), NuGet (PKHeX.Core) | A normal download request, when you open a feature that needs them. |
+| Asking the User Guide a question (its search box) | [jsDelivr](https://www.jsdelivr.com) and [Hugging Face](https://huggingface.co), from your web browser | A normal download of the small language model (about 25 MB, once; your browser keeps it). What you type is matched on your PC and never sent anywhere. Without the internet the search still works by matching words. |
 
 ## Automatic
 

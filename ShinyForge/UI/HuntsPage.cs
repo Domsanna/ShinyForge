@@ -214,8 +214,10 @@ public sealed class HuntsPage : UserControl
         _activate.Glyph = p.State == HuntState.Active ? Skin.GlyphStop : Skin.GlyphPlay;
         _timer.Text = p.TimerRunning ? "Stop timer" : "Start timer";
         _timer.IsEnabled = _plusOne.IsEnabled = _finish.IsEnabled = p.State != HuntState.Finished;
-        var bot = p.Game is { } g && HuntStats.SourceFor(g) != null;
-        _stats.IsEnabled = bot;
+        // a game with a bot counts by itself even before its bot has written a log; the log is what statistics and counting read
+        var bot = p.Game is { } g && GameTile.HasBot(g);
+        var log = p.Game is { } lg && HuntStats.SourceFor(lg) != null;
+        _stats.IsEnabled = log;
         var enc = Count(p);
         _name.Text = p.Name;
         _meta.Text = $"Pokémon {p.GameTitle}  •  {(p.Target.Length > 0 ? "hunting " + p.Target : "any shiny")}" +
@@ -228,7 +230,7 @@ public sealed class HuntsPage : UserControl
                 ? p.TimerRunning ? "Active - the timer is running (started by hand)." : bot ? "Active - the timer runs while this game's bot is hunting." : "Active - no bot hunts this game, so use Start timer while you hunt."
                 : p.State == HuntState.Paused ? "Paused - make it active to continue where you left off." : $"Finished {p.Finished:yyyy-MM-dd HH:mm}.") +
             (p.Calendar is { } c ? $" {HuntProfiles.Format(c)} from start to {(p.Finished != null ? "finish" : "now")}." : "") +
-            $" Encounters are {(bot ? "read from the bot's log" : "counted by hand (+1 encounter)")}.";
+            $" Encounters are {(log ? "read from the bot's log" : "counted by hand (+1 encounter)")}.";
         _state.Foreground = Skin.B(p.State == HuntState.Active ? Skin.Good : Skin.Text);
         _notes.Text = p.Notes;
         _notes.IsVisible = p.Notes.Length > 0;

@@ -45,6 +45,7 @@
 
 <p align="center">
   <img src="docs/images/games.png" width="49%" alt="Game selection">
+  <img src="docs/images/game-page.png" width="49%" alt="A game's Hunt tab">
 </p>
 <p align="center">
   <img src="docs/images/hunt-options.png" width="49%" alt="Hunt options">
@@ -58,7 +59,7 @@ Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/
 - **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed.
 - **`ShinyForge-Portable.zip`**: unzip and run. Everything stays in its folder, so it works from a USB drive.
 
-ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (~150 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
+ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (about 130 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
 
 ShinyForge is Windows-only from 2.1.0 on. Version 2.0.2 was the last macOS / Linux build (still on the releases page, without updates).
 
@@ -91,7 +92,7 @@ Your browser may also warn about the download. Choose **Keep** (in Edge: **...**
 - Windows 10 or 11 (64-bit). The .NET runtime is included.
 - **Switch hunting (modded):** a Switch running [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere) with [sys-botbase](https://github.com/olliz0r/sys-botbase), on the same network as the PC.
 - **Switch hunting on an unmodded Switch or Switch 2:** no hacks needed. Shiny hunts run through [Pokémon Automation](https://pokemonautomation.github.io/)'s Computer Control, which ShinyForge starts for each game. You need an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) flashed with their firmware (it acts as a wired controller) and a capture card.
-- **3DS hunting:** a 3DS running [Luma3DS](https://github.com/LumaTeam/Luma3DS). Turn on InputRedirection and the debugger in the Rosalina menu.
+- **3DS hunting:** a 3DS running [Luma3DS](https://github.com/LumaTeam/Luma3DS). Turn on InputRedirection and the debugger in the Rosalina menu, or install ShinyForge Link (ShinyForge's own 3DS module, set up from the app) for faster, more reliable hunts.
 - **Wireless trades:** an [ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1) on a USB data cable, and the `prod.keys` from your own Switch.
 - **Optional:** FFmpeg (recording), Python 3 (the FRLG hunter), Microsoft Excel (spreadsheets), PKHeX, pokeldn and esptool. ShinyForge offers to install whatever is missing.
 
@@ -172,6 +173,7 @@ ShinyForge is built on the work of many people. Thank you!
 - **[ntfy](https://ntfy.sh)**: Philipp C. Heckel. **[Inno Setup](https://jrsoftware.org)**: Jordan Russell and Martijn Laan.
 - **Pokédex Tracker spreadsheets**: by Dom, the creator of ShinyForge (earlier versions; still updated if you have them).
 - The Pokémon RNG research community, for Gen 3 Method 1.
+- **[Transformers.js](https://github.com/huggingface/transformers.js)** (Hugging Face, Apache-2.0) with **[all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)** (sentence-transformers, Apache-2.0; ONNX version by [Xenova](https://huggingface.co/Xenova/all-MiniLM-L6-v2)) and **ONNX Runtime Web** (Microsoft, MIT): the User Guide's question search, running in your browser.
 
 The User Guide has the complete list with licenses.
 

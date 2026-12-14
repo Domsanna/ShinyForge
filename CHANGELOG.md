@@ -2,6 +2,21 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.0.1
+
+### Added
+- **Pictures in the User Guide.** Every main part of the guide shows the screen it talks about, with a short caption, so you can follow along by looking. Click a picture to see it full size.
+- **Search the guide.** A search box at the top of the guide (press **/**) shows the matching parts as you type, even with a typo or a different word for the same thing.
+- **Ask the guide a question.** Type a question in your own words, like "how do I get a notification on my phone?", and press **Enter** to jump straight to the answer. A small language model runs in your browser to understand it: it's downloaded once from Hugging Face (about 25 MB, needs the internet) and what you type never leaves your PC. Without the internet the search still finds matching words.
+
+### Changed
+- The User Guide is up to date with 3.0's layout everywhere: where the WiFi fix, 3DS controller, Pokémon inspector, backups, portable copy and Test connection are now.
+- New pictures on the GitHub page.
+
+### Fixed
+- On a fresh install the Hunts page said a game had no bot until its bot had written its first log.
+- Opening Achievements from inside ShinyForge didn't highlight it in the sidebar.
+
 ## 3.0.0
 
 A new, cleaner look for the whole program. Everything ShinyForge did before still works the same way - it's only easier to find.

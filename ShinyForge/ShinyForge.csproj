@@ -20,6 +20,7 @@
   <ItemGroup>
     <None Update="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="ShinyForge User Guide.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Guide images\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

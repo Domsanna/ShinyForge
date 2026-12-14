@@ -208,12 +208,12 @@ public sealed partial class GamePage : UserControl, IDisposable
             if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
         };
         card.Body.Children.Add(Skin.ListRow(Skin.GlyphGame, Skin.Accent, "3DS controller", "Play the 3DS from this computer and set up ShinyForge Link on its SD card.", pad));
-        // Ultra Sun / Ultra Moon: see everything about a Pokémon another 3DS offers on a Link Trade (read through ShinyForge Link)
+        // X / Y to Ultra Sun / Ultra Moon: read the party and boxes (or another 3DS's Link Trade offer) through ShinyForge Link
         if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).Link)
         {
             var inspect = new FancyButton("Open", "", Skin.PanelHi);
             inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
-            card.Body.Children.Add(Skin.ListRow(Skin.GlyphInfo, Skin.Accent, "Pokémon inspector", "See everything about a Pokémon offered in a Link Trade, through ShinyForge Link.", inspect));
+            card.Body.Children.Add(Skin.ListRow(Skin.GlyphInfo, Skin.Accent, "Pokémon inspector", "Read your party and boxes through ShinyForge Link and see everything about each Pokémon.", inspect));
         }
         return card;
     }
