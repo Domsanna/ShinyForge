@@ -88,6 +88,7 @@ public sealed class HomeSorterWindow : Window
         root.Children.Add(left);
         root.Children.Add(right);
         Content = root;
+        Skin.Frame(this, Skin.GlyphLibrary, "Pokémon HOME Box Sorter", "Sorts your HOME boxes or builds a living dex, on an unmodded Switch.");
         ShowPast();
         UpdateVisibility();
 
@@ -269,7 +270,7 @@ public sealed class HomeSorterWindow : Window
     // ---- layout helpers
     private void Heading(string text, string? group)
     {
-        var h = Skin.H2(text, Skin.Accent2);
+        var h = Skin.H2(text);
         h.Margin = new Thickness(0, 14, 0, 4);
         Span(h);
         Track(group, h);

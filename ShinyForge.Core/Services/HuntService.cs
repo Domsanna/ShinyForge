@@ -313,7 +313,7 @@ public static class HuntService
         HuntProfiles.NoteHuntStarted(game); // the hunt profile timer finds the hunt by itself from this game
         if (s.SwitchUsb)
             throw new InvalidOperationException((key == "python" ? "The Python hunter" : "SysBot.exe") + " talks to the Switch over WiFi, but " +
-                "sys-botbase is set to USB. Switch it back to WiFi (Shiny Hunt card → sys-botbase), restart the Switch and dock it.");
+                "sys-botbase is set to USB. Switch it back to WiFi (game page → Console tools → sys-botbase), restart the Switch and dock it.");
         if (key == "python")
         {
             // checked before _startedAt is reset: a console left open by the previous run must not count as running
@@ -445,7 +445,7 @@ public static class HuntService
                 yield return HealthMonitor.Warn(F, _lastBotWarning is { } why
                     ? $"The Python hunter has stopped: {why}"
                     : "The Python hunter has stopped. If it found a shiny, the Hunter output card says so; " +
-                      "otherwise it stopped because of a problem (see Hunter output) - start it again from the Shiny Hunt card.");
+                      "otherwise it stopped because of a problem (see Hunter output) - start it again from the game's Hunt tab.");
             }
             yield break;
         }

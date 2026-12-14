@@ -454,7 +454,7 @@ public static class DexTrackerService
             // and what the Pokémon inspector saved for this game (Switch trades, 3DS Read my Pokémon)
             var inspected = InspectedTracker.AddTo(c, game);
             if (inspected > 0) log($"DexTracker: adding {inspected} Pokémon from the inspector's Inspected Pokémon folder...");
-            if (c.Total == 0) { log($"DexTracker: no {game.Title} save or inspected Pokémon found - opening without adding Pokémon (set the save in the Collection Tracker card)."); return; }
+            if (c.Total == 0) { log($"DexTracker: no {game.Title} save or inspected Pokémon found - opening without adding Pokémon (set the save in the game's Collection tab)."); return; }
             MarkCollection(c, game, log);
         }
         catch (Exception e) { log("DexTracker: couldn't add the save: " + e.Message); }

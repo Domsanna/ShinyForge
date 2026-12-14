@@ -27,7 +27,7 @@ public sealed class HuntOptionsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Skin.B(Skin.Bg);
         var body = new StackPanel { Margin = new Thickness(18), Spacing = 6 };
-        TextBlock H(string t) { var h = Skin.H2(t, Skin.Gold); h.Margin = new Thickness(0, 14, 0, 2); return h; }
+        TextBlock H(string t) { var h = Skin.H2(t); h.Margin = new Thickness(0, 14, 0, 2); return h; }
         Dictionary<string, CheckBox> NatureGrid(IEnumerable<string> selected)
         {
             var d = new Dictionary<string, CheckBox>();
@@ -231,9 +231,10 @@ public sealed class HuntOptionsWindow : Window
                 await Dialogs.Info(this, "Saved. A running Python hunter uses the new options from its next encounter - no restart needed.", "Hunt options");
             Close();
         };
-        var bottom = new Border { Background = Skin.B(Skin.Panel), Padding = new Thickness(12, 8), Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } } };
+        var bottom = Skin.Bar(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, save } });
         DockPanel.SetDock(bottom, Dock.Bottom);
         Content = new DockPanel { Children = { bottom, new ScrollViewer { Content = body } } };
+        Skin.Frame(this, Skin.GlyphSettings, targetsOnly ? "Stop targets" : "Hunt options", $"Pokémon {game.Title}");
     }
 }
 
@@ -267,9 +268,9 @@ public sealed class HuntStatsWindow : Window
                 : preferSource == null ? -1 : _sources.FindIndex(s => s.ProfileId == null && s.Name.Contains(preferSource, StringComparison.OrdinalIgnoreCase));
         if (idx < 0 && profileId == null && HuntStats.Active() is { } a) idx = _sources.FindIndex(s => s.Name == a.Name);
         _source = Skin.Combo(names, names[Math.Max(0, idx)], 420);
-        var refresh = new FancyButton("Refresh", Skin.GlyphSync, Skin.PanelHi) { Height = 32 };
-        var log = new FancyButton("Open log", Skin.GlyphFolder, Skin.PanelHi) { Height = 32 };
-        var top = new Border { Background = Skin.B(Skin.Panel), Padding = new Thickness(12, 8), Child = Skin.Row(_source, _charm, refresh, log) };
+        var refresh = new FancyButton("Refresh", Skin.GlyphSync, Skin.PanelHi);
+        var log = new FancyButton("Open log", Skin.GlyphFolder, Skin.PanelHi);
+        var top = Skin.Bar(Skin.Row(_source, _charm, refresh, log), bottom: false);
         var main = new Grid { ColumnDefinitions = new ColumnDefinitions("62*,38*"), Margin = new Thickness(18, 10, 18, 4) };
         var left = new StackPanel { Spacing = 4, Children = { _big, _sub, _details } };
         Grid.SetColumn(_side, 1);
@@ -282,6 +283,7 @@ public sealed class HuntStatsWindow : Window
         root.Children.Add(_chart);
         root.Children.Add(main);
         Content = root;
+        Skin.Frame(this, Skin.GlyphInfo, "Hunt statistics", "Odds, speed and what the hunt has found so far.");
         _source.SelectionChanged += (_, _) => Fill();
         _charm.IsCheckedChanged += (_, _) => { WebServer.ShinyCharm = _charm.IsChecked == true; Fill(); };
         refresh.Click += (_, _) => Fill();

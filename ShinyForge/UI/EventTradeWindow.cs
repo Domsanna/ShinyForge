@@ -261,6 +261,7 @@ public sealed class EventTradeWindow : Window
         root.Children.Add(new ScrollViewer { Content = left });
         root.Children.Add(right);
         Content = root;
+        Skin.Frame(this, Skin.GlyphSparkle, "Trade bot", "Give out event Pokémon, giveaways and a full Pokédex with automatic trades.");
 
         _game.SelectionChanged += (_, _) => Refill();
         _online.IsCheckedChanged += (_, _) => Refill();

@@ -15,17 +15,13 @@ public sealed partial class GamePage
 {
     private Card BuildTrackerCard()
     {
-        var card = new Card(Skin.GlyphSheet, "Collection Tracker → DexTracker", Skin.Good);
+        var card = new Card(Skin.GlyphSheet, "Collection Tracker → DexTracker", Skin.Good, plain: true);
         var dexId = DexTrackerService.DexFor(_game);
-        card.Body.Children.Add(Info("DexTracker is your Living Dex and Pokédex. Sync marks every Pokémon in your party and boxes (and the Pokémon inspector's) in it " +
-                                    (dexId != null ? $"(National Dex, Form Dex and the {dexId.Replace(" Dex", "")} Pokédex)" : "(National Dex and Form Dex)") +
-                                    " - only empty slots are filled, nothing you entered is changed."));
-        var dex = new FancyButton(dexId != null ? "Open Pokédex in DexTracker" : "Open DexTracker", Skin.GlyphSparkle, Skin.Accent2);
-        dex.Click += async (_, _) => { dex.IsEnabled = false; try { await OpenDexTrackerForGame(); } finally { dex.IsEnabled = true; } };
-        card.Body.Children.Add(Skin.Wrap(dex));
+        card.Body.Children.Add(Info("Sync marks every Pokémon in your party and boxes in DexTracker " +
+                                    (dexId != null ? $"(National, Form and {dexId.Replace(" Dex", "")} Pokédex)" : "(National and Form Dex)") +
+                                    ". Only empty slots are filled."));
         var wb = SpreadsheetService.FindWorkbook(_game);
         _sheetLabel = Info(SpreadsheetService.Describe(_game, wb), wb != null ? Skin.Text : Skin.Muted);
-        card.Body.Children.Add(_sheetLabel);
         var change = new FancyButton("Choose spreadsheet", Skin.GlyphSheet, Skin.PanelHi);
         change.Click += async (_, _) =>
         {
@@ -43,7 +39,6 @@ public sealed partial class GamePage
         _openSheet = open;
         _autoSheet = auto;
         _openSheet.IsVisible = _autoSheet.IsVisible = wb != null || !string.IsNullOrWhiteSpace(_gs.SpreadsheetPath);
-        card.Body.Children.Add(Skin.Wrap(change, auto, open));
 
         var sources = new List<string> { "Save file" };
         if (_game.Bot == BotKind.FrlgSwitch) sources.Insert(0, "Live from the Switch (party + PC boxes)");
@@ -57,6 +52,12 @@ public sealed partial class GamePage
             if (_gs.AutoMonitor) SetMonitoring(true);   // monitor what's chosen now (the live timer or the save folder)
         };
         card.Body.Children.Add(Skin.Row(Skin.T("Read from", 13, Skin.Text, wrap: false), _trackSource));
+        var sync = new FancyButton("Sync now", Skin.GlyphSync, Skin.Accent);
+        sync.Click += async (_, _) => await SyncTracker(manual: true);
+        _autoMonitor = Skin.Check("Monitor automatically", false);
+        _autoMonitor.IsCheckedChanged += (_, _) => SetMonitoring(_autoMonitor.IsChecked == true);
+        card.Body.Children.Add(Skin.Wrap(sync, _autoMonitor));
+        card.Body.Children.Add(Skin.Section("Save file", 14));
 
         _trackSaveLabel = Info("Save file: searching...");
         var pickSave = new FancyButton("Choose save file...", Skin.GlyphSave, Skin.PanelHi);
@@ -66,18 +67,17 @@ public sealed partial class GamePage
         card.Body.Children.Add(_trackSaveLabel);
         card.Body.Children.Add(Skin.Wrap(pickSave, autoSave));
 
-        var sync = new FancyButton("Sync now", Skin.GlyphSync, Skin.Accent);
-        sync.Click += async (_, _) => await SyncTracker(manual: true);
-        _autoMonitor = Skin.Check("Monitor automatically", false);
-        _autoMonitor.IsCheckedChanged += (_, _) => SetMonitoring(_autoMonitor.IsChecked == true);
-        card.Body.Children.Add(Skin.Wrap(sync, _autoMonitor));
+        card.Body.Children.Add(Skin.Section("Tracker spreadsheet", 14));
+        card.Body.Children.Add(_sheetLabel);
+        card.Body.Children.Add(Skin.Wrap(change, auto, open));
         if (!SpreadsheetService.CanUpdate)
             card.Body.Children.Add(Info($"A tracker spreadsheet is updated with Microsoft Excel on Windows (it keeps the trackers' macros and pictures intact), " +
                                         $"so on {OsInfo.Name} Sync updates DexTracker only."));
-        _resetTracker = new FancyButton("Start over (reset tracker)", Skin.GlyphWarn, Color.FromRgb(150, 45, 55));
+        _resetTracker = new FancyButton("Start over (reset tracker)", Skin.GlyphWarn, Skin.StopRed);
         _resetTracker.Click += async (_, _) => await ResetTracker();
         card.Body.Children.Add(Skin.Wrap(_resetTracker));
-        _trackLog = Skin.LogBox(110);
+        card.Body.Children.Add(Skin.Section("Sync log", 14));
+        _trackLog = Skin.LogBox(140);
         card.Body.Children.Add(_trackLog);
         Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
         return card;
@@ -167,7 +167,7 @@ public sealed partial class GamePage
             var picked = !string.IsNullOrWhiteSpace(_gs.SaveFilePath) && s?.Path == _gs.SaveFilePath;
             _trackSaveLabel.Foreground = Skin.B(s != null ? Skin.Good : Skin.Warn);
             _trackSaveLabel.Text = s == null
-                ? "Save file: none found - choose one, use Find in Checkpoint, or put it in the game's save folder (Pokémon HOME card)."
+                ? "Save file: none found - choose one, use Find in Checkpoint, or put it in the game's save folder (Saves tab)."
                 : $"Save file ({(picked ? "chosen by you" : "auto-detected")}): {Path.GetFileName(s.Path)} - {s.Save.OT}, {s.Save.Version}, {s.Save.PlayedHours}h {s.Save.PlayedMinutes:00}m\n    {Path.GetDirectoryName(s.Path)}";
         }));
     }
@@ -203,7 +203,7 @@ public sealed partial class GamePage
         }
         // the chosen game folder, else the game's own save folder
         var watch = Directory.Exists(_gs.GameFolder) ? _gs.GameFolder : GameSaveFolders.For(_game);
-        if (!Directory.Exists(watch)) { Log("Set the game folder (Pokémon HOME card) first, then turn monitoring on."); _autoMonitor.IsChecked = false; return; }
+        if (!Directory.Exists(watch)) { Log("Set the game folder (Saves tab) first, then turn monitoring on."); _autoMonitor.IsChecked = false; return; }
         _watcher = new FileSystemWatcher(watch) { IncludeSubdirectories = true, EnableRaisingEvents = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
         _watcher.Changed += OnSaveChanged;
         _watcher.Created += OnSaveChanged;
@@ -247,7 +247,7 @@ public sealed partial class GamePage
                 {
                     // no save: the Pokémon inspector's saved Pokémon still count
                     if (await Task.Run(() => InspectedTracker.Build(_game, Log)) is not { } inspected)
-                    { Log("No save file found - use 'Choose save file...' or put it in the game's save folder (Pokémon HOME card)."); return; }
+                    { Log("No save file found - use 'Choose save file...' or put it in the game's save folder (Saves tab)."); return; }
                     owned = inspected;
                 }
                 else

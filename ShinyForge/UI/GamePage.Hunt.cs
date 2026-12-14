@@ -15,16 +15,15 @@ public sealed partial class GamePage
 {
     private Card BuildHuntCard()
     {
-        var card = new Card(Skin.GlyphSparkle, "Shiny Hunt (automatic)");
+        var card = new Card(Skin.GlyphSparkle, "Shiny Hunt (automatic)", plain: true);
         var profile3ds = Games3DS.All.FirstOrDefault(g => g.ShinyForgeId == _game.Id);
-        if (profile3ds != null) { AddHuntProfileRow(card); Build3DSHunt(card, profile3ds); return card; }
+        if (profile3ds != null) { Build3DSHunt(card, profile3ds); return card; }
         if (EncounterBotService.RoutinesFor(_game).Count > 0) { BuildEncounterBotHunt(card); return card; }
         var options = HuntService.OptionsFor(_game);
         if (options.Count == 0)
         {
             card.Body.Children.Add(Info(HuntService.UnsupportedReason(_game)));
-            if (_game.IsSwitch) AddSwitchTools(card);
-            AddHuntProfileRow(card);
+            AddHuntRow(card, [], []);
             return card;
         }
         var radios = new List<RadioButton>();
@@ -37,9 +36,8 @@ public sealed partial class GamePage
             d.Margin = new Thickness(28, 0, 0, 4);
             card.Body.Children.Add(d);
         }
-        if (_game.IsSwitch) AddSwitchTools(card);
         var start = new FancyButton("Start hunting", Skin.GlyphPlay, Skin.Accent);
-        var stop = new FancyButton("Stop Python hunter", Skin.GlyphStop, Skin.StopRed);
+        var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed);
         start.Click += async (_, _) =>
         {
             // Shiny failsafe first - opening / loading the game below presses buttons too
@@ -56,10 +54,14 @@ public sealed partial class GamePage
             await StartHuntNow(key, heldFindConfirmed: true);
         };
         stop.Click += (_, _) => { HuntService.StopPythonHunt(); _clips.Stop(); RefreshHuntStatus(); Status("Python hunter stopped."); };
-        var clipsButton = ShinyClipsButton();
-        card.Body.Children.Add(options.Any(o => o.Key == "python") ? Skin.Wrap(start, stop, clipsButton) : Skin.Wrap(start, clipsButton));
+        var primary = new List<FancyButton> { start };
+        if (options.Any(o => o.Key == "python")) primary.Add(stop);
+        var more = new List<FancyButton>();
         if (_game.Bot == BotKind.FrlgSwitch)
         {
+            var opts = new FancyButton("Hunt options", Skin.GlyphSettings, Skin.PanelHi);
+            opts.Click += async (_, _) => { await new HuntOptionsWindow(_game, rngAvailable: true).ShowDialog(Dialogs.Owner(this)!); RefreshHuntStatus(); };
+            primary.Add(opts);
             var pause = new FancyButton("Pause / Resume", Skin.GlyphStop, Skin.PanelHi);
             pause.Click += (_, _) =>
             {
@@ -67,20 +69,20 @@ public sealed partial class GamePage
                 Status(HuntService.IsPaused ? "Python hunter will pause after the current attempt." : "Python hunter resumed.");
                 RefreshHuntStatus();
             };
-            var opts = new FancyButton("Hunt options", Skin.GlyphSettings, Skin.PanelHi);
-            opts.Click += async (_, _) => { await new HuntOptionsWindow(_game, rngAvailable: true).ShowDialog(Dialogs.Owner(this)!); RefreshHuntStatus(); };
             var stats = new FancyButton("Statistics", Skin.GlyphInfo, Skin.PanelHi);
             stats.Click += (_, _) => new HuntStatsWindow("Python").Show(Dialogs.Owner(this)!);
-            card.Body.Children.Add(Skin.Wrap(pause, opts, stats));
+            more.Add(pause);
+            more.Add(stats);
         }
         else if (_game.Bot is BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP)
         {
             // SysBot.exe games: which Pokémon to stop on (written into SysBot's stop conditions when the hunt starts)
             var targets = new FancyButton("Stop targets", Skin.GlyphSettings, Skin.PanelHi);
             targets.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false, targetsOnly: true).ShowDialog(Dialogs.Owner(this)!);
-            card.Body.Children.Add(Skin.Wrap(targets));
+            primary.Add(targets);
         }
-        AddHuntProfileRow(card);
+        more.Add(ShinyClipsButton());
+        AddHuntRow(card, primary, more);
         _huntStatus = Info("", Skin.Good);
         card.Body.Children.Add(_huntStatus);
         return card;
@@ -89,33 +91,20 @@ public sealed partial class GamePage
     // ---------------------------------------------------------------- hunt profiles + timer
     private TextBlock? _profileLabel;
 
-    /// <summary>The game's active hunt with its timer and the Hunt profiles button.</summary>
-    private void AddHuntProfileRow(Card card)
+    /// <summary>
+    /// The hunt's buttons: the main ones in a row, the rest (plus Hunt profiles and the Encounter viewer) under More, then the
+    /// game's active hunt with its timer. With no main buttons (no bot), Hunt profiles and the viewer show on their own.
+    /// </summary>
+    private void AddHuntRow(Card card, IEnumerable<FancyButton> primary, IEnumerable<FancyButton> more)
     {
         _profileLabel = Info("", Skin.Gold);
         var profiles = new FancyButton("Hunt profiles", Skin.GlyphSparkle, Skin.PanelHi);
-        profiles.Click += (_, _) => new HuntProfilesWindow(_game.Id).Show(Dialogs.Owner(this)!);
+        profiles.Click += (_, _) => HuntsPage.ShowWindow(this, _game.Id);
         // everything about the wild Pokémon in front of you (Antique Sinistea, Artisan Poltchageist, shiny, IVs...)
         var viewer = new FancyButton("Encounter viewer", Skin.GlyphInfo, Skin.PanelHi);
         viewer.Click += async (_, _) => await OpenEncounterViewer();
-        var row = Skin.Wrap(profiles, viewer);
-        if (_game.Platform == Platform.N3DS || Games3DS.All.Any(g => g.ShinyForgeId == _game.Id))
-        {
-            // play the 3DS from the computer (Luma3DS's InputRedirection)
-            var pad = new FancyButton("3DS controller", Skin.GlyphGame, Skin.PanelHi);
-            pad.Click += async (_, _) =>
-            {
-                if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
-            };
-            row.Children.Add(pad);
-            // Ultra Sun / Ultra Moon: see everything about a Pokémon another 3DS offers on a Link Trade (read through ShinyForge Link)
-            if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).Link)
-            {
-                var inspect = new FancyButton("Pokémon inspector", Skin.GlyphInfo, Skin.PanelHi);
-                inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
-                row.Children.Add(inspect);
-            }
-        }
+        var main = primary.ToArray();
+        var row = main.Length == 0 ? Skin.Wrap(profiles, viewer) : Skin.Wrap(main.Append(Skin.More(more.Append(profiles).Append(viewer).ToArray())).ToArray<Control>());
         card.Body.Children.Add(row);
         card.Body.Children.Add(_profileLabel);
         RefreshProfileLabel();
@@ -142,7 +131,7 @@ public sealed partial class GamePage
         var p = HuntProfiles.ActiveFor(_game);
         // games sharing a bot share one active hunt: another game's hunt is never shown as this game's
         var text = p == null
-            ? "No active hunt profile for this game - Hunt profiles keeps a timer and the encounters of each hunt."
+            ? "No active hunt yet - one starts by itself when the bot hunts (More → Hunt profiles)."
             : p.GameId != _game.Id
             ? $"No active hunt for {_game.Title} - one starts by itself when the bot hunts {_game.Title}. " +
               $"(The bot's active hunt is \"{p.Name}\" in {p.GameTitle}.)"
@@ -182,7 +171,7 @@ public sealed partial class GamePage
 
     private void Build3DSHunt(Card card, Game3DS profile)
     {
-        card.Body.Children.Add(Info("Controls your 3DS over WiFi: start ShinyForge Link on the 3DS (best - the game never pauses) or turn on Rosalina's Debugger options → Enable debugger, and InputRedirection either way. Recognises the game, logs every encounter and stops on a shiny."));
+        card.Body.Children.Add(Info("Controls your 3DS over WiFi with ShinyForge Link (or Rosalina's debugger), logs every encounter and stops on a shiny."));
         var mode = Skin.Combo(new[] { "Auto (detects static vs. wild)", "Soft reset (static / legendary)", "Wild encounters (walk + run)" }, null, 330);
         var axis = Skin.Combo(new[] { "Left / Right", "Up / Down", "My taught movement" }, null, 200);
         // remembered per game
@@ -311,8 +300,7 @@ public sealed partial class GamePage
             }
         };
         forget.Click += (_, _) => { TaughtMovement.Delete(profile.ShinyForgeId); ShowTaught(); Say("Forgot the taught movement."); };
-        card.Body.Children.Add(Skin.Wrap(teach, forget));
-        card.Body.Children.Add(taughtInfo);
+        var teachRow = Skin.Column(4, Skin.Section("Taught movement", 14), Skin.Wrap(teach, forget), taughtInfo);
         var start = new FancyButton("Start hunting", Skin.GlyphPlay, Skin.Accent);
         var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
         var test = new FancyButton("Test connection", Skin.GlyphWifi, Skin.PanelHi);
@@ -427,12 +415,13 @@ public sealed partial class GamePage
         }
         start.Click += async (_, _) => await StartHunt();
         stop.Click += (_, _) => { _hunt3ds?.Cancel(); Say("Stopping..."); };
-        card.Body.Children.Add(Skin.Wrap(start, stop, test, ShinyClipsButton()));
         var rules = new FancyButton("Stop rules", Skin.GlyphSettings, Skin.PanelHi);
         rules.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false).ShowDialog(Dialogs.Owner(this)!);
         var stats = new FancyButton("Statistics", Skin.GlyphInfo, Skin.PanelHi);
         stats.Click += (_, _) => new HuntStatsWindow(_game.Title).Show(Dialogs.Owner(this)!);
-        card.Body.Children.Add(Skin.Wrap(rules, stats));
+        AddHuntRow(card, [start, stop, rules], [test, stats, ShinyClipsButton()]);
+        card.Body.Children.Add(teachRow);
+        card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
         card.Body.Children.Add(Info($"Encounters are logged to {Path.Combine(AppPaths.DataDir, "3ds_encounters.csv")}"));
     }
@@ -483,12 +472,12 @@ public sealed partial class GamePage
         });
     }
 
-    /// <summary>Starts the rolling clip buffer from this game's capture source (Record card) - unless already recording.</summary>
+    /// <summary>Starts the rolling clip buffer from this game's capture source (Record tab) - unless already recording.</summary>
     /// <summary>Where this game's shiny clips are saved: "Shiny clips" in the game's folder (GameFolders).</summary>
     private string ShinyClipsFolder =>
         Path.Combine(GameFolders.For(_game), GameFolders.ShinyClips);
 
-    /// <summary>Shiny Hunt card: opens the folder the shiny clips are saved in (made first if no clip was saved yet).</summary>
+    /// <summary>Hunt tab: opens the folder the shiny clips are saved in (made first if no clip was saved yet).</summary>
     private FancyButton ShinyClipsButton()
     {
         var b = new FancyButton("Shiny clips", Skin.GlyphFolder, Skin.PanelHi);

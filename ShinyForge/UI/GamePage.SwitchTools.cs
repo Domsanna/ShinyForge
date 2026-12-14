@@ -17,32 +17,27 @@ public sealed partial class GamePage
     private void AddSwitchTools(Card card)
     {
         var s = AppSettings.Current;
-        card.Body.Children.Add(Info(s.SwitchUsb ? "Switch: USB cable (sys-botbase) - change with the sys-botbase button."
-                                                   : $"Switch: {s.SwitchIP}:{s.SwitchPort} over WiFi (sys-botbase) - IP in Settings."));
-        var sbb = new FancyButton("sys-botbase", Skin.GlyphSettings, Skin.PanelHi);
-        sbb.Click += async (_, _) => await SysBotBaseMenu();
-        var pa = new FancyButton("Pokémon Automation", Skin.GlyphPlay, Skin.PanelHi);
-        pa.Click += async (_, _) => { if (await SysBotCurrent()) await PokemonAutomationMenu(); };
-        var row = Skin.Wrap(sbb, pa);
-        // Sword / Shield, BDSP: their local wireless drops the WiFi - the fix (ldn_mitm) gets a button of its own
-        if (LdnMitmInstaller.Needed(_game))
+        card.Body.Children.Add(Info(s.SwitchUsb ? "Talks to the Switch over a USB cable (sys-botbase) - change it under sys-botbase."
+                                                   : string.IsNullOrWhiteSpace(s.SwitchIP) ? "Talks to the Switch over WiFi (sys-botbase) - its IP is asked the first time a tool needs it."
+                                                   : $"Talks to the Switch over WiFi at {s.SwitchIP}:{s.SwitchPort} (sys-botbase) - the IP is in Settings."));
+        void Tool(string glyph, string name, string detail, Func<Task> open)
         {
-            var wifi = new FancyButton("WiFi fix (ldn_mitm)", Skin.GlyphWifi, Skin.PanelHi);
-            wifi.Click += async (_, _) => await WifiFixMenu();
-            row.Children.Add(wifi);
+            var b = new FancyButton("Open", "", Skin.PanelHi);
+            b.Click += async (_, _) => await open();
+            card.Body.Children.Add(Skin.ListRow(glyph, Skin.Accent, name, detail, b));
         }
+        Tool(Skin.GlyphSettings, "sys-botbase", "See which sys-botbase the Switch runs, install sys-botbase-cpp, or switch between WiFi and USB.", SysBotBaseMenu);
+        Tool(Skin.GlyphPlay, "Pokémon Automation", "Run Pokémon Automation's programs for this game.", async () => { if (await SysBotCurrent()) await PokemonAutomationMenu(); });
+        // Sword / Shield, BDSP: their local wireless drops the WiFi - the fix (ldn_mitm) gets a row of its own
+        if (LdnMitmInstaller.Needed(_game))
+            Tool(Skin.GlyphWifi, "WiFi fix (ldn_mitm)", "Keeps the Switch on WiFi while the game uses local wireless - the bots need it over WiFi.", WifiFixMenu);
         // trade bot: events, giveaways and touch trades (local wireless through the ESP32 board, or online) for the games it can trade in
         if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).CanTrade)
         {
-            var events = new FancyButton("Trade bot", Skin.GlyphSparkle, Skin.PanelHi);
-            events.Click += (_, _) => EventTradeWindow.ShowFor(this, _game.Id);
-            row.Children.Add(events);
+            Tool(Skin.GlyphSparkle, "Trade bot", "Give out event Pokémon and giveaways with automatic trades.", () => { EventTradeWindow.ShowFor(this, _game.Id); return Task.CompletedTask; });
             // trade a Pokémon to ShinyForge to see everything about it (legal or not, form, size...) and get it back unchanged
-            var inspect = new FancyButton("Pokémon inspector", Skin.GlyphInfo, Skin.PanelHi);
-            inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
-            row.Children.Add(inspect);
+            Tool(Skin.GlyphInfo, "Pokémon inspector", "Trade a Pokémon in to see everything about it, then get it back unchanged.", () => { PokemonInspectorWindow.ShowFor(this, _game.Id); return Task.CompletedTask; });
         }
-        card.Body.Children.Add(row);
     }
 
     /// <summary>

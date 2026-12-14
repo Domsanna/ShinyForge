@@ -63,7 +63,6 @@ public sealed class StreamlabsSetupWindow : Window
             Margin = new Thickness(22, 18), Spacing = 6,
             Children =
             {
-                Skin.H2("Create the console scenes in Streamlabs"),
                 Skin.Small("Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, 3DS, Switch 1 and Switch 2 - each with the game fitted into the " +
                            "console picture. Scenes that already exist are updated, not duplicated, and the capture sources you already have are reused. " +
                            "Afterwards every window is checked to fit its frame."),
@@ -74,6 +73,7 @@ public sealed class StreamlabsSetupWindow : Window
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { go, close } },
             },
         };
+        Skin.Frame(this, Skin.GlyphRecord, "Streamlabs console scenes", "Create the console scenes in Streamlabs");
         if (!ConsoleFrames.AllPresent)
             _log.Append($"Some console pictures aren't in {ConsoleFrames.Folder} yet - \"Create scenes\" downloads them from ShinyForge's GitHub page first.");
     }

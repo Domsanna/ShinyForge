@@ -53,12 +53,13 @@ public sealed class FullDexWindow : Window
                     Head("FullDex"), _app, Skin.Wrap(_install, _choose), Skin.Wrap(_play, _roms), _rom,
                     Head($"Pokémon {game.Title} saves from FullDex"),
                     Skin.Small("Found in FullDex's saves folder, on a Switch SD card in this computer (/switch/pokemon-ds-wide/saves) and in saves read from " +
-                               "the Switch. \"Use this save\" makes it this game's save for the Collection Tracker, DexTracker and the Pokémon HOME export - " +
+                               "the Switch. \"Use this save\" makes it this game's save for its Collection tab, DexTracker and the Pokémon HOME export - " +
                                "the tracker updates when FullDex saves again (turn automatic monitoring on)."),
                     _saves, Skin.Wrap(_useSave, _refresh, _openSaves), Skin.Wrap(_switch), _status,
                 },
             },
         };
+        Skin.Frame(this, Skin.GlyphPlay, "FullDex", $"Pokémon {game.Title} in widescreen, and its saves");
 
         _install.Click += async (_, _) => await Install();
         _choose.Click += async (_, _) => await ChooseProgram();

@@ -313,7 +313,7 @@ public static class AchievementTracker
             stamp = $"hunt|{hunt.Encounters}|{hunt.Shinies}";
             return new GameState { Set = set, Version = game.Versions[0], HuntEncounters = hunt.Encounters, HuntShinies = hunt.Shinies, Source = "the hunter's log" };
         }
-        stamp = "No save found - set the game folder or choose a save on the game's page (Pokémon HOME card / Collection Tracker).";
+        stamp = "No save found - set the game folder or choose a save on the game's page (Saves tab / Collection tab).";
         return null;
     }
 

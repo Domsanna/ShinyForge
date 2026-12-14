@@ -16,8 +16,7 @@ public sealed partial class GamePage
     private void BuildEncounterBotHunt(Card card)
     {
         var routines = EncounterBotService.RoutinesFor(_game);
-        card.Body.Children.Add(Info("Sys-EncounterBot's bots, built into ShinyForge: they read the game's memory over sys-botbase (WiFi or USB), " +
-                                    "log every encounter and stop on what you set. Pick a bot, check its settings, open the game where the bot should start, then press Start."));
+        card.Body.Children.Add(Info("Reads the game's memory over sys-botbase, logs every encounter and stops on what you set. Open the game where the bot should start, then press Start."));
         var pick = Skin.Combo(routines.Select(r => r.Title), null, 260);
         var saved = routines.ToList().FindIndex(r => r.Type.ToString() == _gs.EncounterRoutine);
         pick.SelectedIndex = saved >= 0 ? saved : 0;
@@ -37,9 +36,8 @@ public sealed partial class GamePage
         card.Body.Children.Add(Skin.Row(Skin.T("Bot", 13, Skin.Text, wrap: false), pick));
         card.Body.Children.Add(about);
         card.Body.Children.Add(what);
-        AddSwitchTools(card);
 
-        var settings = new FancyButton("Bot settings", Skin.GlyphSettings, Skin.Accent2);
+        var settings = new FancyButton("Bot settings", Skin.GlyphSettings, Skin.PanelHi);
         settings.Click += async (_, _) =>
         {
             if (EncounterBotService.IsRunning) { await Dialogs.Info(this, "Stop the bot first - it reads its settings when it starts.", "Encounter bot"); return; }
@@ -117,8 +115,8 @@ public sealed partial class GamePage
         Buttons();
         if (EncounterBotService.RunningGame?.Id == _game.Id) Say($"The bot is running: {EncounterBotService.Describe(EncounterBotService.RunningRoutine)}.");
 
-        card.Body.Children.Add(Skin.Wrap(start, stop, settings, targets, ShinyClipsButton()));
-        AddHuntProfileRow(card);
+        AddHuntRow(card, [start, stop, settings, targets], [ShinyClipsButton()]);
+        card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
         var logFile = EncounterBotService.Config.Folder.EncounterLogFile;
         if (!string.IsNullOrWhiteSpace(logFile)) card.Body.Children.Add(Info("Every encounter is logged to " + logFile));

@@ -964,7 +964,7 @@ public static class DependencyService
             var latest = await LatestTag(cpp ? SysBotBaseInstaller.Repo : "olliz0r/sys-botbase");
             if (!IsNewer(latest, installed)) return list;
             list.Add(cpp
-                ? new("sys-botbase (Switch)", $"The Switch runs sys-botbase-cpp {installed}, latest is {latest}. Update it from a Switch game page: Shiny Hunt card → sys-botbase.", null)
+                ? new("sys-botbase (Switch)", $"The Switch runs sys-botbase-cpp {installed}, latest is {latest}. Update it from a Switch game page: Console tools tab → sys-botbase.", null)
                 : new("sys-botbase (Switch)", $"The Switch runs sys-botbase {installed}, latest is {latest}.", _ =>
                 {
                     Browser.Open("https://github.com/olliz0r/sys-botbase/releases/latest");

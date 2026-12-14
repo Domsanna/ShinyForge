@@ -36,6 +36,9 @@ public sealed class GameTile : Control
     public bool Large { get; }
     public event Action<Game>? Clicked;
 
+    /// <summary>The game has an automatic shiny-hunting bot (the BOT badge, the games list's "With a bot" filter).</summary>
+    public static bool HasBot(Game g) => Services.HuntService.OptionsFor(g).Count > 0 || Services.ThreeDS.Games3DS.All.Any(p => p.ShinyForgeId == g.Id);
+
     public GameTile(Game game, bool large = false)
     {
         Game = game;
@@ -118,7 +121,7 @@ public sealed class GameTile : Control
         var br = new Rect(r.Left + 14, r.Top + 12, badge.Width + 14, badge.Height + 4);
         g.DrawRectangle(Skin.B(120, Colors.Black), null, br, br.Height / 2, br.Height / 2);
         g.DrawText(badge, new Point(br.Left + 7, br.Top + 2));
-        if (Services.HuntService.OptionsFor(Game).Count > 0 || Services.ThreeDS.Games3DS.All.Any(p => p.ShinyForgeId == Game.Id))
+        if (HasBot(Game))
         {
             var tag = Text("BOT", new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold), Large ? 12 : 10, Brushes.Black);
             var tr = new Rect(r.Right - tag.Width - 26, r.Top + 12, tag.Width + 14, tag.Height + 4);
@@ -154,58 +157,5 @@ public sealed class GameTile : Control
             StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
             GradientStops = { new GradientStop(Colors.White, 0), new GradientStop(Skin.Lerp(Colors.White, c1, .35), 1) },
         }, null, geo);
-    }
-}
-
-/// <summary>Big clickable card for choosing the console.</summary>
-public sealed class PlatformCard : Control
-{
-    private bool _hover;
-    private readonly string _glyph, _heading, _sub;
-    private readonly Color _c1, _c2;
-    private readonly ushort[] _art;
-    public event Action? Clicked;
-
-    public PlatformCard(string glyph, string heading, string sub, Color c1, Color c2, params ushort[] art)
-    {
-        (_glyph, _heading, _sub, _c1, _c2, _art) = (glyph, heading, sub, c1, c2, art);
-        Width = 470; Height = 320;
-        Margin = new Thickness(20);
-        Cursor = new Cursor(StandardCursorType.Hand);
-        PointerEntered += (_, _) => { _hover = true; InvalidateVisual(); };
-        PointerExited += (_, _) => { _hover = false; InvalidateVisual(); };
-        PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left) Clicked?.Invoke(); };
-    }
-
-    public override void Render(DrawingContext g)
-    {
-        var r = new Rect(5, _hover ? 2 : 6, Bounds.Width - 11, Bounds.Height - 12);
-        g.DrawRectangle(new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(_c1, 0), new GradientStop(_c2, 1) },
-        }, _hover ? new Pen(Skin.B(Skin.Gold), 3) : null, r, 24, 24);
-        using (g.PushClip(new RoundedRect(r, 24)))
-        {
-            var x = r.Right - 20;
-            foreach (var sp in _art.Reverse())
-            {
-                if (Images.Get(Path.Combine(AppPaths.ArtDir, $"{sp}.png")) is not { } img) continue;
-                var h = r.Height * .42;
-                var w = h * img.Size.Width / img.Size.Height;
-                x -= w * .72;
-                g.DrawImage(img, new Rect(x, r.Bottom - h - 4, w, h));
-            }
-            g.DrawRectangle(new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(Color.FromArgb(110, 0, 0, 0), 0), new GradientStop(Color.FromArgb(0, 0, 0, 0), 1) },
-            }, null, new Rect(r.Left, r.Top, r.Width, r.Height * .62));
-        }
-        var tf = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold);
-        g.DrawText(new FormattedText(_glyph, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 40, Brushes.White), new Point(r.Left + 26, r.Top + 16));
-        g.DrawText(new FormattedText(_heading, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, tf, 32, Brushes.White), new Point(r.Left + 24, r.Top + 70));
-        var sub = new FormattedText(_sub, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 14, Skin.B(240, Colors.White)) { MaxTextWidth = r.Width - 50 };
-        g.DrawText(sub, new Point(r.Left + 28, r.Top + 118));
     }
 }

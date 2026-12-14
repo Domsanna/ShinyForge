@@ -13,12 +13,12 @@ namespace ShinyForge.UI;
 /// <summary>The game page: recording the hunt and saving shiny clips.</summary>
 public sealed partial class GamePage
 {
-    /// <summary>The Record card's labels, one width so the boxes line up.</summary>
+    /// <summary>The Record tab's labels, one width so the boxes line up.</summary>
     private static TextBlock Label(string t) { var l = Skin.T(t, 13, Skin.Text, wrap: false); l.MinWidth = 50; return l; }
 
     private Card BuildRecordCard()
     {
-        var card = new Card(Skin.GlyphRecord, "Record Gameplay", Skin.Bad);
+        var card = new Card(Skin.GlyphRecord, "Record Gameplay", Skin.Bad, plain: true);
         card.Body.Children.Add(Info("Records continuously, split into numbered files with no gap between them."));
         _recStatus = Info("Looking for capture devices...");
         _recFolder = Skin.Input(string.IsNullOrWhiteSpace(_gs.RecordingFolder) ? DefaultRecordings : _gs.RecordingFolder, 330);
@@ -50,14 +50,14 @@ public sealed partial class GamePage
         var browse = new FancyButton("Browse", Skin.GlyphFolder, Skin.PanelHi);
         browse.Click += async (_, _) => { if (await Dialogs.PickFolder(this, "Where should recordings be saved?", _recFolder.Text) is { } f) _recFolder.Text = f; };
         card.Body.Children.Add(Skin.Field(Label("Folder"), _recFolder, browse));
-        _recButton = new FancyButton("Start recording", Skin.GlyphRecord, Color.FromRgb(190, 30, 50));
+        _recButton = new FancyButton("Start recording", Skin.GlyphRecord, Skin.StopRed);
         _recButton.Click += async (_, _) => await ToggleRecording();
         if (_game.IsSwitch && AppSettings.Current.SwitchUsb)
         {
             // USB needs the Switch out of the dock: the capture card gets no picture
             _recButton.IsEnabled = false;
             card.Body.Children.Add(Info("Recording is off while sys-botbase uses USB (the Switch is out of the dock, so the capture card has no picture). " +
-                                        "Shiny Hunt card → sys-botbase → Use WiFi.", Skin.Warn));
+                                        "Console tools tab → sys-botbase → Use WiFi.", Skin.Warn));
         }
         var open = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
         open.Click += (_, _) => { if (Directory.Exists(_recFolder.Text)) OsInfo.OpenFolder(_recFolder.Text!); };
@@ -112,7 +112,7 @@ public sealed partial class GamePage
     private CheckBox _crop = null!;
     private List<string> _overlayKeys = new();
 
-    /// <summary>What the Record card is set to: source, sound, console frame.</summary>
+    /// <summary>What the Record tab is set to: source, sound, console frame.</summary>
     private RecordingService.CaptureSpec CaptureSpec(string source)
     {
         var overlay = _overlay == null ? _gs.Overlay : _overlayKeys[Math.Max(0, _overlay.SelectedIndex)];
@@ -282,7 +282,7 @@ public sealed partial class GamePage
 
     private string _streamlabsNote = "";
 
-    /// <summary>After Start: checks the file is really being written and says so (or why not) on the Record card.</summary>
+    /// <summary>After Start: checks the file is really being written and says so (or why not) on the Record tab.</summary>
     private async Task ConfirmRecording()
     {
         FileInfo? file = null;

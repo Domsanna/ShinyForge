@@ -220,7 +220,7 @@ public sealed class AchievementsView : UserControl, IDisposable
         col.Children.Add(Skin.Small(src != null
             ? $"Last read from {src}. Achievements update by themselves whenever ShinyForge sees a newer save" +
               (set.GameIds.Any(id => GameCatalog.Get(id).Bot == BotKind.FrlgSwitch) ? " (or the live game on your Switch)." : ".")
-            : "Not read yet: on the game's page set its game folder (Pokémon HOME card) or choose its save (Collection Tracker), then press Check now. " +
+            : "Not read yet: on the game's page set its game folder (Saves tab) or choose its save (Collection tab), then press Check now. " +
               "Switch saves come from Checkpoint / JKSV backups (Find in Checkpoint, or the SD card / FTP)."));
 
         var filter = Skin.Combo(new[] { "All", "Still to do", "Completed" }, null, 160);

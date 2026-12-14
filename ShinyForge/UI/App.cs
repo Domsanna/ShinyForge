@@ -18,7 +18,20 @@ public sealed class App : Application
 
     public override void Initialize()
     {
-        Styles.Add(new FluentTheme());
+        // the standard controls (boxes, lists, check boxes, scroll bars) take ShinyForge's colours and corners
+        Styles.Add(new FluentTheme
+        {
+            Palettes =
+            {
+                [Avalonia.Styling.ThemeVariant.Dark] = new ColorPaletteResources
+                {
+                    Accent = Skin.Accent, RegionColor = Skin.Bg, AltHigh = Skin.Bg, BaseHigh = Skin.Text,
+                    ChromeMediumLow = Skin.Panel, ChromeMedium = Skin.PanelHi, ChromeHigh = Skin.Border,
+                },
+            },
+        });
+        Resources["ControlCornerRadius"] = new CornerRadius(6);
+        Resources["OverlayCornerRadius"] = new CornerRadius(8);
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
 

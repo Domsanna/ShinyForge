@@ -15,8 +15,9 @@ public sealed partial class GamePage
 {
     private Card BuildSaveCard()
     {
-        var card = new Card(Skin.GlyphSave, "Pokémon HOME folder + Game Info", Skin.Accent2);
-        card.Body.Children.Add(Info($"Put this game's save in its save folder ({GameSaveFolders.FolderName(_game)}), or point ShinyForge at another folder where its files / exported saves are stored (both are searched)."));
+        var card = new Card(Skin.GlyphSave, "Pokémon HOME folder + Game Info", Skin.Accent2, plain: true);
+        card.Body.Children.Add(Info($"Drop this game's save into its save folder ({GameSaveFolders.FolderName(_game)}) or choose another folder below - both are searched. " +
+                                    "Export copies every Pokémon into a Pokémon HOME folder and writes a Game Info report."));
         _folderBox = Skin.Input(_gs.GameFolder, 380);
         var browse = new FancyButton("Browse", Skin.GlyphFolder, Skin.PanelHi);
         browse.Click += async (_, _) =>
@@ -32,7 +33,7 @@ public sealed partial class GamePage
         scan.Click += (_, _) => ScanSaves();
         var export = new FancyButton("Export Pokémon + Game Info", Skin.GlyphDownload, Skin.Accent);
         export.Click += async (_, _) => await ExportSave();
-        card.Body.Children.Add(Skin.Wrap(scan, export));
+        card.Body.Children.Add(Skin.Wrap(export, scan));
         var info = new FancyButton("View Game Info", Skin.GlyphInfo, Skin.PanelHi);
         info.Click += async (_, _) =>
         {
@@ -54,6 +55,8 @@ public sealed partial class GamePage
             row.Children.Insert(0, pkhex);
         }
         card.Body.Children.Add(row);
+        var fromConsole = Skin.Section("Get the save from your console", 14);
+        card.Body.Children.Add(fromConsole);
         var checkpoint = new FancyButton("Find in Checkpoint", Skin.GlyphSave, Skin.PanelHi);
         checkpoint.Click += async (_, _) => await FindInCheckpoint();
         // Checkpoint backs up 3DS / DS / Virtual Console / Switch saves - not GBA games (a 3DS can't run them in a way it sees)
@@ -80,6 +83,7 @@ public sealed partial class GamePage
             buttons.Children.Add(mgba);
         }
         card.Body.Children.Add(buttons);
+        fromConsole.IsVisible = buttons.Children.Any(c => c.IsVisible);
         _saveStatus = Info("", Skin.Text);
         card.Body.Children.Add(_saveStatus);
         // the game's own save folder is always searched, so there's always something to look in

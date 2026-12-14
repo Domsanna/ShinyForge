@@ -65,12 +65,13 @@ public sealed class EncounterBotSettingsWindow : Window
         };
         body.Children.Add(Skin.Wrap(close, reset));
         Content = new ScrollViewer { Content = body };
+        Skin.Frame(this, Skin.GlyphSettings, "Encounter bot settings", $"Pokémon {game.Title}  •  saved as you change them");
         Closed += (_, _) => EncounterBotService.Save();
     }
 
     private static TextBlock Header(string text)
     {
-        var h = Skin.H2(text, Skin.Gold);
+        var h = Skin.H2(text);
         h.Margin = new Thickness(0, 16, 0, 2);
         return h;
     }
@@ -80,7 +81,7 @@ public sealed class EncounterBotSettingsWindow : Window
         body.Children.Add(Header(title));
         var panel = new StackPanel { Spacing = 4 };
         AddObject(panel, settings, 0);
-        body.Children.Add(new Border { Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), Child = panel });
+        body.Children.Add(new Border { Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), Child = panel });
     }
 
     private static void AddObject(StackPanel panel, object obj, int depth)

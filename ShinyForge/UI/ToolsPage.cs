@@ -7,71 +7,57 @@ using ShinyForge.Services;
 
 namespace ShinyForge.UI;
 
-/// <summary>Every outside program ShinyForge uses on this OS (installed / missing / update available), with install and update buttons.</summary>
-public sealed class ToolsWindow : Window
+/// <summary>Tools &amp; Updates (a sidebar page): ShinyForge's own version, the updates waiting, and every outside program it uses.</summary>
+public sealed class ToolsPage : UserControl
 {
-    private readonly StackPanel _list = new() { Spacing = 8, Margin = new Thickness(20, 10, 20, 10) };
-    private readonly TextBlock _status = Skin.T("", 13, Skin.Muted, wrap: false);
-    private readonly bool? _isSwitch;
+    private readonly StackPanel _list = new() { Spacing = 8 };
+    private readonly TextBlock _status = Skin.MutedText("");
+    /// <summary>Installs every update ShinyForge can install itself (greyed out when there's none).</summary>
+    private readonly FancyButton _updateAll = new("Install all updates", Skin.GlyphDownload, Skin.Accent);
+    private bool _opened;
 
-    public ToolsWindow(bool? isSwitch)
+    public ToolsPage()
     {
-        _isSwitch = isSwitch;
-        Title = "ShinyForge - Tools & Updates";
-        Icon = App.Icon;
-        Width = 880; Height = 700;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Skin.B(Skin.Bg);
-        var recheck = new FancyButton("Check for updates", Skin.GlyphSync, Skin.Accent);
+        var recheck = new FancyButton("Check for updates", Skin.GlyphSync, Skin.PanelHi);
         recheck.Click += async (_, _) =>
         {
             _status.Text = "Checking...";
             var found = await DependencyService.CheckUpdates();
             await DependencyService.ReadVersions();
-            Populate();
+            Changed();
             _status.Text = DependencyService.CheckSummary(found.Count);
         };
-        var installAll = new FancyButton("Install all missing", Skin.GlyphDownload, Skin.Accent);
-        installAll.Click += async (_, _) => { await InstallAll(this, _isSwitch, everything: true); Populate(); };
-        _updateAll.Click += async (_, _) => { await InstallAllUpdates(this); Populate(); _status.Text = DependencyService.CheckSummary(DependencyService.Updates.Count); };
-        _status.VerticalAlignment = VerticalAlignment.Center;
-        var bottom = new Border { Background = Skin.B(Skin.Panel), Padding = new Thickness(16, 10), Child = Skin.Row(recheck, installAll, _updateAll, _status) };
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        var title = Skin.Title("Tools & Updates");
-        title.Margin = new Thickness(20, 14, 0, 0);
-        DockPanel.SetDock(title, Dock.Top);
-        Content = new DockPanel { Children = { title, bottom, new ScrollViewer { Content = _list } } };
+        var installAll = new FancyButton("Install all missing", Skin.GlyphDownload, Skin.PanelHi);
+        installAll.Click += async (_, _) => { await InstallAll(this, null, everything: true); Changed(); };
+        _updateAll.Click += async (_, _) => { await InstallAllUpdates(this); Changed(); _status.Text = DependencyService.CheckSummary(DependencyService.Updates.Count); };
+        var root = new StackPanel { Margin = new Thickness(32, 26, 32, 30), Spacing = 4, MaxWidth = 1000, HorizontalAlignment = HorizontalAlignment.Left };
+        root.Children.Add(Skin.PageHeader("Tools & Updates", _status, recheck, installAll, _updateAll));
+        root.Children.Add(_list);
+        Content = new ScrollViewer { Content = root };
         Populate();
         // the installed versions (some programs are asked, which takes a moment): filled in when known
-        Opened += async (_, _) =>
+        AttachedToVisualTree += async (_, _) =>
         {
+            if (_opened) return;
+            _opened = true;
+            _status.Text = "The programs ShinyForge uses, and updates for them and for ShinyForge.";
             await DependencyService.ReadVersions();
             Populate();
             // the last check is more than 10 minutes old (or never ran): ask again, so a release made since start shows
             if (!DependencyService.CheckIsOlderThan(TimeSpan.FromMinutes(10))) return;
             _status.Text = "Checking for updates...";
             var found = await DependencyService.CheckUpdates();
-            Populate();
+            Changed();
             _status.Text = DependencyService.CheckSummary(found.Count);
         };
     }
 
-    private Border RowPanel(Color bg, string glyph, Color glyphColor, string name, string detail, Control? button)
+    /// <summary>Redraws the list, and the update banner and sidebar count follow.</summary>
+    private void Changed()
     {
-        var text = new StackPanel { Spacing = 2, Children = { Skin.H2(name), Skin.Small(detail) } };
-        var dock = new DockPanel();
-        if (button != null) { DockPanel.SetDock(button, Dock.Right); button.VerticalAlignment = VerticalAlignment.Center; dock.Children.Add(button); }
-        var icon = Skin.T(glyph, 20, glyphColor, wrap: false);
-        icon.Width = 34;
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(icon, Dock.Left);
-        dock.Children.Add(icon);
-        dock.Children.Add(text);
-        return new Border { Background = Skin.B(bg), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), Child = dock };
+        Populate();
+        (Dialogs.Owner(this) as MainWindow)?.RefreshUpdates();
     }
-
-    /// <summary>Installs every update ShinyForge can install itself (greyed out when there's none).</summary>
-    private readonly FancyButton _updateAll = new("Install all updates", Skin.GlyphDownload, Skin.Accent);
 
     /// <summary>Confirms the list, then runs every update one after the other and shows what happened to each.</summary>
     public static async Task InstallAllUpdates(Control? owner)
@@ -95,20 +81,29 @@ public sealed class ToolsWindow : Window
     {
         _list.Children.Clear();
         _updateAll.IsEnabled = DependencyService.InstallableUpdates.Count > 0;
+
+        _list.Children.Add(Skin.Section("ShinyForge", 14));
         var latest = AppUpdateService.Latest;
-        var check = new FancyButton("Check now", Skin.GlyphSync, Skin.Accent) { Height = 34 };
-        check.Click += async (_, _) => { if (Owner is MainWindow main) await main.CheckAppUpdate(quiet: false); Populate(); };
-        _list.Children.Add(RowPanel(Color.FromRgb(36, 30, 70), Skin.GlyphSparkle, Skin.Gold,
-            $"ShinyForge {AppInfo.Display} for {OsInfo.Name}   —   " + (latest == null ? "installed" : latest.IsNewer ? $"{latest.VersionText} available" : "up to date"),
+        var check = new FancyButton("Check now", Skin.GlyphSync, Skin.PanelHi);
+        check.Click += async (_, _) => { if (Dialogs.Owner(this) is MainWindow main) await main.CheckAppUpdate(quiet: false); Populate(); };
+        _list.Children.Add(Skin.ListRow(Skin.GlyphSparkle, Skin.Gold,
+            $"ShinyForge {AppInfo.Display} for {OsInfo.Name}  •  " + (latest == null ? "installed" : latest.IsNewer ? $"{latest.VersionText} available" : "up to date"),
             "New versions are published on GitHub: " + AppInfo.ReleasesUrl, check));
-        var open = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi) { Height = 34 };
-        open.Click += (_, _) => OpenBackupFolder();
-        _list.Children.Add(RowPanel(Color.FromRgb(24, 40, 60), Skin.GlyphTools, Skin.Accent, "Backup Tools folder",
-            "Anything not installed on this computer is looked for here (sub-folders too).\n" + AppPaths.BackupToolsDir, open));
-        foreach (var d in DependencyService.All.Where(d => _isSwitch is null || (_isSwitch.Value ? d.ForSwitch : d.For3DS)))
+
+        foreach (var d in DependencyService.All) DependencyService.Refresh(d); // keeps "update available" for tools the last check found a newer version of
+        var updates = DependencyService.Updates;
+        if (updates.Count > 0)
         {
-            DependencyService.Refresh(d); // keeps "update available" for tools the last check found a newer version of
-            var update = DependencyService.UpdateFor(d);
+            _list.Children.Add(Skin.Section($"Updates waiting ({updates.Count})"));
+            foreach (var u in updates)
+                _list.Children.Add(Skin.ListRow(Skin.GlyphDownload, Skin.Warn, u.Item, u.Message, u.Apply != null ? UpdateButton(u) : null));
+        }
+
+        _list.Children.Add(Skin.Section("Programs"));
+        // missing ones first, then the ones with a problem
+        foreach (var d in DependencyService.All.Where(d => DependencyService.UpdateFor(d) == null)
+                     .OrderBy(d => d.State == DepState.Missing ? 0 : DependencyService.CheckedFor(d)?.Problem != null ? 1 : 2))
+        {
             var problem = d.State == DepState.Ok && DependencyService.CheckedFor(d)?.Problem != null;
             var (glyph, color) = d.State switch
             {
@@ -116,28 +111,29 @@ public sealed class ToolsWindow : Window
                 DepState.UpdateAvailable => (Skin.GlyphDownload, Skin.Warn),
                 _ => (Skin.GlyphWarn, Skin.Bad),
             };
-            var state = DependencyService.StateText(d);
             FancyButton? install = null;
             if (d.State == DepState.Missing)
             {
-                install = new FancyButton("Install", Skin.GlyphDownload, Skin.Accent) { Height = 34 };
+                install = new FancyButton("Install", Skin.GlyphDownload, Skin.Accent);
                 var dep = d;
-                install.Click += async (_, _) => { await AskInstall(this, dep); Populate(); };
+                install.Click += async (_, _) => { await AskInstall(this, dep); Changed(); };
             }
-            else if (update?.Apply != null) install = UpdateButton(update);
-            _list.Children.Add(RowPanel(update != null ? Color.FromRgb(50, 40, 12) : Skin.Panel, glyph, color,
-                $"{d.Name}{(d.Path != null && d.Version != null ? "  " + d.Version : "")}   —   {state}",
-                update != null ? update.Message : d.Purpose + (d.State == DepState.Ok ? "\n" + DependencyService.CheckLine(d) : ""), install));
+            _list.Children.Add(Skin.ListRow(glyph, color,
+                $"{d.Name}{(d.Path != null && d.Version != null ? "  " + d.Version : "")}  •  {DependencyService.StateText(d)}",
+                d.Purpose + (d.State == DepState.Ok ? "\n" + DependencyService.CheckLine(d) : ""), install));
         }
-        // updates that aren't a tool on this computer (sys-botbase on the Switch, the PKHeX library, artwork...)
-        foreach (var u in DependencyService.Updates.Where(u => DependencyService.All.All(d => d.Name != u.Item)))
-            _list.Children.Add(RowPanel(Color.FromRgb(50, 40, 12), Skin.GlyphDownload, Skin.Warn, u.Item, u.Message, u.Apply != null ? UpdateButton(u) : null));
+
+        _list.Children.Add(Skin.Section("Backup Tools folder"));
+        var open = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
+        open.Click += (_, _) => OpenBackupFolder();
+        _list.Children.Add(Skin.ListRow(Skin.GlyphFolder, Skin.Accent, AppPaths.BackupToolsDir,
+            "Anything not installed on this computer is looked for here (sub-folders too).", open));
     }
 
     /// <summary>"Update" for one item: runs it, then redraws the list with the tool's new version (or the error).</summary>
     private FancyButton UpdateButton(DependencyService.UpdateInfo u)
     {
-        var apply = new FancyButton("Update", Skin.GlyphDownload, Skin.Accent) { Height = 34 };
+        var apply = new FancyButton("Update", Skin.GlyphDownload, Skin.Accent);
         apply.Click += async (_, _) =>
         {
             apply.IsEnabled = false;
@@ -145,7 +141,7 @@ public sealed class ToolsWindow : Window
             try
             {
                 var msg = await DependencyService.ApplyUpdate(u, s => Dialogs.Ui(() => _status.Text = s));
-                Populate();
+                Changed();
                 _status.Text = msg;
             }
             catch (Exception ex) { _status.Text = ex.Message; apply.IsEnabled = true; }

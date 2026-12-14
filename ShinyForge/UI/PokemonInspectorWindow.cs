@@ -126,7 +126,7 @@ public sealed class PokemonInspectorWindow : Window
         _log.Height = 260;
         var right = new Border
         {
-            Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 16, 16, 16),
+            Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 16, 16, 16),
             Child = new ScrollViewer { Content = _report },
         };
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
@@ -134,6 +134,7 @@ public sealed class PokemonInspectorWindow : Window
         root.Children.Add(new ScrollViewer { Content = left });
         root.Children.Add(right);
         Content = root;
+        Skin.Frame(this, Skin.GlyphInfo, "Pokémon inspector", "Everything about a Pokémon - traded in and given back unchanged, or opened from a file.");
         _report.Children.Add(Skin.MutedText("Trade a Pokémon to ShinyForge (Start) or open a PKHeX file - its report shows here: legal or not, form, size, IVs, origin, ribbons and more."));
 
         _game.SelectionChanged += (_, _) => Refill();

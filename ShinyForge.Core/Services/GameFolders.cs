@@ -78,7 +78,7 @@ public static class GameFolders
                     "  Received Pokemon    what players traded to the trade bot\r\n" +
                     "  Inspected Pokemon   what the Pokemon inspector looked at (reports in Reports)\r\n" +
                     "  Pokedex trade       the Pokedex trade's progress\r\n" +
-                    "  Recordings          Record Gameplay (unless you chose another folder on the game page)\r\n" +
+                    "  Recordings          the Record tab (unless you chose another folder there)\r\n" +
                     "  Shiny clips         the clips saved when a hunt finds a shiny\r\n" +
                     "  Collection tracker  the game's Pokedex tracker spreadsheet, if you have one\r\n\r\n" +
                     "Which save goes in 'Save files':\r\n" +

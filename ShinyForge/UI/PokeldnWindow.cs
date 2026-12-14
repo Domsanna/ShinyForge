@@ -41,30 +41,20 @@ public sealed class PokeldnWindow : Window
         Width = 880; Height = 740;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Skin.B(Skin.Bg);
-        var head = new Border
-        {
-            Background = Skin.B(Skin.Panel), Padding = new Thickness(18, 12),
-            Child = new StackPanel
-            {
-                Spacing = 6,
-                Children =
-                {
-                    Skin.Title("Wireless trades and Mystery Gift"),
-                    Skin.Small("Trade with and send Mystery Gifts to Pokémon games on a real Switch over local wireless - nothing is installed on the console.\n" +
+        var intro = Skin.Small("Trade with and send Mystery Gifts to Pokémon games on a real Switch over local wireless - nothing is installed on the console.\n" +
                                 "Powered by pokeldn (Decryptu, AGPL-3.0). Needs an ESP32-S3 board on a USB data cable and your Switch's prod.keys.\n" +
-                                "Games: FireRed/LeafGreen, Let's Go, Sword/Shield, BD/SP, Legends: Arceus, Scarlet/Violet, Legends: Z-A."),
-                },
-            },
-        };
-        var bottom = new Border { Background = Skin.B(Skin.Panel), Padding = new Thickness(14, 8), Child = new StackPanel { Spacing = 6, Children = { Skin.Wrap(_open, _fix, _flash, _keys, _recheck), _status } } };
+                                "Games: FireRed/LeafGreen, Let's Go, Sword/Shield, BD/SP, Legends: Arceus, Scarlet/Violet, Legends: Z-A.");
+        intro.Margin = new Thickness(20, 14, 20, 4);
+        var bottom = Skin.Bar(new StackPanel { Spacing = 6, Children = { Skin.Wrap(_open, _fix, _flash, _keys, _recheck), _status } });
         _recheck.Click += async (_, _) => await Check();
         _keys.Click += async (_, _) => await ChooseKeys();
         _open.Click += async (_, _) => { try { PokeldnService.Launch(); } catch (Exception ex) { await Dialogs.Info(this, ex.Message, "pokeldn"); } };
         _fix.Click += async (_, _) => await InstallEverything();
         _flash.Click += async (_, _) => await Flash();
-        DockPanel.SetDock(head, Dock.Top);
+        DockPanel.SetDock(intro, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
-        Content = new DockPanel { Children = { head, bottom, new ScrollViewer { Content = _rows } } };
+        Content = new DockPanel { Children = { intro, bottom, new ScrollViewer { Content = _rows } } };
+        Skin.Frame(this, Skin.GlyphWifi, "Wireless trades and Mystery Gift", "pokeldn, with an ESP32-S3 board");
         Opened += async (_, _) => await FirstRun();
     }
 
@@ -161,13 +151,13 @@ public sealed class PokeldnWindow : Window
 
     private void Row(Color c, string name, string detail)
     {
-        var icon = Skin.T(c == Skin.Good ? Skin.GlyphCheck : c == Skin.Muted ? Skin.GlyphInfo : Skin.GlyphWarn, 20, c, wrap: false);
+        var icon = Skin.Icon(c == Skin.Good ? Skin.GlyphCheck : c == Skin.Muted ? Skin.GlyphInfo : Skin.GlyphWarn, 18, c);
         icon.Width = 34;
         icon.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(icon, Dock.Left);
         _rows.Children.Add(new Border
         {
-            Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10),
+            Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10),
             Child = new DockPanel { Children = { icon, new StackPanel { Spacing = 2, Children = { Skin.H2(name), Skin.Small(detail) } } } },
         });
     }

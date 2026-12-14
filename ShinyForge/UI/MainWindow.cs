@@ -13,14 +13,24 @@ namespace ShinyForge.UI;
 public sealed class MainWindow : Window
 {
     private readonly ContentControl _content = new();
-    private readonly TextBlock _crumb = Skin.T("", 13, Skin.Muted, wrap: false);
-    private readonly FancyButton _back = new("Back", Skin.GlyphBack, Skin.PanelHi) { IsVisible = false };
+    private readonly TextBlock _crumb = Skin.T("", 14, Skin.Text, FontWeight.SemiBold, false);
+    private readonly FancyButton _back = new("Back", Skin.GlyphBack, Skin.PanelHi) { Height = 30 };
+    private readonly Border _topBar = new() { IsVisible = false };
     private readonly TextBlock _status = Skin.T("Ready.", 11.5, Skin.Muted, wrap: false);
     private readonly TextBlock _health = Skin.T("● Checking...", 11.5, Skin.Muted, wrap: false);
     private readonly Border _banner = new() { IsVisible = false, Padding = new Thickness(16, 8) };
     private readonly Stack<(Func<Control> Factory, string Crumb)> _history = new();
+    private readonly NavItem _navHome = new(Skin.GlyphHome, "Home"), _navGames = new(Skin.GlyphGame, "Games"),
+        _navAchievements = new(Skin.GlyphStar, "Achievements"), _navTools = new(Skin.GlyphTools, "Tools & Updates"),
+        _navHunts = new(Skin.GlyphSparkle, "Hunts"), _navSettings = new(Skin.GlyphSettings, "Settings");
+    private readonly Border _runningBox = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Margin = new Thickness(0, 10, 0, 0), Cursor = new Cursor(StandardCursorType.Hand) };
+    private readonly TextBlock _runningText = Skin.T("", 12, Skin.Good);
     private bool? _isSwitch;
-    private bool _askingSwitchIp, _closeConfirmed;
+    private bool _askingSwitchIp, _closeConfirmed, _requirementsChecked;
+
+    /// <summary>What ran at the last look (every few seconds) - the sidebar and the Home page show it.</summary>
+    public RunningNow LastRunning { get; private set; } = RunningNow.Nothing;
+    public event Action<RunningNow>? RunningUpdated;
 
     public MainWindow()
     {
@@ -32,74 +42,90 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
 
-        // ---- header
-        var logo = new Image { Width = 42, Height = 42, Source = App.LoadBitmap(Path.Combine(AppPaths.AssetsDir, "ShinyForge.png")) };
-        _back.Click += (_, _) => GoBack();
-        // the page's name takes the room the buttons on the right leave, and ends in "..." on a narrow window instead of
-        // running under them
-        var name = Skin.T("ShinyForge", 22, Skin.Text, FontWeight.Bold, false);
-        var left = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
-        foreach (var c in new Control[] { logo, name, _back })
-        {
-            c.Margin = new Thickness(0, 0, 14, 0);
-            c.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(c, Dock.Left);
-            left.Children.Add(c);
-        }
-        left.Children.Add(_crumb);
-        _crumb.VerticalAlignment = VerticalAlignment.Center;
-        _crumb.TextWrapping = TextWrapping.NoWrap;
-        _crumb.TextTrimming = TextTrimming.CharacterEllipsis;
-        var guide = new FancyButton("Guide", Skin.GlyphHelp, Skin.PanelHi);
-        guide.Click += async (_, _) => await OpenUserGuide();
-        var stats = new FancyButton("Hunts", Skin.GlyphInfo, Skin.PanelHi);
-        stats.Click += (_, _) => new HuntProfilesWindow().Show(this);
-        var living = new FancyButton("DexTracker", Skin.GlyphSparkle, Skin.Accent2);
+        // ---- sidebar: the program's sections; the things that open their own window sit with them
+        var logo = new Image { Width = 32, Height = 32, Source = App.LoadBitmap(Path.Combine(AppPaths.AssetsDir, "ShinyForge.png")) };
+        var name = Skin.T("ShinyForge", 17, Skin.Text, FontWeight.Bold, false);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(6, 2, 0, 18), Children = { logo, name } };
+        _navHunts.Click += ShowHunts;
+        var dex = new NavItem(Skin.GlyphLibrary, "DexTracker");
         // on a game's page: that game's save and Pokédex; elsewhere the National Dex
-        living.Click += async (_, _) =>
+        dex.Click += async () =>
         {
             if (CurrentPage is GamePage gp) await gp.OpenDexTrackerForGame();
             else await OpenDexTracker(this, null);
         };
-        var trophies = new FancyButton("Achievements", Skin.GlyphStar, Skin.PanelHi);
-        trophies.Click += (_, _) => Navigate(() => new AchievementsView(), "Achievements");
-        var tools = new FancyButton("Tools & Updates", Skin.GlyphTools, Skin.PanelHi);
-        tools.Click += async (_, _) => { await new ToolsWindow(_isSwitch).ShowDialog(this); RefreshUpdateBanner(); };
-        var settings = new FancyButton("Settings", Skin.GlyphSettings, Skin.PanelHi);
-        settings.Click += async (_, _) => await new SettingsWindow().ShowDialog(this);
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { guide, stats, living, trophies, tools, settings } };
-        var header = new Border
+        var guide = new NavItem(Skin.GlyphHelp, "Guide");
+        guide.Click += async () => await OpenUserGuide();
+        _navSettings.Click += ShowSettings;
+        _navHome.Click += ShowHome;
+        _navGames.Click += ShowGames;
+        _navAchievements.Click += () => ShowSection(_navAchievements, () => new AchievementsView(), "Achievements");
+        _navTools.Click += ShowTools;
+        _runningBox.Child = _runningText;
+        _runningBox.PointerReleased += (_, _) => ShowHome();
+        var top = new StackPanel { Spacing = 2, Children = { brand, _navHome, _navGames, _navHunts, dex, _navAchievements } };
+        var bottom = new StackPanel { Spacing = 2, Children = { guide, _navTools, _navSettings, _runningBox } };
+        DockPanel.SetDock(top, Dock.Top);
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        var sidebar = new Border
         {
-            Background = Skin.B(Skin.Panel), Padding = new Thickness(16, 10), BorderBrush = Skin.B(Skin.Accent), BorderThickness = new Thickness(0, 0, 0, 3),
-            Child = new DockPanel { Children = { right, left } },
+            Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(10, 14), Width = 214, Child = new DockPanel { Children = { top, bottom } },
         };
-        DockPanel.SetDock(right, Dock.Right);
-        // a narrow window has no room for the name beside the logo (the buttons on the right need it)
-        header.LayoutUpdated += (_, _) => { var show = header.Bounds.Width >= 1180; if (name.IsVisible != show) name.IsVisible = show; };
+        // a narrow window shows the sidebar's icons only (the names become tips)
+        var navs = new[] { _navHome, _navGames, _navHunts, dex, _navAchievements, guide, _navTools, _navSettings };
+        sidebar.LayoutUpdated += (_, _) =>
+        {
+            var compact = Bounds.Width < 1180;
+            if (name.IsVisible != compact) return;
+            name.IsVisible = !compact;
+            sidebar.Width = compact ? 62 : 214;
+            sidebar.Padding = new Thickness(compact ? 8 : 10, 14);
+            brand.Margin = new Thickness(compact ? 5 : 6, 2, 0, 18);
+            _runningBox.IsVisible = !compact && LastRunning.Any;
+            foreach (var n in navs) n.Compact = compact;
+        };
+
+        // ---- top bar over a page you got to from another (a game from the games list): Back and where you are
+        _back.Click += (_, _) => GoBack();
+        _crumb.VerticalAlignment = VerticalAlignment.Center;
+        _crumb.TextTrimming = TextTrimming.CharacterEllipsis;
+        _crumb.Margin = new Thickness(14, 0, 0, 0);
+        DockPanel.SetDock(_back, Dock.Left);
+        _topBar.Background = Skin.B(Skin.Bg);
+        _topBar.BorderBrush = Skin.B(Skin.Border);
+        _topBar.BorderThickness = new Thickness(0, 0, 0, 1);
+        _topBar.Padding = new Thickness(16, 8);
+        _topBar.Child = new DockPanel { Children = { _back, _crumb } };
 
         // ---- status bar
         _health.Cursor = new Cursor(StandardCursorType.Hand);
-        _health.PointerReleased += async (_, _) => { await new HealthWindow().ShowDialog(this); UpdateHealthLabel(); };
+        _health.PointerReleased += (_, _) => ShowHealth();
         var mode = Skin.T($"v{AppInfo.Display}  •  {OsInfo.Name}  •  " + (AppPaths.IsPortable ? "Portable mode  •  data stored next to the program" : $"data in {AppPaths.DataDir}"), 11.5, Skin.Muted, wrap: false);
         var footerRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24, Children = { _health, mode } };
         DockPanel.SetDock(footerRight, Dock.Right);
-        var footer = new Border { Background = Skin.B(Skin.Panel), Padding = new Thickness(14, 5), Child = new DockPanel { Children = { footerRight, _status } } };
+        var footer = new Border { Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(14, 5), Child = new DockPanel { Children = { footerRight, _status } } };
 
-        var root = new DockPanel();
-        DockPanel.SetDock(header, Dock.Top);
+        var page = new DockPanel();
+        DockPanel.SetDock(_topBar, Dock.Top);
         DockPanel.SetDock(_banner, Dock.Top);
+        page.Children.Add(_banner);
+        page.Children.Add(_topBar);
+        page.Children.Add(_content);
+        var root = new DockPanel();
         DockPanel.SetDock(footer, Dock.Bottom);
-        root.Children.Add(header);
-        root.Children.Add(_banner);
+        DockPanel.SetDock(sidebar, Dock.Left);
         root.Children.Add(footer);
-        root.Children.Add(_content);
+        root.Children.Add(sidebar);
+        root.Children.Add(page);
         Content = root;
 
         // ---- safety checks for the whole program
         HealthMonitor.Updated += () => Dialogs.Ui(UpdateHealthLabel);
         HealthMonitor.Problem += item => Dialogs.Ui(() => OnHealthProblem(item));
         HuntService.SwitchUnreachable += msg => Dialogs.Ui(async () => await AskNewSwitchIp(msg));
-        Action updatesChanged = () => Dialogs.Ui(RefreshUpdateBanner);
+        Action updatesChanged = () => Dialogs.Ui(() => { RefreshUpdateBanner(); UpdateToolsBadge(); });
         DependencyService.UpdatesChanged += updatesChanged;
         Closed += (_, _) => DependencyService.UpdatesChanged -= updatesChanged;
         UpdateHealthLabel();
@@ -140,7 +166,8 @@ public sealed class MainWindow : Window
             Services.Achievements.RetroAchievements.StopWatching();
         };
 
-        Navigate(BuildPlatformPage, "", root: true);
+        ShowHome();
+        StartRunningWatch();
         Opened += async (_, _) =>
         {
             if (App.ScreenshotDir != null) return;
@@ -225,34 +252,53 @@ public sealed class MainWindow : Window
     }
 
     // ================================================================ navigation
-    private Control BuildPlatformPage()
+    /// <summary>The start page: what's running, your games, problems and updates.</summary>
+    public void ShowHome() => ShowSection(_navHome, () => new HomePage(this), "Home");
+
+    /// <summary>Every game (Switch and 3DS together).</summary>
+    public void ShowGames() => ShowSection(_navGames, () =>
     {
-        _isSwitch = null;
-        var p = new PlatformPage();
-        p.Chosen += async isSwitch =>
-        {
-            _isSwitch = isSwitch;
-            AppSettings.Current.LastPlatform = isSwitch ? "switch" : "3ds";
-            AppSettings.Current.Save();
-            await CheckPlatformRequirements();
-            // Each console section asks for the console's IP address first (once per run). Cancel still opens the games:
-            // recording, trackers and saves don't need the console on the network, and every feature that does asks again.
-            var ip = isSwitch ? await IpPrompt.GetOrAskSwitch(this) : await IpPrompt.GetOrAsk(this);
-            Navigate(() => BuildGamesPage(isSwitch), $"Nintendo {(isSwitch ? "Switch" : "3DS")}  ({(string.IsNullOrWhiteSpace(ip) ? "no IP yet" : ip)})");
-        };
+        var p = new GamesPage();
+        p.Chosen += OpenGame;
         return p;
+    }, "Games");
+
+    /// <summary>A game's page, opened from the games list (Back returns there) or from Home.</summary>
+    public void OpenGame(Game game)
+    {
+        var recent = AppSettings.Current.RecentGames;
+        recent.Remove(game.Id);
+        recent.Insert(0, game.Id);
+        if (recent.Count > 8) recent.RemoveRange(8, recent.Count - 8);
+        AppSettings.Current.Save();
+        if (_history.Count == 0 || CurrentPage is not GamesPage) ShowSection(_navGames, () => { var p = new GamesPage(); p.Chosen += OpenGame; return p; }, "Games", show: false);
+        Navigate(() => BuildGamePage(game), $"Games  ›  Pokémon {game.Title}");
     }
 
-    private Control BuildGamesPage(bool isSwitch)
+    public void ShowTools() => ShowSection(_navTools, () => new ToolsPage(), "Tools & Updates");
+
+    public void ShowSettings() => ShowSection(_navSettings, () => new SettingsPage(), "Settings");
+
+    public void ShowHunts() => ShowSection(_navHunts, () => new HuntsPage(), "Hunts");
+
+    /// <summary>The system check, over the page you're on (Back returns to it).</summary>
+    public void ShowHealth()
     {
-        _isSwitch = isSwitch;
-        var p = new GamesPage(isSwitch);
-        p.Chosen += game => Navigate(() => BuildGamePage(game), $"{(isSwitch ? "Nintendo Switch" : "Nintendo 3DS")}  ›  Pokémon {game.Title}");
-        return p;
+        if (CurrentPage is HealthPage) return;
+        Navigate(() => new HealthPage(), "System check");
+    }
+
+    /// <summary>After an install or an update check on Tools &amp; Updates: the update banner and the sidebar count follow.</summary>
+    public void RefreshUpdates()
+    {
+        RefreshUpdateBanner();
+        UpdateToolsBadge();
     }
 
     private Control BuildGamePage(Game game)
     {
+        _isSwitch = game.IsSwitch;
+        if (!_requirementsChecked) { _requirementsChecked = true; _ = CheckPlatformRequirements(); }
         var p = new GamePage(game);
         p.StatusMessage += SetStatus;
         return p;
@@ -268,9 +314,13 @@ public sealed class MainWindow : Window
         Topmost = false;
     }
 
-    public void Navigate(Func<Control> factory, string crumb, bool root = false)
+    /// <summary>Opens a page on top of the current one (Back returns).</summary>
+    public void Navigate(Func<Control> factory, string crumb) => _ = NavigateAsync(factory, crumb, root: false, show: true);
+
+    /// <summary>A sidebar section: starts a new history with its page.</summary>
+    private void ShowSection(NavItem item, Func<Control> factory, string crumb, bool show = true)
     {
-        _ = NavigateAsync(factory, crumb, root);
+        _ = NavigateAsync(factory, crumb, root: true, show, item);
     }
 
     /// <summary>Leaving a game's page stops its recording and its 3DS hunt: asks first when one runs.</summary>
@@ -287,12 +337,16 @@ public sealed class MainWindow : Window
         return what == null || await Dialogs.YesNo(this, what + " Continue?");
     }
 
-    private async Task NavigateAsync(Func<Control> factory, string crumb, bool root)
+    private async Task NavigateAsync(Func<Control> factory, string crumb, bool root, bool show, NavItem? section = null)
     {
-        if (!await MayLeavePage()) return;
-        if (root) _history.Clear();
+        if (show && !await MayLeavePage()) return;
+        if (root)
+        {
+            _history.Clear();
+            foreach (var n in new[] { _navHome, _navGames, _navHunts, _navAchievements, _navTools, _navSettings }) n.Selected = n == section;
+        }
         _history.Push((factory, crumb));
-        ShowPage(factory(), crumb);
+        if (show) ShowPage(factory(), crumb);
     }
 
     private async void GoBack()
@@ -307,10 +361,47 @@ public sealed class MainWindow : Window
     private void ShowPage(Control page, string crumb)
     {
         if (_content.Content is IDisposable old) old.Dispose();
+        if (page is not GamePage) _isSwitch = null;
         _content.Content = page;
         _crumb.Text = crumb;
-        _back.IsVisible = _history.Count > 1;
+        _topBar.IsVisible = _history.Count > 1;
     }
+
+    /// <summary>Looks every few seconds at what runs (off the window's thread) for the sidebar and the Home page.</summary>
+    private void StartRunningWatch()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        var looking = false;
+        void Look()
+        {
+            if (looking) return;
+            looking = true;
+            _ = Task.Run(() =>
+            {
+                RunningNow now;
+                try { now = RunningNow.Find(); }
+                catch (Exception ex) { AppPaths.Log("Running now: " + ex.Message); now = RunningNow.Nothing; }
+                Dialogs.Ui(() =>
+                {
+                    looking = false;
+                    LastRunning = now;
+                    var lines = now.Hunts.Select(h => $"● {h.Hunt.GameTitle}  •  {h.Encounters:N0}").Concat(now.Parts.Select(p => "● " + p)).ToList();
+                    _runningText.Text = string.Join("\n", lines.Take(3)) + (lines.Count > 3 ? $"\n+{lines.Count - 3} more" : "");
+                    _runningBox.Background = Skin.B(40, Skin.Good);
+                    _runningBox.IsVisible = now.Any && Bounds.Width >= 1180;
+                    ToolTip.SetTip(_runningBox, string.Join("\n", lines));
+                    RunningUpdated?.Invoke(now);
+                });
+            });
+        }
+        timer.Tick += (_, _) => Look();
+        timer.Start();
+        Closed += (_, _) => timer.Stop();
+        Look();
+    }
+
+    /// <summary>Tools &amp; Updates in the sidebar shows how many updates wait.</summary>
+    private void UpdateToolsBadge() => _navTools.Badge = DependencyService.Updates.Count;
 
     /// <summary>Opens the user guide (next to the program) in the default web browser.</summary>
     private async Task OpenUserGuide()
@@ -328,7 +419,7 @@ public sealed class MainWindow : Window
         {
             DependencyService.Refresh(dep);
             if (dep.State == DepState.Missing)
-                await ToolsWindow.AskInstall(this, dep);
+                await ToolsPage.AskInstall(this, dep);
         }
     }
 
@@ -344,7 +435,7 @@ public sealed class MainWindow : Window
                 "When ShinyForge starts it first looks for the programs it needs (FFmpeg, Python, pokeldn, esptool...) on this computer. " +
                 "Anything it can't find there, it looks for in this folder - so you can copy programs in by hand as a backup.\n\n" +
                 "You can open it any time from Tools & Updates.\n\nOpen the folder now?", "ShinyForge - Backup Tools folder"))
-            ToolsWindow.OpenBackupFolder();
+            ToolsPage.OpenBackupFolder();
     }
 
     /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates (and the tools' support files).</summary>
@@ -462,22 +553,22 @@ public sealed class MainWindow : Window
 
     private void ShowBanner(string text, bool health = false)
     {
+        UpdateToolsBadge();
         _bannerIsUpdates = !health;
         var close = Skin.T("✕", 16, Skin.Muted, wrap: false);
         close.Cursor = new Cursor(StandardCursorType.Hand);
         close.PointerReleased += (_, _) => _banner.IsVisible = false;
         var review = new FancyButton(health ? "Details" : "Review", health ? Skin.GlyphInfo : Skin.GlyphTools, Skin.Accent) { Height = 32 };
-        review.Click += async (_, _) =>
+        review.Click += (_, _) =>
         {
-            if (health) { await new HealthWindow().ShowDialog(this); UpdateHealthLabel(); return; }
-            await new ToolsWindow(_isSwitch).ShowDialog(this);
-            RefreshUpdateBanner();
+            if (health) { ShowHealth(); return; }
+            ShowTools();
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { review } };
         if (!health && DependencyService.All.Any(d => d.State == DepState.Missing && d.Wanted))
         {
             var installAll = new FancyButton("Install all", Skin.GlyphDownload, Skin.PanelHi) { Height = 32 };
-            installAll.Click += async (_, _) => { await ToolsWindow.InstallAll(this, _isSwitch, everything: false); RefreshUpdateBanner(); };
+            installAll.Click += async (_, _) => { await ToolsPage.InstallAll(this, _isSwitch, everything: false); RefreshUpdateBanner(); };
             buttons.Children.Add(installAll);
         }
         buttons.Children.Add(close);
@@ -486,7 +577,7 @@ public sealed class MainWindow : Window
         var msg = Skin.T("⚠  " + text, 13, Skin.Text, wrap: false);
         msg.TextTrimming = TextTrimming.CharacterEllipsis;
         msg.VerticalAlignment = VerticalAlignment.Center;
-        _banner.Background = Skin.B(health ? Color.FromRgb(80, 30, 30) : Color.FromRgb(60, 45, 10));
+        _banner.Background = Skin.B(health ? Color.FromRgb(64, 28, 34) : Color.FromRgb(56, 44, 18));
         _banner.Child = new DockPanel { Children = { buttons, msg } };
         ToolTip.SetTip(msg, text);
         _banner.IsVisible = true;

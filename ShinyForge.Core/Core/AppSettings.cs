@@ -84,7 +84,10 @@ public sealed class HuntOptions
 public sealed class AppSettings
 {
     public HuntOptions Hunt { get; set; } = new();
+    /// <summary>The games list's filter: "" = all, "switch", "3ds" (3DS and older handhelds) or "bot".</summary>
     public string LastPlatform { get; set; } = "";
+    /// <summary>The game pages opened last, newest first (the Home page's "Your games").</summary>
+    public List<string> RecentGames { get; set; } = new();
     public string SwitchIP { get; set; } = "";   // asked for the first time a Switch feature needs it
     public int SwitchPort { get; set; } = 6000;
     /// <summary>

@@ -50,13 +50,14 @@ public sealed class MgbaWindow : Window
                                "games apart by the ROM's header and reads the save beside each - it never changes your ROMs or saves. You bring your own ROMs."),
                     Head("ROMs folders"), _folders, Skin.Wrap(_choose, _openRoms), _roms,
                     Head($"Pokémon {game.Title} saves from mGBA"),
-                    Skin.Small("\"Use this save\" makes it this game's save for the Collection Tracker, DexTracker and the Pokémon HOME export. On the Switch, " +
+                    Skin.Small("\"Use this save\" makes it this game's save for its Collection tab, DexTracker and the Pokémon HOME export. On the Switch, " +
                                "open ftpd (or Checkpoint's FTP server) and read the saves over WiFi: the ROMs folders there are FullDex's " +
                                "(/switch/pokemon-ds-wide/roms), mGBA's own folder and /roms."),
                     _saves, Skin.Wrap(_useSave, _refresh, _openSave), Skin.Wrap(_switch), _status,
                 },
             },
         };
+        Skin.Frame(this, Skin.GlyphPlay, "mGBA", $"Pokémon {game.Title} on mGBA, and its saves");
 
         _choose.Click += async (_, _) => await ChooseFolder();
         _openRoms.Click += (_, _) =>

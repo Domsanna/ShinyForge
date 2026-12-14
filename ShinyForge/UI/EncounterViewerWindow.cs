@@ -49,23 +49,18 @@ public sealed class EncounterViewerWindow : Window
         _watch.IsCheckedChanged += (_, _) => { if (_watch.IsChecked == true) _timer.Start(); else _timer.Stop(); };
         _timer.Tick += async (_, _) => await ReadOnce(manual: false);
 
-        var top = new Border
-        {
-            Background = Skin.B(Skin.Panel), Padding = new Thickness(16, 10),
-            Child = new StackPanel
+        var top = Skin.Bar(new StackPanel
             {
                 Spacing = 6,
                 Children =
                 {
-                    Skin.H2("What you're encountering - read live from the game"),
                     _source,
                     Skin.Wrap(read, _save),
                     _watch,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { Skin.T("Sound alert on:", 13, Skin.Muted, wrap: false), _alertShiny, _alertForm, _alertSpecial } },
+                    new WrapPanel { ItemSpacing = 14, LineSpacing = 4, Children = { Skin.T("Sound alert on:", 13, Skin.Muted, wrap: false), _alertShiny, _alertForm, _alertSpecial } },
                     _state,
                 },
-            },
-        };
+            }, bottom: false);
         var main = new Grid { ColumnDefinitions = new ColumnDefinitions("64*,36*"), Margin = new Thickness(14, 10) };
         main.Children.Add(new ScrollViewer { Content = _now });
         var side = new StackPanel { Spacing = 6, Margin = new Thickness(14, 0, 0, 0), Children = { Skin.H2("This session"), _history } };
@@ -75,6 +70,7 @@ public sealed class EncounterViewerWindow : Window
         root.Children.Add(top);
         root.Children.Add(main);
         Content = root;
+        Skin.Frame(this, Skin.GlyphSparkle, "Encounter viewer", $"What you're encountering in Pokémon {game.Title}, read live from the game");
 
         Opened += async (_, _) =>
         {

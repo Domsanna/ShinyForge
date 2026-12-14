@@ -45,42 +45,28 @@ public sealed partial class GamePage : UserControl, IDisposable
         _gs = AppSettings.Current.For(game.Id);
         _healthKey = "game-" + game.Id;
 
-        var info = Skin.T(game.AutomationOnly
-                ? $"{game.PlatformLabel}\n\nSort your Pokémon HOME boxes automatically - with ShinyForge's HOME Box Sorter or Pokémon Automation's programs."
-                : $"{game.PlatformLabel}  •  Generation {game.Gen}\n\n" +
-                  (HuntService.OptionsFor(game).Count > 0 || Games3DS.All.Any(p => p.ShinyForgeId == game.Id) ? "★ Automatic shiny hunting available.\n" : "") +
-                  "Record gameplay in timed segments, keep your DexTracker Pokédex up to date, back up every Pokémon " +
-                  "from your save into a 'Pokemon Home' folder and get a Game Info report.", 13, Skin.Muted);
-        info.Margin = new Thickness(20, 24, 20, 0);
-        info.MaxWidth = 640;
-        info.HorizontalAlignment = HorizontalAlignment.Left;
-        // the description wraps into the room beside the game's tile (a narrow window used to cut it off)
-        var tile = new GameTile(game, large: true);
-        DockPanel.SetDock(tile, Dock.Left);
-        var header = new DockPanel { Margin = new Thickness(14, 4, 0, 0), Children = { tile, info } };
+        var header = BuildHeader();
         if (game.AutomationOnly)
         {
             Content = new ScrollViewer { Content = new StackPanel { Children = { header, BuildAutomationCards() } } };
             return;
         }
 
-        // the Python hunter (FireRed / LeafGreen) shows what it's doing right under the hunt controls
-        var hunterOutput = game.Bot == BotKind.FrlgSwitch;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions(hunterOutput ? "500,360,610" : "500,610"), Margin = new Thickness(10, 6, 10, 20) };
-        void Put(Control c, int col, int row) { Grid.SetColumn(c, col); Grid.SetRow(c, row); grid.Children.Add(c); }
-        Put(BuildHuntCard(), 0, 0);
-        Put(BuildRecordCard(), 1, 0);
-        if (hunterOutput)
-        {
-            var output = new Card(Skin.GlyphInfo, "Hunter output");
-            output.Body.Children.Add(new HunterOutputView { Height = 270 });
-            Put(output, 0, 1);
-            Grid.SetColumnSpan(output, 2);
-        }
-        var lastRow = hunterOutput ? 2 : 1;
-        Put(BuildTrackerCard(), 0, lastRow);
-        Put(BuildSaveCard(), 1, lastRow);
-        Content = new ScrollViewer { Content = new StackPanel { Children = { header, grid } } };
+        // one tab per feature; every tab is made now and kept (a recording or a hunt carries on while another tab shows)
+        var tabs = new PageTabs();
+        var hunt = BuildHuntCard();
+        if (game.Bot == BotKind.FrlgSwitch)   // the Python hunter shows what it's doing right under its controls
+            hunt.Body.Children.Add(Skin.Column(4, Skin.Section("Hunter output"), new HunterOutputView { Height = 300 }));
+        tabs.Add(Skin.GlyphSparkle, "Hunt", TabPage(hunt));
+        tabs.Add(Skin.GlyphRecord, "Record", TabPage(BuildRecordCard()));
+        tabs.Add(Skin.GlyphSheet, "Collection", TabPage(BuildTrackerCard()));
+        tabs.Add(Skin.GlyphSave, "Saves", TabPage(BuildSaveCard()));
+        if (BuildConsoleToolsCard() is { } tools) tabs.Add(Skin.GlyphTools, "Console tools", TabPage(tools));
+        tabs.Select(LastTab.TryGetValue(game.Id, out var last) ? last : 0);
+        tabs.Changed += i => LastTab[game.Id] = i;
+        _tabs = tabs;
+        DockPanel.SetDock(header, Dock.Top);
+        Content = new DockPanel { Children = { header, tabs } };
 
         _recorder.Status += s => Dialogs.Ui(() => _recStatus.Text = s);
         _recorder.Name = game.Title;
@@ -145,6 +131,93 @@ public sealed partial class GamePage : UserControl, IDisposable
         return items;
     }
 
+    // ================================================================ layout
+    /// <summary>The tab each game showed last (this run): coming back to a game opens the same tab.</summary>
+    private static readonly Dictionary<string, int> LastTab = new();
+    private PageTabs? _tabs;
+
+    /// <summary>Shows one of the page's tabs (0 = Hunt, 1 = Record, 2 = Collection, 3 = Saves, 4 = Console tools).</summary>
+    public void SelectTab(int index) => _tabs?.Select(index);
+
+    /// <summary>A tab's content: the feature's rows, scrolling on their own, at a readable width.</summary>
+    private static ScrollViewer TabPage(Control content) => new()
+    {
+        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        Content = new Border { Padding = new Thickness(28, 18, 28, 28), MaxWidth = 980, HorizontalAlignment = HorizontalAlignment.Left, Child = content },
+    };
+
+    /// <summary>The game's colours and cover Pokémon in a slim strip, its name, what it can do, and its Pokédex.</summary>
+    private Control BuildHeader()
+    {
+        var c1 = Skin.FromDrawing(_game.Color1);
+        var c2 = Skin.FromDrawing(_game.Color2);
+        var title = Skin.T("Pokémon " + _game.Title, 22, Colors.White, FontWeight.Bold, false);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var meta = _game.AutomationOnly ? $"{_game.PlatformLabel}  •  Sort your Pokémon HOME boxes automatically"
+            : $"{_game.PlatformLabel}  •  Generation {_game.Gen}" + (GameTile.HasBot(_game) ? "  •  Automatic shiny hunting" : "");
+        var text = new StackPanel
+        {
+            Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0),
+            Children = { title, Skin.T(meta, 12.5, Color.FromArgb(220, 255, 255, 255), wrap: false) },
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Height = 92 };
+        grid.Children.Add(text);
+        if (App.LoadBitmap(Path.Combine(AppPaths.ArtDir, $"{_game.Mascot}.png")) is { } art)
+        {
+            var image = new Image { Source = art, Height = 82, MaxWidth = 150, Stretch = Stretch.Uniform, Margin = new Thickness(0, 5, 14, 5), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(image, 1);
+            grid.Children.Add(image);
+        }
+        if (!_game.AutomationOnly)
+        {
+            var dex = new FancyButton("Open Pokédex", Skin.GlyphLibrary, Color.FromArgb(255, 20, 20, 28));
+            dex.Click += async (_, _) => await OpenDexTrackerForGame();
+            dex.VerticalAlignment = VerticalAlignment.Center;
+            dex.Margin = new Thickness(0, 0, 18, 0);
+            Grid.SetColumn(dex, 2);
+            grid.Children.Add(dex);
+        }
+        return new Border
+        {
+            Margin = new Thickness(24, 18, 24, 6), CornerRadius = new CornerRadius(10), ClipToBounds = true,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Skin.Darker(c1, .25), 0), new GradientStop(Skin.Darker(c2, .35), 1) },
+            },
+            Child = grid,
+        };
+    }
+
+    /// <summary>
+    /// The console's own tools for this game: sys-botbase, Pokémon Automation, the WiFi fix, the trade bot and the Pokémon
+    /// inspector (Switch); the 3DS controller and the inspector (3DS). Null = the game has none.
+    /// </summary>
+    private Card? BuildConsoleToolsCard()
+    {
+        var card = new Card(Skin.GlyphTools, "Console tools", plain: true);
+        if (_game.IsSwitch)
+        {
+            AddSwitchTools(card);
+            return card;
+        }
+        if (_game.Platform != Platform.N3DS && !Games3DS.All.Any(g => g.ShinyForgeId == _game.Id)) return null;
+        var pad = new FancyButton("Open", "", Skin.PanelHi);
+        pad.Click += async (_, _) =>
+        {
+            if (await IpPrompt.GetChecked3DS(this) is { } ip) new ThreeDSControllerWindow(ip).Show(Dialogs.Owner(this)!);
+        };
+        card.Body.Children.Add(Skin.ListRow(Skin.GlyphGame, Skin.Accent, "3DS controller", "Play the 3DS from this computer and set up ShinyForge Link on its SD card.", pad));
+        // Ultra Sun / Ultra Moon: see everything about a Pokémon another 3DS offers on a Link Trade (read through ShinyForge Link)
+        if (Services.EventTrade.TradeGames.FromGameId(_game.Id) is { } v && Services.EventTrade.TradeGames.For(v).Link)
+        {
+            var inspect = new FancyButton("Open", "", Skin.PanelHi);
+            inspect.Click += (_, _) => PokemonInspectorWindow.ShowFor(this, _game.Id);
+            card.Body.Children.Add(Skin.ListRow(Skin.GlyphInfo, Skin.Accent, "Pokémon inspector", "See everything about a Pokémon offered in a Link Trade, through ShinyForge Link.", inspect));
+        }
+        return card;
+    }
+
     // ================================================================ helpers
     private static TextBlock Info(string t, Color? c = null) { var b = Skin.T(t, 13, c ?? Skin.Muted); b.Margin = new Thickness(0, 4); return b; }
     private void Status(string s) => Dialogs.Ui(() => StatusMessage?.Invoke(s)); // the bots and the recorder report from their own threads
@@ -178,7 +251,7 @@ public sealed partial class GamePage : UserControl, IDisposable
         if (dep == null) return true; // not a tool on this OS
         DependencyService.Refresh(dep);
         if (dep.State != DepState.Missing) return true;
-        await ToolsWindow.AskInstall(this, dep);
+        await ToolsPage.AskInstall(this, dep);
         DependencyService.Refresh(dep);
         return dep.State != DepState.Missing;
     }

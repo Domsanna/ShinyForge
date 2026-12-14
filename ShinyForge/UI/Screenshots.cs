@@ -23,10 +23,10 @@ public static class Screenshots
         {
             var main = App.MainWindow!;
             await Settle(2500);
-            await Snap(main, Path.Combine(dir, "1_platform.png"), log);
-            main.Navigate(() => new GamesPage(true), "Nintendo Switch");
+            await Snap(main, Path.Combine(dir, "1_home.png"), log);
+            main.ShowGames();
             await Settle(1500);
-            await Snap(main, Path.Combine(dir, "2_games_switch.png"), log);
+            await Snap(main, Path.Combine(dir, "2_games.png"), log);
             foreach (var id in new[] { "sw_frlg_lg", "sw_shield", "3ds_umoon", "sw_violet", "sw_pla", "nds_black", "gba_emerald", "gbc_crystal", "gb_red" })
             {
                 var game = GameCatalog.Get(id);
@@ -34,12 +34,45 @@ public static class Screenshots
                 await Settle(3000);
                 await Snap(main, Path.Combine(dir, $"3_game_{id}.png"), log);
             }
+            // every tab of a Switch game and of a 3DS game
+            foreach (var id in new[] { "sw_shield", "3ds_umoon" })
+            {
+                var game = GameCatalog.Get(id);
+                var page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                for (var t = 1; t <= 4; t++)
+                {
+                    page.SelectTab(t);
+                    await Settle(1200);
+                    await Snap(main, Path.Combine(dir, $"3_game_{id}_tab{t}.png"), log);
+                }
+                page.SelectTab(0);
+            }
             main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "3_game_home.png"), log);
             main.Navigate(() => new AchievementsView(), "Achievements");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements.png"), log);
+            // the sidebar pages: Tools & Updates, every Settings section, Hunts and the system check
+            main.ShowTools();
+            await Settle(2500);
+            await Snap(main, Path.Combine(dir, "5_tools.png"), log);
+            var settings = new SettingsPage();
+            main.Navigate(() => settings, "Settings");
+            for (var i = 0; i < settings.SectionCount; i++)
+            {
+                settings.Select(i);
+                await Settle(800);
+                await Snap(main, Path.Combine(dir, $"5_settings_{i + 1}.png"), log);
+            }
+            settings.Select(0);
+            main.ShowHunts();
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "5_hunts.png"), log);
+            main.ShowHealth();
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "5_health.png"), log);
             main.Navigate(() => new AchievementsView(selectGame: "nds_black"), "Achievements");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements_retro.png"), log);
@@ -58,9 +91,24 @@ public static class Screenshots
             main.Navigate(() => new AchievementsView(), "Achievements");
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "4_achievements_smallest.png"), log);
-            main.Navigate(() => new GamesPage(false), "Nintendo 3DS");
+            main.ShowGames();
             await Settle(1500);
-            await Snap(main, Path.Combine(dir, "2_games_3ds_smallest.png"), log);
+            await Snap(main, Path.Combine(dir, "2_games_smallest.png"), log);
+            main.ShowTools();
+            await Settle(2000);
+            await Snap(main, Path.Combine(dir, "5_tools_smallest.png"), log);
+            main.ShowSettings();
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "5_settings_smallest.png"), log);
+            main.ShowHunts();
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "5_hunts_smallest.png"), log);
+            main.ShowHealth();
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "5_health_smallest.png"), log);
+            main.ShowHome();
+            await Settle(1500);
+            await Snap(main, Path.Combine(dir, "1_home_smallest.png"), log);
             (main.Width, main.Height) = (w0, h0);
             await Window(new HomeSorterWindow(), Path.Combine(dir, "6_home_sorter.png"), log, 2000);
             await Window(new EventTradeWindow("sw_violet"), Path.Combine(dir, "6_event_trade.png"), log, 4000);
@@ -75,12 +123,8 @@ public static class Screenshots
             await Window(new MgbaWindow(GameCatalog.Get("gbc_crystal"), _ => { }), Path.Combine(dir, "6_mgba.png"), log, 3000);
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);
             await Window(new ThreeDSControllerWindow("127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
-            await Window(new SettingsWindow(), Path.Combine(dir, "5_settings.png"), log);
-            await Window(new ToolsWindow(true), Path.Combine(dir, "5_tools.png"), log);
             await Window(new HuntOptionsWindow(GameCatalog.Get("sw_frlg_lg"), true), Path.Combine(dir, "5_hunt_options.png"), log);
             await Window(new HuntStatsWindow(), Path.Combine(dir, "5_hunt_stats.png"), log, 2000);
-            await Window(new HuntProfilesWindow(), Path.Combine(dir, "5_hunt_profiles.png"), log, 2000);
-            await Window(new HealthWindow(), Path.Combine(dir, "5_health.png"), log);
             await Window(new BackupsWindow(), Path.Combine(dir, "5_backups.png"), log);
             await Window(new PokeldnWindow(), Path.Combine(dir, "5_pokeldn.png"), log, 8000);
             await Window(new EncounterViewerWindow(GameCatalog.Get("sw_sword"), () => new DemoEncounters()), Path.Combine(dir, "6_encounter_viewer.png"), log, 2500);

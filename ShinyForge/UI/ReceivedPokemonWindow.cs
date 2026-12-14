@@ -96,7 +96,7 @@ public sealed class ReceivedPokemonWindow : Window
         left.Children.Add(_list);
         var right = new Border
         {
-            Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 16, 16, 16),
+            Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 16, 16, 16),
             Child = new ScrollViewer { Content = _details },
         };
         var root = new Grid { ColumnDefinitions = new ColumnDefinitions("380,*") };
@@ -104,6 +104,7 @@ public sealed class ReceivedPokemonWindow : Window
         root.Children.Add(left);
         root.Children.Add(right);
         Content = root;
+        Skin.Frame(this, Skin.GlyphFolder, "Received Pokémon", "The Pokémon the trade bot received, with their reports.");
 
         Action<string> saved = f => Dialogs.Ui(() => { Reload(); Select(f); });
         ReceivedPokemon.Saved += saved;

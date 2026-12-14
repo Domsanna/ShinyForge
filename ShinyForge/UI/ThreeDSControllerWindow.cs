@@ -64,6 +64,7 @@ public sealed class ThreeDSControllerWindow : Window
         Grid.SetColumn(right, 1);
         grid.Children.Add(right);
         Content = grid;
+        Skin.Frame(this, Skin.GlyphGame, "3DS controller and tools", $"Talking to the 3DS at {host}");
 
         Opened += async (_, _) =>
         {
@@ -285,7 +286,7 @@ public sealed class ThreeDSControllerWindow : Window
         col.Children.Insert(0, Skin.H2(title));
         return new Border
         {
-            Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 8),
+            Background = Skin.B(Skin.Panel), BorderBrush = Skin.B(Skin.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 8),
             Child = col, Tag = "link",
         };
     }

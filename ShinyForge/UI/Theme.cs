@@ -1,33 +1,46 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace ShinyForge.UI;
 
-/// <summary>ShinyForge's dark look (the same colours as the Windows version) and small control helpers.</summary>
+/// <summary>
+/// ShinyForge's look: a calm dark palette, one icon font, flat buttons in a few kinds (see <see cref="FancyButton"/>)
+/// and small control helpers. Every screen takes its colours from here.
+/// </summary>
 public static class Skin
 {
-    public static readonly Color Bg = Color.FromRgb(14, 13, 22);
-    public static readonly Color Panel = Color.FromRgb(26, 24, 40);
-    public static readonly Color PanelHi = Color.FromRgb(36, 33, 56);
-    public static readonly Color Border = Color.FromRgb(58, 54, 88);
-    public static readonly Color Accent = Color.FromRgb(124, 58, 237);
-    public static readonly Color Accent2 = Color.FromRgb(24, 190, 200);
-    public static readonly Color Gold = Color.FromRgb(255, 214, 102);
-    public static readonly Color Text = Color.FromRgb(240, 238, 250);
-    public static readonly Color Muted = Color.FromRgb(160, 156, 190);
-    public static readonly Color Good = Color.FromRgb(52, 211, 153);
-    public static readonly Color Warn = Color.FromRgb(251, 191, 36);
-    public static readonly Color Bad = Color.FromRgb(248, 113, 113);
-    public static readonly Color StopRed = Color.FromRgb(150, 40, 60);
+    public static readonly Color Bg = Color.FromRgb(15, 15, 21);
+    public static readonly Color Panel = Color.FromRgb(23, 23, 32);
+    public static readonly Color PanelHi = Color.FromRgb(32, 32, 44);
+    public static readonly Color Border = Color.FromRgb(44, 44, 60);
+    public static readonly Color Accent = Color.FromRgb(124, 82, 245);
+    public static readonly Color Accent2 = Color.FromRgb(30, 170, 184);
+    public static readonly Color Gold = Color.FromRgb(240, 196, 84);
+    public static readonly Color Text = Color.FromRgb(236, 236, 244);
+    public static readonly Color Muted = Color.FromRgb(148, 148, 170);
+    public static readonly Color Good = Color.FromRgb(46, 184, 128);
+    public static readonly Color Warn = Color.FromRgb(234, 170, 46);
+    public static readonly Color Bad = Color.FromRgb(232, 96, 96);
+    public static readonly Color StopRed = Color.FromRgb(184, 52, 68);
 
-    // Unicode symbols present in the common system fonts of Windows, macOS and Linux (no icon font needed).
-    public const string GlyphBack = "←", GlyphSettings = "⚙", GlyphSparkle = "✦", GlyphRecord = "●", GlyphSheet = "▦",
-        GlyphSave = "▣", GlyphTools = "⚒", GlyphFolder = "▤", GlyphPlay = "▶", GlyphStop = "■", GlyphSync = "↻", GlyphInfo = "ℹ",
-        GlyphGame = "◉", GlyphCheck = "✔", GlyphWarn = "⚠", GlyphDownload = "↓", GlyphUsb = "⌁", GlyphWifi = "≋", GlyphHelp = "?",
-        GlyphStar = "★";
+    /// <summary>Windows' own icon font (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10): one style of icon everywhere.</summary>
+    public static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    // code points shared by both icon fonts
+    public const string GlyphBack = "\uE72B", GlyphSettings = "\uE713", GlyphSparkle = "\uF4A5", GlyphRecord = "\uE7C8", GlyphSheet = "\uE80A",
+        GlyphSave = "\uE74E", GlyphTools = "\uE90F", GlyphFolder = "\uE8B7", GlyphPlay = "\uE768", GlyphStop = "\uE71A", GlyphSync = "\uE895",
+        GlyphInfo = "\uE946", GlyphGame = "\uE7FC", GlyphCheck = "\uE73E", GlyphWarn = "\uE7BA", GlyphDownload = "\uE896", GlyphUsb = "\uE88E",
+        GlyphWifi = "\uE701", GlyphHelp = "\uE897", GlyphStar = "\uE734", GlyphHome = "\uE80F", GlyphLibrary = "\uE8F1", GlyphMore = "\uE712", GlyphBell = "\uEA8F";
+
+    /// <summary>An icon from <see cref="IconFont"/> (the Glyph... constants).</summary>
+    public static TextBlock Icon(string glyph, double size, Color color) => new()
+    {
+        Text = glyph, FontFamily = IconFont, FontSize = size, Foreground = B(color), VerticalAlignment = VerticalAlignment.Center,
+    };
 
     public static IBrush B(Color c) => new SolidColorBrush(c);
     public static IBrush B(byte a, Color c) => new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B));
@@ -45,10 +58,125 @@ public static class Skin
         TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
     };
 
-    public static TextBlock Title(string text) => T(text, 26, Text, FontWeight.Bold, false);
-    public static TextBlock H2(string text, Color? color = null) => T(text, 16, color ?? Text, FontWeight.SemiBold);
+    public static TextBlock Title(string text) => T(text, 24, Text, FontWeight.SemiBold, false);
+    public static TextBlock H2(string text, Color? color = null) => T(text, 15, color ?? Text, FontWeight.SemiBold);
     public static TextBlock Small(string text, Color? color = null) => T(text, 11.5, color ?? Muted);
     public static TextBlock MutedText(string text) => T(text, 13, Skin.Muted);
+
+    /// <summary>A row in a list: icon, a name with a line under it, and an optional button on the right.</summary>
+    public static Border ListRow(string glyph, Color iconColor, string name, string? detail, Control? button)
+    {
+        var dock = new DockPanel();
+        if (button != null) { DockPanel.SetDock(button, Dock.Right); button.VerticalAlignment = VerticalAlignment.Center; button.Margin = new Thickness(12, 0, 0, 0); dock.Children.Add(button); }
+        var icon = Icon(glyph, 16, iconColor);
+        icon.Width = 30;
+        DockPanel.SetDock(icon, Dock.Left);
+        dock.Children.Add(icon);
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { T(name, 13.5, Text, FontWeight.Medium) } };
+        if (detail != null) text.Children.Add(Small(detail));
+        dock.Children.Add(text);
+        return new Border
+        {
+            Background = B(Panel), BorderBrush = B(Border), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), Child = dock,
+        };
+    }
+
+    /// <summary>The top of a sidebar page: its title, a line under it, and the page's buttons on the right.</summary>
+    public static DockPanel PageHeader(string title, Control subtitle, params Control[] actions)
+    {
+        var dock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        if (actions.Length > 0)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+            foreach (var a in actions) row.Children.Add(a);
+            DockPanel.SetDock(row, Dock.Right);
+            dock.Children.Add(row);
+        }
+        dock.Children.Add(new StackPanel { Spacing = 4, Children = { Title(title), subtitle } });
+        return dock;
+    }
+
+    public static DockPanel PageHeader(string title, string subtitle, params Control[] actions) => PageHeader(title, MutedText(subtitle), actions);
+
+    /// <summary>A number with its name under it (hunting time, encounters...).</summary>
+    public static Border Stat(string name, TextBlock value)
+    {
+        value.FontSize = 18;
+        value.FontWeight = FontWeight.SemiBold;
+        value.Foreground = B(Text);
+        return new Border
+        {
+            Background = B(PanelHi), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10), MinWidth = 150,
+            Child = new StackPanel { Spacing = 2, Children = { value, Small(name) } },
+        };
+    }
+
+    /// <summary>
+    /// Every tool window starts the same way: a strip with its icon, its name and a line about it, over what the window
+    /// holds. Call it once the window's content is set.
+    /// </summary>
+    public static void Frame(Window w, string glyph, string title, string? subtitle = null)
+    {
+        w.Background = B(Bg);
+        var icon = new Border
+        {
+            Width = 38, Height = 38, CornerRadius = new CornerRadius(9), Background = B(45, Accent), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 14, 0), Child = Icon(glyph, 18, Accent),
+        };
+        ((Control)icon.Child).HorizontalAlignment = HorizontalAlignment.Center;
+        ((Control)icon.Child).VerticalAlignment = VerticalAlignment.Center;
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { T(title, 18, Text, FontWeight.SemiBold, false) } };
+        if (subtitle != null) text.Children.Add(Small(subtitle));
+        DockPanel.SetDock(icon, Dock.Left);
+        var head = new Border
+        {
+            Background = B(Panel), BorderBrush = B(Border), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 12),
+            Child = new DockPanel { Children = { icon, text } },
+        };
+        DockPanel.SetDock(head, Dock.Top);
+        var content = w.Content as Control;
+        w.Content = null;
+        var root = new DockPanel { Children = { head } };
+        if (content != null) root.Children.Add(content);
+        w.Content = root;
+    }
+
+    /// <summary>A window's row of buttons along its bottom edge (or, with <paramref name="bottom"/> false, under its top).</summary>
+    public static Border Bar(Control child, bool bottom = true) => new()
+    {
+        Background = B(Panel), BorderBrush = B(Border), BorderThickness = bottom ? new Thickness(0, 1, 0, 0) : new Thickness(0, 0, 0, 1),
+        Padding = new Thickness(16, 10), Child = child,
+    };
+
+    /// <summary>A small heading over a group of rows or buttons.</summary>
+    public static TextBlock Section(string text, double top = 22)
+    {
+        var t = T(text, 13, Muted, FontWeight.SemiBold, false);
+        t.Margin = new Thickness(0, top, 0, 4);
+        return t;
+    }
+
+    /// <summary>
+    /// A "More" button whose menu holds the given buttons (their click and enabled state): the actions you need now and then,
+    /// kept out of the way of the main ones. Buttons that are hidden are left out of the menu.
+    /// </summary>
+    public static FancyButton More(params FancyButton[] buttons)
+    {
+        var more = new FancyButton("More", GlyphMore, PanelHi);
+        more.Click += (_, _) =>
+        {
+            var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            foreach (var b in buttons.Where(b => b.IsVisible))
+            {
+                var item = new MenuItem { Header = b.Text, Icon = Icon(b.Glyph, 14, Muted), IsEnabled = b.IsEffectivelyEnabled };
+                item.Click += (_, _) => b.PerformClick();
+                menu.Items.Add(item);
+            }
+            menu.ShowAt(more);
+        };
+        return more;
+    }
 
     public static StackPanel Row(params Control[] items)
     {
@@ -179,11 +307,15 @@ public sealed class LogView : Border
     }
 }
 
-/// <summary>Rounded, hover-highlighted button with an optional symbol (the Windows version's FancyButton).</summary>
+/// <summary>
+/// ShinyForge's button: flat, with an optional icon. Its colour says what kind it is - <see cref="Skin.Accent"/> for the main
+/// action of a screen, <see cref="Skin.StopRed"/> for stop/delete, <see cref="Skin.PanelHi"/> for an ordinary (secondary)
+/// action, any other colour for a solid button of that colour.
+/// </summary>
 public sealed class FancyButton : Border
 {
-    private readonly TextBlock _glyph = new() { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White };
-    private readonly TextBlock _text = new() { FontSize = 13.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White };
+    private readonly TextBlock _glyph = new() { FontSize = 14, FontFamily = Skin.IconFont, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _text = new() { FontSize = 13, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private Color _color;
     private bool _hover, _down;
     public event EventHandler? Click;
@@ -194,11 +326,12 @@ public sealed class FancyButton : Border
         _glyph.Text = glyph;
         _glyph.IsVisible = glyph.Length > 0;
         _text.Text = text;
-        CornerRadius = new CornerRadius(8);
-        Padding = new Thickness(14, 0, 16, 0);
-        Height = 38;
+        CornerRadius = new CornerRadius(6);
+        BorderThickness = new Thickness(1);
+        Padding = new Thickness(12, 0, 14, 0);
+        Height = 34;
         Cursor = new Cursor(StandardCursorType.Hand);
-        Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Children = { _glyph, _text } };
+        Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _glyph, _text } };
         Focusable = true;
         Paint();
         PointerEntered += (_, _) => { _hover = true; Paint(); };
@@ -216,56 +349,68 @@ public sealed class FancyButton : Border
     }
 
     public string Text { get => _text.Text ?? ""; set => _text.Text = value; }
+    public string Glyph { get => _glyph.Text ?? ""; set { _glyph.Text = value; _glyph.IsVisible = value.Length > 0; } }
+
+    /// <summary>Does what a click does (the "More" menu's items).</summary>
+    public void PerformClick() { if (IsEffectivelyEnabled) Click?.Invoke(this, EventArgs.Empty); }
+
     public Color BaseColor { get => _color; set { _color = value; Paint(); } }
+
+    private bool Secondary => _color == Skin.PanelHi || _color == Skin.Panel;
 
     private void Paint()
     {
-        var c = !IsEnabled ? Color.FromRgb(70, 68, 90) : _down ? Skin.Darker(_color, .12) : _hover ? Skin.Lighter(_color, .22) : _color;
-        Background = new LinearGradientBrush
+        Color bg, border, fg;
+        if (!IsEnabled) (bg, border, fg) = (Skin.Panel, Skin.Border, Skin.Darker(Skin.Muted, .25));
+        else if (Secondary)
         {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-            GradientStops = { new GradientStop(Skin.Lighter(c, .14), 0), new GradientStop(c, 1) },
-        };
-        var fg = IsEnabled ? Brushes.White : Skin.B(Skin.Muted);
-        _text.Foreground = fg;
-        _glyph.Foreground = fg;
+            bg = _down ? Skin.Panel : _hover ? Skin.Lighter(Skin.PanelHi, .06) : Skin.PanelHi;
+            (border, fg) = (_hover ? Skin.Lighter(Skin.Border, .12) : Skin.Border, Skin.Text);
+        }
+        else
+        {
+            bg = _down ? Skin.Darker(_color, .12) : _hover ? Skin.Lighter(_color, .12) : _color;
+            (border, fg) = (bg, Colors.White);
+        }
+        Background = Skin.B(bg);
+        BorderBrush = Skin.B(border);
+        _text.Foreground = Skin.B(fg);
+        _glyph.Foreground = Skin.B(fg);
     }
 }
 
-/// <summary>A rounded panel with a coloured top line, symbol and title: one feature on the game screen.</summary>
+/// <summary>A panel with an icon and a title: one feature on a screen.</summary>
 public sealed class Card : Border
 {
     public StackPanel Body { get; } = new() { Spacing = 4 };
     public string Title { get; }
 
-    public Card(string glyph, string heading, Color? accent = null)
+    /// <param name="plain">No panel and no title: the card's rows straight on the page (a game page's tab).</param>
+    public Card(string glyph, string heading, Color? accent = null, bool plain = false)
     {
         Title = heading;
+        if (plain)
+        {
+            Body.Spacing = 6;
+            Child = Body;
+            return;
+        }
         var a = accent ?? Skin.Accent;
         Background = Skin.B(Skin.Panel);
         BorderBrush = Skin.B(Skin.Border);
-        BorderThickness = new Thickness(1.2);
-        CornerRadius = new CornerRadius(14);
-        Margin = new Thickness(8);
-        var bar = new Border
-        {
-            Height = 3, Margin = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(2),
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(a, 0), new GradientStop(Skin.Accent2, 1) },
-            },
-        };
+        BorderThickness = new Thickness(1);
+        CornerRadius = new CornerRadius(10);
+        Margin = new Thickness(6);
         var head = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(18, 14, 18, 8),
-            Children = { Skin.T(glyph, 18, a == Skin.Accent ? Skin.Gold : a, wrap: false), Skin.H2(heading) },
+            Children = { Skin.Icon(glyph, 16, a == Skin.Accent ? Skin.Gold : a), Skin.H2(heading) },
         };
         Child = new DockPanel
         {
             Children =
             {
-                new StackPanel { [DockPanel.DockProperty] = Dock.Top, Children = { bar, head } },
+                new StackPanel { [DockPanel.DockProperty] = Dock.Top, Children = { head } },
                 new ScrollViewer { Content = Body, Padding = new Thickness(18, 0, 18, 14), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled },
             },
         };

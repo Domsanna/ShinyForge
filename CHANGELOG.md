@@ -2,6 +2,28 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.0.0
+
+A new, cleaner look for the whole program. Everything ShinyForge did before still works the same way - it's only easier to find.
+
+### Changed
+- **New look.** A new dark colour scheme, flat buttons with clear icons, and the same spacing, headings and outlines everywhere.
+- **Sidebar.** Home, Games, Hunts, DexTracker, Achievements, Guide, Tools & Updates and Settings are always on the left. A green box at its bottom lists what's running (hunts with their encounter counts, recordings, bots). On a narrow window it shows only the icons.
+- **Home page.** ShinyForge starts on Home: what's running now, the games you opened last, and the system check and updates at a glance.
+- **One games list.** Switch and 3DS games are in one list with filters (All, Nintendo Switch, 3DS and older, With a bot) and a search box; the filter you chose is remembered. No more choosing a console first, and the console's IP address is asked only the first time something needs it.
+- **Tabbed game pages.** A slim header (name, console, generation, the game's Pokémon and **Open Pokédex**) over five tabs: **Hunt**, **Record**, **Collection**, **Saves** and **Console tools**. Each tab has one row of main buttons; the ones you need now and then (statistics, shiny clips, hunts, the encounter viewer...) are under **More**. A hunt or recording keeps running while you switch tabs, and each game remembers its last tab while ShinyForge is open.
+- **Console tools tab.** sys-botbase, Pokémon Automation, the WiFi fix, the trade bot and the Pokémon inspector (Switch), or the 3DS controller (3DS), each as a row saying what it does.
+- **Tools & Updates, Settings, Hunts and the system check are pages** in the main window instead of separate windows. Tools & Updates lists the updates waiting first, then the programs (missing ones at the top); the sidebar shows how many updates wait.
+- **Settings in sections, saved as you change them.** Consoles, Folders, Programs, Updates, Notifications, Backups, Shiny clips, Stream & phone and Portable copy. There's no Save button: every change is saved by itself (a typed box when you leave it or press Enter). Program and folder boxes have a Browse button.
+- **Hunts page.** Your hunts on the left (active, paused, finished) and the chosen one on the right with its hunting time, encounters and start date. From a game's Hunt tab it opens in its own window so the game keeps running.
+- **Every tool window matches.** The trade bot, HOME Box Sorter, encounter viewer, statistics, pokeldn, FullDex, mGBA, 3DS controller, inspector, backups and the others start with the same title strip and use the same button bars.
+- **User guide rewritten** for the new layout.
+
+### Fixed
+- The hunts list showed garbled characters ("â€¢" instead of "•", "PokÃ©mon").
+- The encounter viewer's sound-alert row was cut off on a small window.
+- Messages that pointed to the old page boxes ("Shiny Hunt card", "Pokémon HOME card") now name the right tab.
+
 ## 2.7.4
 
 ### Added
