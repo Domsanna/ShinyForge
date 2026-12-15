@@ -37,6 +37,7 @@ public sealed class HuntsPage : UserControl
     private readonly Dictionary<string, (int Count, int Shinies, DateTime At)> _encounterCache = new();
     private readonly Dictionary<string, (Border Box, TextBlock Name, TextBlock Line, TextBlock Right)> _rows = new();
     private string? _shownKey;
+    private Dictionary<string, string?> _huntedBy = new();   // game id → what hunts it now (made again each refresh)
     private string? _selected;
 
     public HuntsPage(string? gameId = null)
@@ -136,6 +137,7 @@ public sealed class HuntsPage : UserControl
     {
         var all = Ordered();
         if (_selected != null && all.All(p => p.Id != _selected)) _selected = all.FirstOrDefault()?.Id;
+        _huntedBy = all.Select(p => p.Game).OfType<Game>().DistinctBy(g => g.Id).ToDictionary(g => g.Id, HuntProfiles.HuntedBy);
         // the list is made again only when hunts come, go or change group; otherwise its texts are updated
         var key = string.Join("|", all.Select(p => p.Id + p.State));
         if (key != _shownKey)
@@ -187,13 +189,17 @@ public sealed class HuntsPage : UserControl
         var enc = Count(p);
         r.Name.Text = p.Name;
         r.Name.Foreground = Skin.B(p.State == HuntState.Finished && p.FoundSpecies.Length > 0 ? Skin.Gold : Skin.Text);
-        r.Line.Text = $"{p.GameTitle}  •  {(p.Target.Length > 0 ? p.Target : "any shiny")}  •  {enc.Count:N0} encounters";
+        var live = p.State == HuntState.Active && HuntedBy(p) != null;
+        r.Line.Text = (live ? "● hunting now  •  " : "") + $"{p.GameTitle}  •  {(p.Target.Length > 0 ? p.Target : "any shiny")}  •  {enc.Count:N0} encounters";
+        r.Line.Foreground = Skin.B(live ? Skin.Good : Skin.Muted);
         r.Right.Text = p.State == HuntState.Finished && p.FoundSpecies.Length > 0 ? "★ " + p.FoundSpecies : HuntProfiles.Format(p.Time);
         r.Right.Foreground = Skin.B(p.State == HuntState.Active ? Skin.Good : p.State == HuntState.Finished ? Skin.Gold : Skin.Muted);
         var sel = p.Id == _selected;
         r.Box.Background = Skin.B(sel ? Skin.PanelHi : Skin.Panel);
         r.Box.BorderBrush = Skin.B(sel ? Skin.Accent : Skin.Border);
     }
+
+    private string? HuntedBy(HuntProfile p) => p.GameId is { } id && _huntedBy.TryGetValue(id, out var by) ? by : null;
 
     private (int Count, int Shinies) Count(HuntProfile p)
     {
@@ -215,7 +221,8 @@ public sealed class HuntsPage : UserControl
         _timer.Text = p.TimerRunning ? "Stop timer" : "Start timer";
         _timer.IsEnabled = _plusOne.IsEnabled = _finish.IsEnabled = p.State != HuntState.Finished;
         // a game with a bot counts by itself even before its bot has written a log; the log is what statistics and counting read
-        var bot = p.Game is { } g && GameTile.HasBot(g);
+        var by = HuntedBy(p);
+        var bot = by != null || (p.Game is { } g && GameTile.HasBot(g));
         var log = p.Game is { } lg && HuntStats.SourceFor(lg) != null;
         _stats.IsEnabled = log;
         var enc = Count(p);
@@ -227,7 +234,8 @@ public sealed class HuntsPage : UserControl
         _dates.Text = p.Started is { } s ? $"{s:yyyy-MM-dd}" : "not yet";
         _state.Text =
             (p.State == HuntState.Active
-                ? p.TimerRunning ? "Active - the timer is running (started by hand)." : bot ? "Active - the timer runs while this game's bot is hunting." : "Active - no bot hunts this game, so use Start timer while you hunt."
+                ? by != null ? $"Hunting now - {by} is hunting this game, so the timer is running." :
+                  p.TimerRunning ? "Active - the timer is running (started by hand)." : bot ? "Active - the timer runs while this game's bot is hunting." : "Active - no bot hunts this game, so use Start timer while you hunt."
                 : p.State == HuntState.Paused ? "Paused - make it active to continue where you left off." : $"Finished {p.Finished:yyyy-MM-dd HH:mm}.") +
             (p.Calendar is { } c ? $" {HuntProfiles.Format(c)} from start to {(p.Finished != null ? "finish" : "now")}." : "") +
             $" Encounters are {(log ? "read from the bot's log" : "counted by hand (+1 encounter)")}.";

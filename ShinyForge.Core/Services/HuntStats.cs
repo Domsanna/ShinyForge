@@ -41,7 +41,22 @@ public static class HuntStats
         (r.Repeats > 0 ? $"\n{r.Total + r.Repeats:N0} rows logged - {r.Repeats:N0} were the same Pokémon again right after itself " +
                          "(the reset hit the same RNG frame), so they can't be a new shiny and aren't counted." : "");
 
-    public sealed record Source(string Name, string CsvPath, int Gen, string? GameFilter);
+    /// <param name="ExtraCsv">A second log of the same game read together with the first (the 3DS SOS chain bot's).</param>
+    public sealed record Source(string Name, string CsvPath, int Gen, string? GameFilter, string? ExtraCsv = null);
+
+    /// <summary>The 3DS SOS chain bot's own log.</summary>
+    public static string SosLogPath => Path.Combine(AppPaths.DataDir, "3ds_sos_chain.csv");
+
+    /// <summary>All rows of a source: its log, plus its second log when it has one, in time order.</summary>
+    public static List<EncounterRow> Rows(Source src, out int duplicatesSkipped)
+    {
+        var rows = ReadRows(src.CsvPath, src.GameFilter, out duplicatesSkipped);
+        if (src.ExtraCsv == null || src.ExtraCsv == src.CsvPath) return rows;
+        rows.AddRange(ReadRows(src.ExtraCsv, src.GameFilter, out var more));
+        duplicatesSkipped += more;
+        return rows.OrderBy(r => r.Time).ToList();
+    }
+
 
     /// <summary>All encounter logs that exist: the Python hunter (FRLG on Switch) and the 3DS bot (per game).</summary>
     public static List<Source> Sources()
@@ -50,18 +65,25 @@ public static class HuntStats
         var bot = AppPaths.FindPythonBotFolder(AppSettings.Current.PythonBotFolder);
         if (bot != null && File.Exists(Path.Combine(bot, "encounters.csv")))
             list.Add(new Source("FireRed/LeafGreen (Switch) - Python hunter", Path.Combine(bot, "encounters.csv"), 3, null));
+        // the 3DS: the hunting bot's log and the SOS chain bot's log, per game (a game hunted both ways reads both)
         var ds = Path.Combine(AppPaths.DataDir, "3ds_encounters.csv");
-        if (File.Exists(ds))
+        var sos = SosLogPath;
+        List<string> GamesIn(string f) => File.Exists(f) && ReadRows(f, null, out _).Count > 0 ? ReadGames(f) : new List<string>();
+        var dsGames = GamesIn(ds);
+        var sosGames = GamesIn(sos);
+        foreach (var g in dsGames.Concat(sosGames).Distinct())
         {
-            var games = ReadRows(ds, null, out _).Count == 0 ? new List<string>() : ReadGames(ds);
-            foreach (var g in games)
-                list.Add(new Source($"{g} (3DS bot)", ds, g.Contains("Sun") || g.Contains("Moon") ? 7 : 6, g));
+            var gen = g.Contains("Sun") || g.Contains("Moon") ? 7 : 6;
+            list.Add(dsGames.Contains(g)
+                ? new Source($"{g} (3DS bot)", ds, gen, g, sosGames.Contains(g) ? sos : null)
+                : new Source($"{g} (3DS SOS chain)", sos, gen, g));
         }
         return list;
     }
 
     /// <summary>The log that was written most recently (= the hunt that's running now).</summary>
-    public static Source? Active() => Sources().OrderByDescending(s => File.GetLastWriteTime(s.CsvPath)).FirstOrDefault();
+    public static Source? Active() => Sources().OrderByDescending(s => s.ExtraCsv is { } x && File.GetLastWriteTime(x) > File.GetLastWriteTime(s.CsvPath)
+                                                                          ? File.GetLastWriteTime(x) : File.GetLastWriteTime(s.CsvPath)).FirstOrDefault();
 
     private static List<string> ReadGames(string path)
     {
@@ -145,7 +167,7 @@ public static class HuntStats
     public static HuntStatsResult Compute(Source src, bool charm, DateTime? now = null, Func<DateTime, bool>? include = null, string? name = null)
     {
         var t = now ?? DateTime.Now;
-        var rows = ReadRows(src.CsvPath, src.GameFilter, out var repeats);
+        var rows = Rows(src, out var repeats);
         if (include != null) rows = rows.Where(x => include(x.Time)).ToList();
         var r = new HuntStatsResult { Source = name ?? src.Name, Gen = src.Gen, ShinyCharm = charm, Total = rows.Count, Repeats = include == null ? repeats : 0 };
         r.Odds = BaseOdds(src.Gen, charm);

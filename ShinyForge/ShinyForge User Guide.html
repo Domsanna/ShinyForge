@@ -128,6 +128,7 @@
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
+    <li class="sub"><a href="#sos-chain">SOS chaining (Sun/Moon)</a></li>
     <li><a href="#options">6. Hunt options</a></li>
     <li class="sub"><a href="#stop-rules">Stop rules</a></li>
     <li class="sub"><a href="#auto-catch">Auto-catch</a></li>
@@ -352,6 +353,21 @@
   </ol>
   <figure class="shot"><img src="Guide images/hunt-3ds.webp" alt="The Hunt tab of Pokémon Ultra Moon" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's Hunt tab: <b>Mode</b>, <b>Walk</b>, <b>Teach movement</b>, and <b>Test connection</b> under <b>More</b>.</figcaption></figure>
   <p><b>Stop rules</b> and <b>Statistics</b> work for 3DS hunts too.</p>
+  <h3 id="sos-chain">SOS chaining: Sun, Moon, Ultra Sun, Ultra Moon</h3>
+  <p>In Gen 7 a wild Pokémon can call for help (an SOS). The longer the chain of helpers, the better the shiny odds - from about 31 calls on they're as good as they get. The <b>SOS chaining</b> part of the Hunt tab keeps the chain going for you until a shiny appears. It needs <b>ShinyForge Link</b> on the 3DS and <b>3DS Capture</b> with both the top and bottom windows (opened for you if it isn't open), because it watches the screen to know what to tap.</p>
+  <ol class="steps">
+    <li>Party: slot 1 = <b>Exeggutor or Trevenant with Harvest</b>, holding a <b>Leppa Berry</b>, knowing <b>Skill Swap</b> and <b>Bestow</b> (or Trick). Another Pokémon knows <b>False Swipe</b> and a move that knocks out a helper in one hit. Bring <b>Adrenaline Orbs</b>, <b>Max Elixirs / Elixirs</b> and <b>Max Potions</b>.</li>
+    <li>In the game, start a battle with the Pokémon you want to chain, use an Adrenaline Orb on the first turn and stay on the <b>"What will ... do?"</b> menu.</li>
+    <li>Click <b>Start SOS chain</b>.</li>
+  </ol>
+  <ul>
+    <li>The bot does the Harvest set-up (Skill Swap, then Bestow the Leppa Berry to the caller, then switches to the False Swipe Pokémon), False Swipes the caller, uses an Adrenaline Orb on turns no helper comes, and knocks out every helper - never the caller, which keeps calling.</li>
+    <li>When False Swipe or the knock-out move gets low on PP it uses a Max Elixir (or an Elixir); when the Pokémon in battle drops to half HP it uses a Max Potion (or Full Restore / Hyper Potion), so it never faints.</li>
+    <li><b>Stop at chain</b> is <b>No limit (until a shiny)</b> by default. The game's own counter stops at 255, but the odds stay at their best and the bot keeps counting (256, 257...).</li>
+    <li>If the 3DS drops off the WiFi for a moment, the bot waits and reconnects by itself.</li>
+    <li>A shiny in any spot stops it at once, with the game left in the battle so you can catch it. The hunt on the Hunts page finishes by itself and a <a href="#record">shiny clip</a> is saved. Every Pokémon met is written to <code>3ds_sos_chain.csv</code> in the data folder (counted in Statistics with the game's other encounters).</li>
+    <li>While ShinyForge Link is busy with the chain, don't use other 3DS tools (Test connection, Read my Pokémon) - the Link talks to one program at a time.</li>
+  </ul>
   <h3 id="controller-3ds">3DS controller</h3>
   <p>Open <b>3DS controller</b> on any 3DS game's <b>Console tools</b> tab to play the 3DS from the PC, for example to walk to the right spot before a hunt or to hunt by hand. It uses Luma3DS's InputRedirection (Rosalina menu: <b>L + Down + Select → InputRedirection</b>) - nothing else to install.</p>
   <ul>
@@ -478,10 +494,10 @@
   <figure class="shot"><img src="Guide images/tab-record.webp" alt="The Record tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Record</b> tab: video, audio, console frame, segment length and folder.</figcaption></figure>
   <figure class="shot"><img src="Guide images/streamlabs-scenes.webp" alt="The Streamlabs scenes window" width="660" height="461" loading="lazy"><figcaption><b>Streamlabs scenes</b> makes one scene per console in Streamlabs Desktop.</figcaption></figure>
   <h3>Shiny clips <span class="badge on">on by default</span></h3>
-  <p>While the Switch hunter runs, ShinyForge keeps the last minute of video in a rolling buffer. When a shiny appears, it waits a few more seconds and saves <code>Shiny_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code> (a stop target that isn't shiny: <code>Found_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code>). The clip goes to the game's <code>Shiny clips</code> folder (see <a href="#files">Where your files live</a>).</p>
+  <p>While a hunt runs (the Switch hunter, the encounter bot, the 3DS hunt or the SOS chain), ShinyForge keeps the last minute of video in a rolling buffer. When a shiny appears, it waits a few more seconds and saves <code>Shiny_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code> (a stop target that isn't shiny: <code>Found_&lt;Pokémon&gt;_&lt;date&gt;.mp4</code>). The clip goes to the game's <code>Shiny clips</code> folder (see <a href="#files">Where your files live</a>).</p>
   <ul>
     <li>Uses the capture source chosen on the game's <b>Record</b> tab.</li>
-    <li><b>Shiny clips</b> (under <b>More</b> on the Hunt tab) opens the folder the clips are saved in.</li>
+    <li><b>Shiny clips</b> (under <b>More</b> on the Hunt tab) opens the folder the clips are saved in. <b>Settings → Shiny clips → Open the shiny clips folder</b> does it from anywhere: one game with clips opens straight away, several give you a list to pick from.</li>
     <li>Change the length (20–300 seconds) or turn it off in <b>Settings → Shiny clips</b>.</li>
     <li>It pauses while a full recording is running, since that recording already has the moment.</li>
   </ul>
@@ -745,10 +761,10 @@
   <ul>
     <li><b>New hunt</b>: give it a name, the game and the <b>target Pokémon</b> (or leave the target empty for any shiny).</li>
     <li>Each game (each bot) has one <b>active</b> hunt. <b>Make active</b> on another hunt switches to it, and the first one waits, paused, with its time and encounters kept. FireRed and LeafGreen share the Python hunter, so they share one active hunt. Hunts on different consoles can run at the same time.</li>
-    <li>The <b>hunt timer</b> counts the time the game's bot is actually hunting (Python hunter, SysBot.exe or the 3DS bot). For a hunt without a bot, click <b>Start timer</b> while you hunt and <b>Stop timer</b> when you take a break. <b>+1 encounter</b> counts encounters by hand.</li>
+    <li>The <b>hunt timer</b> counts the time the game's bot is actually hunting (Python hunter, SysBot.exe, the encounter bot, the 3DS bot, the SOS chain or a Pokémon Automation program). A game being hunted right now shows a green <b>● hunting now</b> with the bot's name. For a hunt without a bot, click <b>Start timer</b> while you hunt and <b>Stop timer</b> when you take a break. <b>+1 encounter</b> counts encounters by hand.</li>
     <li>If ShinyForge was closed while a bot kept hunting, the time is added from the bot's encounter log when ShinyForge opens again.</li>
     <li><b>Hunts are found by themselves.</b> When a bot starts hunting a game that has no active hunt, ShinyForge picks it up within a few seconds: a paused hunt of the same Pokémon is continued, or a new one is made (for example "Deoxys hunt"). A new hunt reads the bot's encounter log: the target is the Pokémon you keep meeting, and the start date, encounters and time spent hunting since your last shiny are filled in. You don't have to make a hunt first.</li>
-    <li>When the bot finds a <b>shiny of the target</b>, the hunt finishes by itself. <b>Found it!</b> finishes it by hand. A finished hunt shows when it was <b>started</b>, when it was <b>finished</b>, the <b>hunting time</b> and the time from start to finish. <b>Reopen</b> continues a finished hunt.</li>
+    <li>When the bot finds a <b>shiny of the target</b>, the hunt finishes by itself. Pokémon Automation runs outside ShinyForge, so ShinyForge reads its log: when a program reports a shiny (hatch, encounter, catch...) the game's hunt finishes too. <b>Found it!</b> finishes it by hand. A finished hunt shows when it was <b>started</b>, when it was <b>finished</b>, the <b>hunting time</b> and the time from start to finish. <b>Reopen</b> continues a finished hunt.</li>
     <li><b>Edit</b> (under <b>More</b>) changes the name, target, notes or the hunting time; <b>Delete</b> is there too. The active hunt and its timer are also shown on the game's Hunt tab.</li>
   </ul>
   <figure class="shot"><img src="Guide images/hunts.webp" alt="The Hunts page" width="1320" height="920" loading="lazy"><figcaption><b>Hunts</b>: active, paused and finished hunts on the left, the chosen hunt on the right.</figcaption></figure>
@@ -891,7 +907,7 @@
         <li><b>PKHeX</b>, <b>pokeldn</b> and <b>esptool</b>: against their latest releases, with one-click updates (pokeldn and esptool also when Wireless trades isn't set up).</li>
         <li><b>3DS Capture</b>: against the download on 3dscapture.com. The update unzips the new version next to the old one (which is kept) and ShinyForge uses it.</li>
         <li><b>SysBot.exe</b>: a copy ShinyForge downloaded updates with one click. A copy you built from source (with your own routines, such as FRLG) is only reported, because the download wouldn't have your routines.</li>
-        <li><b>Pokémon Automation</b>: its version comes from the unzipped folder. The update opens their download page; unzip the new version next to the old one and ShinyForge uses the newest.</li>
+        <li><b>Pokémon Automation</b>: its version comes from the unzipped folder. The update opens their download page; unzip the new version next to the old one and ShinyForge uses the newest. A copy you built or patched yourself can be kept: put a file named <code>ShinyForge-keep-this-version.txt</code> next to its <code>SerialPrograms-Windows.cmd</code> and ShinyForge stops offering the update (its row says why). Delete the file to get offers again.</li>
         <li><b>The parts the tools need</b> besides their program file, at every start (also when update checks are off), with every update check and after every update: the Python hunter's packages and files, Microsoft's Visual C++ runtime (Pokémon Automation), Pokémon Automation's own program and Resources folder, .NET Framework 4.7 (SysBot), pokeldn's files and radio firmware, the 3DS capture board's FTDI driver, and Windows' text recognition (HOME sorter). What belongs only to you is repaired at once without asking: missing Python packages are installed with pip, a missing hunter file is copied in from ShinyForge's own copy (your files, like <code>config.yaml</code>, are never replaced), and missing pokeldn files are downloaded again. The rest needs Windows' admin prompt or a download page, so the banner lists it as <b>missing parts the tools need</b>, and <b>Install all updates</b> (or its row in Tools &amp; Updates) fixes it.</li>
         <li><b>sys-botbase on the Switch</b>, when the Switch answers and no hunt is running: the original against olliz0r's latest release, sys-botbase-cpp against Pokémon Automation's.</li>
       </ul>

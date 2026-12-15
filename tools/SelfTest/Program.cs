@@ -599,6 +599,13 @@ if (tests.Contains("deps"))
         var old = await DependencyService.CheckUpdates();
         var pa = old.FirstOrDefault(u => u.Item == "Pokémon Automation");
         Check(pa != null && pa.Message.Contains("0.60.0") && pa.Apply != null, $"an outdated Pokémon Automation is reported ({pa?.Message})");
+        // ...unless the user keeps that copy (a self-built / patched Pokémon Automation)
+        var keepFile = Path.Combine(Path.GetDirectoryName(fake)!, PokemonAutomation.KeepFile);
+        File.WriteAllText(keepFile, "keep");
+        var kept = await DependencyService.CheckUpdates();
+        Check(kept.All(u => u.Item != "Pokémon Automation") && DependencyService.Checked.TryGetValue("Pokémon Automation", out var why) && why.Info?.Contains("skipped") == true,
+            "a kept Pokémon Automation copy gets no update offer and says why");
+        File.Delete(keepFile);
     }
     finally { AppSettings.Current.PokemonAutomationPath = keep; }
 
@@ -3463,6 +3470,104 @@ if (tests.Contains("dexserve"))
     }
 }
 
+if (tests.Contains("huntsseen"))
+{
+    // the Hunts page sees every hunt: ShinyForge's own bots (3DS hunt, SOS chain), Pokémon Automation, and the SOS chain's log
+    var um = GameCatalog.Get("3ds_umoon");
+    Check(!HuntProfiles.IsHunting(um) && HuntProfiles.HuntedBy(um) == null, "Hunts: nothing hunts Ultra Moon before a bot starts");
+    HuntProfiles.SetHunting(um.Id, true, "the SOS chain bot");
+    Check(HuntProfiles.IsHunting(um) && HuntProfiles.HuntedBy(um) == "the SOS chain bot", $"Hunts: the SOS chain is seen hunting ({HuntProfiles.HuntedBy(um)})");
+    HuntProfiles.SetHunting(um.Id, false);
+    Check(!HuntProfiles.IsHunting(um), "Hunts: when the SOS chain stops, the game is no longer hunted");
+    HuntProfiles.Set3DSHunting(um.Id, true);
+    Check(HuntProfiles.HuntedBy(um) == "the 3DS hunting bot", "Hunts: the 3DS hunting bot is named too");
+    HuntProfiles.Set3DSHunting(um.Id, false);
+
+    var dir = Path.Combine(work, "huntsseen");
+    Directory.CreateDirectory(dir);
+    var log = Path.Combine(dir, "SerialPrograms.log");
+    File.WriteAllText(log, "I2026-12-14 11:03:29.055 - [Program]: Starting program...\nI2026-12-14 11:03:29.055 - [Program]: Program State: RUNNING\n" +
+                           "I2026-12-14 11:03:29.055 - [Program]: <b>Starting Program: PokemonBDSP:EggHatcher</b>\nI2026-12-14 11:04:00 - [Program]: hatching\n");
+    var prog = PokemonAutomation.ProgramRunning(log);
+    Check(prog == "PokemonBDSP:EggHatcher", $"Hunts: Pokémon Automation's running program read from its log ({prog})");
+    var bdspGame = prog == null ? null : PokemonAutomation.GameFor(prog);
+    Check(bdspGame?.Id is "sw_bd" or "sw_sp", $"Hunts: ... and its game ({bdspGame?.Title})");
+    Check(PokemonAutomation.GameFor("PokemonSV:ShinyHuntAreaZeroPlatform")?.Id is "sw_scarlet" or "sw_violet" && PokemonAutomation.GameFor("PokemonLZA:ShinyHunt")?.Id == "sw_za"
+          && PokemonAutomation.GameFor("PokemonHome:BoxSorter") == null, "Hunts: other programs map to their games (HOME programs aren't hunts)");
+    File.AppendAllText(log, "I2026-12-14 11:30:03 - [Program]: Program finished normally!\nI2026-12-14 11:30:03 - [Program]: Program State: STOPPED\n");
+    Check(PokemonAutomation.ProgramRunning(log) == null, "Hunts: a stopped Pokémon Automation program isn't a hunt");
+    var keepPa = HuntProfiles.PaHunting;
+    HuntProfiles.PaHunting = () => GameCatalog.Get("sw_za");
+    Check(HuntProfiles.IsHunting(GameCatalog.Get("sw_za")) && HuntProfiles.HuntedBy(GameCatalog.Get("sw_za")) == "Pokémon Automation" && !HuntProfiles.IsHunting(um),
+          "Hunts: a game Pokémon Automation hunts is seen hunting");
+    HuntProfiles.PaHunting = keepPa;
+
+    // the SOS chain's own log is read with the 3DS bot's log for that game
+    var a = Path.Combine(dir, "enc.csv"); var b = Path.Combine(dir, "sos.csv");
+    File.WriteAllText(a, "time,game,encounter,species,level,shiny,pid\n2026-12-03 14:26:04,Pokémon Ultra Moon,1,Cubone,19,False,AA\n2026-12-14 19:00:00,Pokémon Ultra Moon,2,Cubone,19,False,BB\n");
+    File.WriteAllText(b, "time,game,chain,species,level,nature,ability,iv_hp,iv_atk,iv_def,iv_spa,iv_spd,iv_spe,shiny,pid\n" +
+                         "2026-12-14 12:54:28,Pokémon Ultra Moon,1,Rattata,3,Lonely,Gluttony,11,3,11,12,23,20,False,C1\n2026-12-14 16:39:07,Pokémon Ultra Moon,65,Rattata,3,Naive,Hustle,31,31,31,31,10,14,True,C2\n");
+    var rows = HuntStats.Rows(new HuntStats.Source("Ultra Moon", a, 7, "Pokémon Ultra Moon", b), out _);
+    Check(rows.Count == 4 && rows.Count(r => r.Shiny) == 1 && rows.Select(r => r.Time).SequenceEqual(rows.Select(r => r.Time).OrderBy(t => t)),
+          $"Hunts: the SOS chain's encounters count with the game's other encounters, in time order ({rows.Count} rows, {rows.Count(r => r.Shiny)} shiny)");
+    var st = HuntStats.Compute(new HuntStats.Source("Ultra Moon", a, 7, "Pokémon Ultra Moon", b), false);
+    Check(st.Total == 4 && st.ShiniesFound == 1 && st.Phase == 1, $"Hunts: statistics read both logs ({st.Total} encounters, phase {st.Phase})");
+    foreach (var src in HuntStats.Sources()) Console.WriteLine($"   log on this PC: {src.Name} - {HuntStats.Rows(src, out _).Count:N0} encounters{(src.ExtraCsv != null ? " (with the SOS chain log)" : "")}");
+    Console.WriteLine($"   Ultra Moon's log: {HuntStats.SourceFor(um)?.Name ?? "none"}; Pokémon Automation hunting now: {PokemonAutomation.HuntingGame()?.Title ?? "nothing"}");
+}
+
+if (tests.Contains("huntsfound"))
+{
+    // a bot's shiny ends the hunt by itself: Pokémon Automation (its log), the SOS chain; Settings finds the clip folders
+    var dir = Path.Combine(work, "huntsfound");
+    if (Directory.Exists(dir)) Directory.Delete(dir, true);
+    Directory.CreateDirectory(dir);
+    var paLog = "I2026-12-14 11:03:29.055 - [Program]: <b>Starting Program: PokemonBDSP:EggHatcher</b>\r\n" +
+                "I2026-12-14 11:03:29.467 - [Program]: EventNotification(Status Update): Sending notification.\r\n" +
+                "I2026-12-14 11:20:00.100 - [Program]: EventNotification(Non-Shiny Encounter): Notifications disabled for this event type.\r\n";
+    Check(PokemonAutomation.ShinyIn(paLog) == null, "PA: status updates and non-shiny events aren't a shiny");
+    var hatch = PokemonAutomation.ShinyIn(paLog + "I2026-12-14 11:41:07.812 - [Program]: EventNotification(Shiny Hatch): Notifications not enabled.\r\n");
+    Check(hatch is { What: "Shiny Hatch", Program: "PokemonBDSP:EggHatcher" } && hatch.Value.At == new DateTime(2026, 12, 14, 11, 41, 7),
+          $"PA: a shiny event in its log is found, with its time and program ({hatch?.What} {hatch?.At:HH:mm:ss} {hatch?.Program})");
+    var two = PokemonAutomation.ShinyIn(paLog + "I2026-12-14 12:00:00.000 - [Program]: <b>Starting Program: PokemonSV:ShinyHuntAreaZeroPlatform</b>\n" +
+                                         "I2026-12-14 12:05:00.000 - [Program]: EventNotification(Shiny Found): Sending notification.\n");
+    Check(two?.Program == "PokemonSV:ShinyHuntAreaZeroPlatform", "PA: the shiny belongs to the program started before it");
+
+    var keepClips = ShinyClipService.SavedFolders(Path.Combine(dir, "games"), Path.Combine(dir, "old"));
+    Check(keepClips.Count == 0, "Shiny clips: no clips, no folders");
+    var umClips = Path.Combine(GameFolders.For(GameCatalog.Get("3ds_umoon"), Path.Combine(dir, "games")), GameFolders.ShinyClips);
+    Directory.CreateDirectory(umClips); File.WriteAllText(Path.Combine(umClips, "Shiny_Rattata_20261214_233101.mp4"), "x");
+    Directory.CreateDirectory(Path.Combine(dir, "old")); File.WriteAllText(Path.Combine(dir, "old", "Shiny_Deoxys.mp4"), "x");
+    var clipDirs = ShinyClipService.SavedFolders(Path.Combine(dir, "games"), Path.Combine(dir, "old"));
+    Check(clipDirs.Count == 2 && clipDirs[0].Name.Contains("Ultra Moon") && clipDirs[0].Count == 1 && clipDirs[1].Folder.EndsWith("old"),
+          $"Shiny clips: Settings finds each game's clip folder and the old one ({string.Join(", ", clipDirs.Select(c => c.Name + " " + c.Count))})");
+
+    if (!AppPaths.IsPortable) Console.WriteLine("   (hunt-finishing checks skipped: they need a portable copy, so ShinyForge's own hunts are never touched)");
+    else
+    {
+        foreach (var p in HuntProfiles.All) HuntProfiles.Delete(p.Id);
+        var bd = GameCatalog.Get("sw_bd");
+        var h = HuntProfiles.Create("Shiny eggs", bd, "", activate: true);
+        var keepShiny = HuntProfiles.PaShiny;
+        HuntProfiles.PaShiny = () => (DateTime.Now.AddMinutes(-30), bd, "Shiny Hatch");
+        Check(HuntProfiles.CheckPaShiny() == null && HuntProfiles.Get(h.Id)!.State == HuntState.Active, "PA: a shiny from before the hunt began doesn't finish it");
+        var at = DateTime.Now;
+        HuntProfiles.PaShiny = () => (at, bd, "Shiny Hatch");
+        var fin = HuntProfiles.CheckPaShiny();
+        Check(fin?.State == HuntState.Finished && fin.FoundSpecies == "Shiny", $"PA: its shiny finishes the game's hunt ({fin?.State}, {fin?.FoundSpecies})");
+        var again = HuntProfiles.Create("Shiny eggs 2", bd, "", activate: true);
+        Check(HuntProfiles.CheckPaShiny() == null && HuntProfiles.Get(again.Id)!.State == HuntState.Active, "PA: the same shiny never finishes the next hunt");
+        HuntProfiles.PaShiny = keepShiny;
+
+        var um = GameCatalog.Get("3ds_umoon");
+        var sos = HuntProfiles.Create("Rattata hunt (Ultra Moon)", um, "Rattata", activate: true);
+        Check(HuntProfiles.OnFound(HuntProfiles.BotGroup(um), "Rattata", false) == null, "SOS: a non-shiny stop doesn't finish the hunt");
+        var sosDone = HuntProfiles.OnFound(HuntProfiles.BotGroup(um), "Rattata", true);
+        Check(sosDone?.Id == sos.Id && sosDone.State == HuntState.Finished && sosDone.FoundSpecies == "Rattata", "SOS: the chain's shiny finishes the Ultra Moon hunt");
+        foreach (var p in HuntProfiles.All) HuntProfiles.Delete(p.Id);
+    }
+}
+
 if (tests.Contains("huntprofiles"))
 {
     // Hunt profiles + timer on a copy: ShinyForge's hunt_profiles.json is backed up first and put back at the end.
@@ -5882,6 +5987,137 @@ if (tests.Contains("inspector"))
           && PokemonInspector.CantInspect(GameVersion.GP, true) != null && PokemonInspector.CantInspect(GameVersion.HG, false) is { } hgNo && hgNo.Contains("Open a file") && PokemonInspector.CantInspect(GameVersion.UM, false) == null
           && PokemonInspector.CantInspect(GameVersion.X, false) == null && !TradeGames.For(GameVersion.UM).CanTrade,
         "which games can be inspected how (DS: open a file; 3DS Gen 6/7: through ShinyForge Link; Let's Go: local only)");
+}
+
+if (tests.Contains("sos"))
+{
+    // SOS chaining (Gen 7): a pretend Ultra Moon battle - Harvest set-up, helpers knocked out, never the caller, stop on a shiny
+    var layout = new ShinyForge.Services.ThreeDS.SosLayout();
+    var sim = new SosSim(layout);
+    var um = ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_umoon");
+    var sosLog = new List<string>();
+    // the top screen as the real game shows it: the left name box while a helper is out (real Ultra Moon pictures)
+    var simHelperTop = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-helperleft_top.png"), 400, 240);
+    {
+        // your Pokémon's HP bar on the top screen (real Ultra Moon pictures; half and low made from the full one)
+        double? H(string f) => ShinyForge.Services.ThreeDS.SosChain7.OwnHp(ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", f), 400, 240));
+        var full = H("sos-helperleft_top.png"); var part = H("battlemenu-2_top.png");
+        Check(full is > 0.97 && part is > 0.88 and < 0.97, $"SOS HP: the bar read on real battles (full {full:P0}, hurt {part:P0})");
+        Check(new[] { "map-1_top.png", "overworld-2_top.png", "overworld-4_top.png", "dark-1_top.png", "sos-helpergone_top.png", "unknown-2_top.png" }.All(f => H(f) == null),
+              "SOS HP: nothing else is taken for the HP bar (map, overworld, dark, fading screens)");
+        ShinyForge.Services.ThreeDS.Frame Hurt(double frac, (byte, byte, byte) colour)
+        {
+            var src = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-helperleft_top.png"), 400, 240);
+            var px = (byte[])src.Rgb.Clone();
+            int edge = 4 + (int)Math.Round(86 * frac);
+            for (int y = 217; y <= 220; y++)
+                for (int x = 4; x <= 89; x++)
+                {
+                    int i = (y * 400 + x) * 3;
+                    (px[i], px[i + 1], px[i + 2]) = x < edge ? colour : ((byte)64, (byte)64, (byte)64);
+                }
+            return new ShinyForge.Services.ThreeDS.Frame(400, 240, px);
+        }
+        var half = ShinyForge.Services.ThreeDS.SosChain7.OwnHp(Hurt(0.48, (248, 200, 40))); var low = ShinyForge.Services.ThreeDS.SosChain7.OwnHp(Hurt(0.15, (248, 60, 40))); var ok = ShinyForge.Services.ThreeDS.SosChain7.OwnHp(Hurt(0.62, (60, 240, 40)));
+        Check(half is > 0.4 and <= 0.5 && low is < 0.2 && ok is > 0.55, $"SOS HP: half (yellow) {half:P0}, low (red) {low:P0}, 62% (green) {ok:P0}");
+        Check(ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Potion", "Max Potion") && ShinyForge.Services.ThreeDS.SosChain7.RowIs("> Nax Potion", "Max Potion") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Potion", "Max Potion")
+              && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Hyper Potion", "Max Potion") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Elixir", "Max Potion"), "SOS HP: Max Potion is found in the Bag (not Potion, Hyper Potion or Max Elixir)");
+    }
+    var simAloneTop = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-helpergone_top.png"), 400, 240);
+    var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout, Screen = sim.Screen, Top = () => sim.HelperOut ? simHelperTop : simAloneTop, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test.csv") }, um, sim, sim);
+    bot.Log += sosLog.Add;
+    bool found = false;
+    var run = Task.Run(() => found = bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(90)).Token));
+    run.Wait(TimeSpan.FromSeconds(100));
+    foreach (var t in sim.Turns) Console.WriteLine("   turn: " + t);
+    // the HP bars on a real Ultra Moon top screen: the new helper (full, green) on the left, the False Swiped caller on the right
+    var barsTop = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-helperleft_top.png"), 400, 240);
+    Check(ShinyForge.Services.ThreeDS.SosChain7.HelperSideFromBars(barsTop) == "Left", "SOS: the helper is found on the left by its green HP bar (real Ultra Moon picture)");
+    var singleTop = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "battle-1_top.png"), 400, 240);
+    Check(ShinyForge.Services.ThreeDS.SosChain7.HelperSideFromBars(singleTop) != "Left", "SOS: a single wild Pokémon's bar is never taken for a helper on the left");
+    {
+        string P(string n) => Path.Combine(AppContext.BaseDirectory, "frames3ds", n);
+        var gone = ShinyForge.Services.ThreeDS.Frame.Load(P("sos-helpergone_top.png"), 400, 240);
+        Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(barsTop) == true && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(singleTop) == false
+              && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(gone) == false, "SOS: a helper on the field is seen by its name box; none after it's knocked out, none in a one-on-one battle (real pictures)");
+        var leftEmpty = ShinyForge.Services.ThreeDS.Frame.Load(P("sos-targets-leftempty_bot.png"), 320, 240);
+        var both = ShinyForge.Services.ThreeDS.Frame.Load(P("sos-targets-both_bot.png"), 320, 240);
+        Check(!ShinyForge.Services.ThreeDS.SosChain7.TargetBoxFilled(leftEmpty, true) && ShinyForge.Services.ThreeDS.SosChain7.TargetBoxFilled(leftEmpty, false)
+              && ShinyForge.Services.ThreeDS.SosChain7.TargetBoxFilled(both, true) && ShinyForge.Services.ThreeDS.SosChain7.TargetBoxFilled(both, false),
+              "SOS: an empty target box is never taken for the helper (the picture from the run where the caller was knocked out)");
+        var dimMenu = ShinyForge.Services.ThreeDS.Frame.Load(P("sos-dimmenu_bot.png"), 320, 240);
+        var menuBot = ShinyForge.Services.ThreeDS.Frame.Load(P("battlemenu-sos1_bot.png"), 320, 240);
+        var movesBot = ShinyForge.Services.ThreeDS.Frame.Load(P("battle-sosmoves1_bot.png"), 320, 240);
+        Check(ShinyForge.Services.ThreeDS.SosChain7.TargetScreen(both) && ShinyForge.Services.ThreeDS.SosChain7.TargetScreen(leftEmpty)
+              && !ShinyForge.Services.ThreeDS.SosChain7.TargetScreen(dimMenu) && !ShinyForge.Services.ThreeDS.SosChain7.TargetScreen(menuBot)
+              && !ShinyForge.Services.ThreeDS.SosChain7.TargetScreen(movesBot),
+              "SOS: the target screen is told from the fading menu, the menu and the move list (the fade was judged as an empty box on a real 3DS)");
+    }
+    Console.WriteLine("   one-on-one battle bars read as: " + (ShinyForge.Services.ThreeDS.SosChain7.HelperSideFromBars(singleTop) ?? "alike"));
+    // the 3DS dropping off Wi-Fi for longer than ShinyForge Link's own reconnect: the bot keeps trying and carries on
+    {
+        using var fake = new FakeLinkServer();
+        fake.Up();
+        var rbot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Host = "127.0.0.1" });
+        rbot.Connect(null);
+        fake.Down();
+        var back = Task.Run(() => rbot.ReconnectForTest(TimeSpan.FromSeconds(20)));
+        Thread.Sleep(3000);
+        bool waited = !back.IsCompleted;
+        fake.Up();
+        bool came = back.Wait(TimeSpan.FromSeconds(25)) && back.Result;
+        Check(waited && came, $"SOS: the 3DS gone for a while - the bot waits and reconnects to it (waited {waited}, back {came})");
+        fake.Down();
+        var sw2 = System.Diagnostics.Stopwatch.StartNew();
+        bool never = rbot.ReconnectForTest(TimeSpan.FromSeconds(4));
+        Check(!never && sw2.Elapsed.TotalSeconds >= 3.5, $"SOS: a 3DS that never comes back - the bot gives up after its wait ({sw2.Elapsed.TotalSeconds:0.0} s)");
+        rbot.Close();
+    }
+    // Bag rows as Windows text recognition really read them on Ultra Moon (a stray letter from the cursor / row edge)
+    Check(ShinyForge.Services.ThreeDS.SosChain7.RowIs("?Adrenaline Orb", "Adrenaline Orb") && ShinyForge.Services.ThreeDS.SosChain7.RowIs("eRoto Boost", "Roto Boost")
+          && ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Elixir", "Max Elixir") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Elixir", "Elixir")
+          && ShinyForge.Services.ThreeDS.SosChain7.RowIs("Elixir", "Elixir") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Ether", "Ether")
+          && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Poké Toy", "Adrenaline Orb") && ShinyForge.Services.ThreeDS.SosChain7.RowIs("Nax Elixir", "Max Elixir") && ShinyForge.Services.ThreeDS.SosChain7.RowIs("lax Elixir", "Max Elixir")
+          && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("lax Elixir", "Elixir") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("(Elixir", "Max Elixir") && ShinyForge.Services.ThreeDS.SosChain7.RowIs("drenaline Orb", "Adrenaline Orb") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Orb", "Adrenaline Orb"), "SOS: Bag rows read as the right item (Elixir is not Max Elixir)");
+    // live PP: the battle's move entries as read from a real Ultra Moon (Exeggutor, Attract used once: 14 / 15)
+    {
+        var heap = Convert.FromHexString("1D-01-10-10-03-00-1D-01-10-10-03-00-01-00-5F-00-20-20-03-00-5F-00-20-20-03-00-01-00-04-02-0F-0F-00-00-04-02-0F-0F-00-00-01-00-D5-00-0E-0F-00-11-D5-00-0E-0F-00-11-01-00".Replace("-", ""));
+        var simMem = new SosPpMem(heap);
+        var ppBot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions(), um, simMem, sim);
+        var live = ppBot.LivePp(new ushort[] { 285, 95, 516, 213 });
+        var bagOrb = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-bagorb_bot.png"), 320, 240);
+        Check(ppBot.CursorRow(bagOrb) == 4, "SOS: the Bag's pointer is found on the Adrenaline Orb's row (real Ultra Moon picture: row " + ppBot.CursorRow(bagOrb) + ")");
+        Check(live != null && live.SequenceEqual(new[] { 16, 32, 15, 14 }), "SOS: live PP read from the battle's move entries: " + (live == null ? "none" : string.Join("/", live)));
+    }
+    // the Pokémon in battle by its name as Windows read it on Ultra Moon: the set-up is skipped when the False Swipe one is in
+    Check(ShinyForge.Services.ThreeDS.SosChain7.CloserTo("Scyther", "Scyther", "Exeggutor") == true
+          && ShinyForge.Services.ThreeDS.SosChain7.CloserTo("&gggutor", "Scyther", "Exeggutor") == false
+          && ShinyForge.Services.ThreeDS.SosChain7.CloserTo("", "Scyther", "Exeggutor") == null
+          && ShinyForge.Services.ThreeDS.SosChain7.CloserTo("Rattata", "Scyther", "Exeggutor") == null, "SOS: the Pokémon in battle told apart by its name (\"&gggutor\" = Exeggutor)");
+    // an old saved file without "Version" (the first one written) must be replaced, not kept
+    var oldFile = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.Services.ThreeDS.SosLayout>("{\"Moves\":[[85,75],[235,75],[85,140],[235,140]]}")!;
+    Check(oldFile.Version < ShinyForge.Services.ThreeDS.SosLayout.CurrentVersion, "SOS: a saved tap-spot file from before versions counts as old (replaced)");
+    Check(ShinyForge.Services.ThreeDS.SosMap.HelperSlot(1) == 1 && ShinyForge.Services.ThreeDS.SosMap.HelperSlot(3) == 3 && ShinyForge.Services.ThreeDS.SosMap.HelperSlot(4) == 1 && ShinyForge.Services.ThreeDS.SosMap.For(um) == ShinyForge.Services.ThreeDS.SosMap.UltraSunMoon
+          && ShinyForge.Services.ThreeDS.SosMap.For(ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_sun")) == ShinyForge.Services.ThreeDS.SosMap.SunMoon, "SOS: helper slots turn 1, 2, 3, 1...; the right memory map per game");
+    Check(sim.Turns.Count >= 3 && sim.Turns[0].StartsWith("Skill Swap→") && sim.Turns[1].StartsWith("Bestow→") && sim.Turns[2] == "switch 1"
+          && sim.CallerHarvest && sim.CallerLeppa, "SOS: set-up = Skill Swap, Bestow on the caller, then switch to the False Swipe Pokémon (" + string.Join(", ", sim.Turns.Take(3)) + ")");
+    Check(sim.Turns.Count >= 4 && sim.Turns[3].StartsWith("False Swipe"), "SOS: the caller is False Swiped right after the set-up, before any Adrenaline Orb or knock-out (" + (sim.Turns.Count > 3 ? sim.Turns[3] : "none") + ")");
+    Check(!sim.CallerFainted && !sim.Untargeted && !sim.Turns.Any(t => t.EndsWith("?")), "SOS: the caller is never knocked out and every move had a target while a helper was out");
+    Check(found && bot.Chain == sim.ShinyAt && sosLog.Any(l => l.Contains("SHINY")), $"SOS: stopped on the shiny helper at chain {bot.Chain} (expected {sim.ShinyAt})");
+    Check(sim.Turns.Count(t => t.StartsWith("X-Scissor→helper")) >= sim.ShinyAt, "SOS: a helper that survived a hit is attacked again (no stalled chain)");
+    // past the game's counter (it stops at 255): no stop at 255, the bot counts on and still stops on the shiny
+    {
+        var sim2 = new SosSim(layout) { ShinyAt = 259, MissAt = -1 };
+        sim2.StartAt(252);
+        var log2 = new List<string>();
+        var bot2 = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout, Screen = sim2.Screen, Top = () => sim2.HelperOut ? simHelperTop : simAloneTop, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test2.csv") }, um, sim2, sim2);
+        bot2.Log += log2.Add;
+        bool found2 = false;
+        var run2 = Task.Run(() => found2 = bot2.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token));
+        run2.Wait(TimeSpan.FromSeconds(130));
+        Check(found2 && bot2.Chain == 259 && !log2.Any(l => l.Contains("chain target") || l.Contains("went back")) && !sim2.CallerFainted,
+              $"SOS: no stop at the game's 255 - counted on to the shiny at chain {bot2.Chain} (expected 259)");
+    }
 }
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

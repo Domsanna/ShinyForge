@@ -154,6 +154,14 @@ public sealed class MainWindow : Window
         Action<HuntProfile> autoHunt = p => Dialogs.Ui(() => SetStatus($"⏱ Hunt \"{p.Name}\" is counting: {HuntProfiles.Format(p.Time)} of hunting so far (Hunts shows it)."));
         HuntProfiles.AutoStarted += autoHunt;
         Closed += (_, _) => HuntProfiles.AutoStarted -= autoHunt;
+        Action<HuntProfile> autoDone = p =>
+        {
+            Dialogs.Ui(() => SetStatus($"★ Hunt \"{p.Name}\" finished: Pokémon Automation found a shiny after {HuntProfiles.Format(p.Time)} of hunting."));
+            if (AppSettings.Current.NotifyShiny)
+                NotifyService.Send("✨ Shiny found by Pokémon Automation!", $"{p.GameTitle}: hunt \"{p.Name}\" finished after {HuntProfiles.Format(p.Time)} of hunting.", important: true);
+        };
+        HuntProfiles.AutoFinished += autoDone;
+        Closed += (_, _) => HuntProfiles.AutoFinished -= autoDone;
         Closed += (_, _) => { HuntService.Found -= found; huntClock.Stop(); HuntProfiles.Flush(); };
 
         // ---- achievements: pop-ups (in ShinyForge; the stream gets them from the overlay page) and the tracker itself

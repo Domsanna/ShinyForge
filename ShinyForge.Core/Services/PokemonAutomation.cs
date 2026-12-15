@@ -65,9 +65,156 @@ public static class PokemonAutomation
         return null;
     }
 
+    /// <summary>
+    /// A file next to its launcher that says "keep this copy": a self-built or patched Pokémon Automation that the official
+    /// release would undo. Then ShinyForge doesn't offer its update.
+    /// </summary>
+    public const string KeepFile = "ShinyForge-keep-this-version.txt";
+
+    /// <summary>Does this copy (its launcher) carry <see cref="KeepFile"/>?</summary>
+    public static bool IsKept(string launcher) =>
+        Path.GetDirectoryName(launcher) is { } dir && File.Exists(Path.Combine(dir, KeepFile));
+
     private static IEnumerable<string> SafeDirs(string dir)
     {
         try { return Directory.GetDirectories(dir); } catch { return Array.Empty<string>(); }
+    }
+
+    // ------------------------------------------------------------------ which game it hunts now (for the Hunts page)
+
+    /// <summary>Its programs' names start with the game ("PokemonBDSP:EggHatcher") - the ShinyForge games each one is for.</summary>
+    private static readonly (string Prefix, string[] Games)[] ProgramGames =
+    {
+        ("PokemonBDSP", new[] { "sw_bd", "sw_sp" }), ("PokemonSwSh", new[] { "sw_sword", "sw_shield" }),
+        ("PokemonSV", new[] { "sw_scarlet", "sw_violet" }), ("PokemonLA", new[] { "sw_pla" }), ("PokemonLZA", new[] { "sw_za" }),
+        ("PokemonLGPE", new[] { "sw_lgp", "sw_lge" }), ("PokemonFRLG", new[] { "sw_frlg_fr", "sw_frlg_lg" }),
+    };
+
+    private static (DateTime At, Game? Game) _hunting;
+
+    /// <summary>
+    /// The game a Pokémon Automation program is running for right now, or null: its log (next to the running SerialPrograms.exe)
+    /// says "Starting Program: PokemonBDSP:EggHatcher" and "Program State: RUNNING" until the program stops. Of a pair (Brilliant
+    /// Diamond / Shining Pearl) it's the one whose page started Pokémon Automation, else the first. Checked at most every 3 s.
+    /// </summary>
+    public static Game? HuntingGame()
+    {
+        if (!OsInfo.IsWindows) return null;
+        if ((DateTime.Now - _hunting.At).TotalSeconds < 3) return _hunting.Game;
+        Game? found = null;
+        try { found = ReadHuntingGame(); } catch { }
+        _hunting = (DateTime.Now, found);
+        return found;
+    }
+
+    private static Game? ReadHuntingGame()
+    {
+        foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
+        {
+            string? exe;
+            try { exe = proc.MainModule?.FileName; } catch { continue; }
+            if (exe == null) continue;
+            var log = Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
+            if (ProgramRunning(log) is { } program && GameFor(program) is { } g) return g;
+        }
+        return null;
+    }
+
+    /// <summary>The program running per a log's last lines ("PokemonBDSP:EggHatcher"), or null when it's stopped.</summary>
+    public static string? ProgramRunning(string log)
+    {
+        if (!File.Exists(log)) return null;
+        string tail;
+        using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            fs.Seek(Math.Max(0, fs.Length - 512 * 1024), SeekOrigin.Begin);
+            tail = new StreamReader(fs).ReadToEnd();
+        }
+        var state = tail.LastIndexOf("Program State: ", StringComparison.Ordinal);
+        if (state < 0 || !tail.AsSpan(state + 15).StartsWith("RUNNING")) return null;
+        var start = tail.LastIndexOf("Starting Program: ", StringComparison.Ordinal);
+        if (start < 0) return null;
+        var end = tail.IndexOfAny(new[] { '<', '\r', '\n' }, start + 18);
+        return tail[(start + 18)..(end < 0 ? tail.Length : end)].Trim();
+    }
+
+    /// <summary>
+    /// The newest shiny a running Pokémon Automation program reported, or null: every program logs its notification events
+    /// ("EventNotification(Shiny Hatch): ..." / "(Shiny Encounter)" / "(Shiny Found)"...) whether or not notifications are
+    /// switched on, so a label with "Shiny" in it (not "Non-Shiny") is a shiny found. The game comes from the "Starting
+    /// Program:" line before it. Checked at most every 3 s.
+    /// </summary>
+    public static (DateTime At, Game Game, string What)? LastShiny()
+    {
+        if (!OsInfo.IsWindows) return null;
+        if ((DateTime.Now - _shiny.At).TotalSeconds < 3) return _shiny.Found;
+        (DateTime, Game, string)? found = null;
+        try
+        {
+            foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
+            {
+                string? exe;
+                try { exe = proc.MainModule?.FileName; } catch { continue; }
+                if (exe == null) continue;
+                var log = Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
+                if (!File.Exists(log)) continue;
+                string tail;
+                using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    fs.Seek(Math.Max(0, fs.Length - 512 * 1024), SeekOrigin.Begin);
+                    tail = new StreamReader(fs).ReadToEnd();
+                }
+                if (ShinyIn(tail) is { } s && GameFor(s.Program) is { } g && (found == null || s.At > found.Value.Item1)) found = (s.At, g, s.What);
+            }
+        }
+        catch { }
+        _shiny = (DateTime.Now, found);
+        return found;
+    }
+
+    private static (DateTime At, (DateTime, Game, string)? Found) _shiny;
+
+    private static readonly System.Text.RegularExpressions.Regex ShinyLine = new(
+        @"^\w(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\S* - \[[^\]]*\]: EventNotification\((?<l>[^)]*)\)",
+        System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>The last shiny notification event in a piece of a Pokémon Automation log: when, its label and the program.</summary>
+    public static (DateTime At, string What, string Program)? ShinyIn(string log)
+    {
+        (DateTime, string, string)? last = null;
+        foreach (System.Text.RegularExpressions.Match m in ShinyLine.Matches(log))
+        {
+            var label = m.Groups["l"].Value;
+            if (label.IndexOf("shiny", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            var flat = label.Replace("-", "").Replace(" ", "");
+            if (flat.Contains("nonshiny", StringComparison.OrdinalIgnoreCase) || flat.Contains("notshiny", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!DateTime.TryParse(m.Groups["t"].Value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)) continue;
+            var start = log.LastIndexOf("Starting Program: ", m.Index, StringComparison.Ordinal);
+            if (start < 0) continue;
+            var end = log.IndexOfAny(new[] { '<', '\r', '\n' }, start + 18);
+            last = (at, label, log[(start + 18)..(end < 0 ? log.Length : end)].Trim());
+        }
+        return last;
+    }
+
+    /// <summary>The ShinyForge game a program is for ("PokemonSV:..." → Scarlet or Violet), or null (HOME, Switch system programs...).</summary>
+    public static Game? GameFor(string program)
+    {
+        var prefix = program.Split(':')[0];
+        var ids = ProgramGames.FirstOrDefault(x => x.Prefix.Equals(prefix, StringComparison.OrdinalIgnoreCase)).Games;
+        if (ids == null) return null;
+        var last = AppSettings.Current.LastHuntGames.TryGetValue("pa", out var l) ? l : null;
+        var id = ids.Contains(last) ? last! : ids[0];
+        return GameCatalog.All.FirstOrDefault(g => g.Id == id);
+    }
+
+    /// <summary>Starts Computer Control for a game (remembered: of a pair of games, the Hunts page names this one).</summary>
+    public static bool Launch(Game game)
+    {
+        var s = AppSettings.Current;
+        s.LastHuntGames["pa"] = game.Id;
+        s.Save();
+        return Launch();
     }
 
     /// <summary>Starts Computer Control (its own launcher, in its own folder). False when it isn't found.</summary>

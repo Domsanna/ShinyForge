@@ -20,6 +20,26 @@ public sealed class ShinyClipService
 
     public static string DefaultFolder => Path.Combine(AppPaths.DataDir, "Shiny Clips");
 
+    /// <summary>
+    /// Every folder that holds saved shiny clips (.mp4): each game's "Shiny clips" folder in the games folder (by game title),
+    /// then the data folder's "Shiny Clips" that older versions saved into. For Settings → Shiny clips → Open.
+    /// </summary>
+    public static List<(string Name, string Folder, int Count)> SavedFolders(string? gamesRoot = null, string? oldFolder = null)
+    {
+        var list = new List<(string, string, int)>();
+        static int Clips(string dir) { try { return Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.mp4").Count() : 0; } catch { return 0; } }
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in GameCatalog.All)
+        {
+            var dir = Path.Combine(GameFolders.For(g, gamesRoot), GameFolders.ShinyClips);
+            if (!seen.Add(dir)) continue;
+            if (Clips(dir) is var n and > 0) list.Add((g.Title, dir, n));
+        }
+        var old = oldFolder ?? DefaultFolder;
+        if (Clips(old) is var o and > 0) list.Add(("Older clips (ShinyForge data folder)", old, o));
+        return list;
+    }
+
     private static readonly List<ShinyClipService> Instances = new();
     public ShinyClipService() { lock (Instances) Instances.Add(this); }
 

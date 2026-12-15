@@ -2,6 +2,19 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.1.0
+
+### Added
+- **SOS chaining for Sun, Moon, Ultra Sun and Ultra Moon.** On a Gen 7 game's Hunt tab, **Start SOS chain** keeps an SOS chain going until a shiny appears: the Harvest set-up (Skill Swap, Bestow a Leppa Berry, switch to the False Swipe Pokémon), False Swipe on the caller, an Adrenaline Orb on turns no helper comes, and every helper knocked out - never the caller. It uses Max Elixirs / Elixirs when PP runs low and a Max Potion when the Pokémon in battle drops to half HP, reconnects by itself if the 3DS drops off the WiFi, and has no chain limit (it counts on past the game's 255). A shiny in any spot stops it with the game left in the battle. Needs ShinyForge Link and 3DS Capture. Every Pokémon met goes to `3ds_sos_chain.csv` and counts in Statistics.
+- **Open the shiny clips folder** in Settings → Shiny clips: opens the folder of the game that has clips, or lets you pick when several do.
+- **Keep your own Pokémon Automation.** A copy you built or patched yourself is no longer offered the official update, which would undo your changes: put a file named `ShinyForge-keep-this-version.txt` next to its `SerialPrograms-Windows.cmd`. Its row in Tools & Updates says the update is skipped; delete the file to get update offers again.
+
+### Fixed
+- **The Hunts page sees every running hunt.** The SOS chain, the 3DS hunt and Pokémon Automation programs now show as **● hunting now** (with the bot's name) and their hunt timer runs; the SOS chain's encounters count with the game's other encounters.
+- **A shiny finishes the hunt by itself** for the SOS chain and for Pokémon Automation (read from its log) too - before, you had to press Found it.
+- The SOS chain now saves a **shiny clip** (its clip buffer was never started).
+- A 3DS battle's move list was sometimes taken for the command menu behind it.
+
 ## 3.0.1
 
 ### Added

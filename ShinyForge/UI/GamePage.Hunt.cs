@@ -421,6 +421,7 @@ public sealed partial class GamePage
         stats.Click += (_, _) => new HuntStatsWindow(_game.Title).Show(Dialogs.Owner(this)!);
         AddHuntRow(card, [start, stop, rules], [test, stats, ShinyClipsButton()]);
         card.Body.Children.Add(teachRow);
+        if (profile.Gen == 7 && profile.Gb == null) card.Body.Children.Add(BuildSosChain(profile, Say));
         card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
         card.Body.Children.Add(Info($"Encounters are logged to {Path.Combine(AppPaths.DataDir, "3ds_encounters.csv")}"));

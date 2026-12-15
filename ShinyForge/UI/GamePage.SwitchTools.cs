@@ -289,7 +289,7 @@ public sealed partial class GamePage
         if (r == null || r == Dialogs.Cancel) return;
         try
         {
-            if (r == start && found && await PaEquipmentReady() && await PaUnblocked()) PokemonAutomation.Launch();
+            if (r == start && found && await PaEquipmentReady() && await PaUnblocked()) PokemonAutomation.Launch(_game);
             if (r == start && !found) { PokemonAutomation.Open(PokemonAutomation.Releases); PokemonAutomation.Open(PokemonAutomation.SetupGuide); }
             PokemonAutomation.Open(PokemonAutomation.ProgramsUrl(_game));
         }

@@ -187,6 +187,7 @@ public static class Screen7
     private static bool Cyan(int r, int g, int b) => b > 180 && g > 150 && r < 120;
     private static bool Pink(int r, int g, int b) => r > 200 && b > 120 && g < 90;
     private static bool BlueBar(int r, int g, int b) => b > 120 && r < 90;
+    private static bool BagYellow(int r, int g, int b) => r > 200 && g > 150 && b < 90;
     private static bool HpGreen(int r, int g, int b) => g > 150 && r < 150 && b < 120;
 
     public static Reading Read(Frame? top, Frame? bottom)
@@ -198,7 +199,10 @@ public static class Screen7
             double frameTop = bottom.Share(0, 0, 320, 20, Red);
             if (side > 0.6 && frameTop > 0.2) return new(ScreenState.Overworld, false, $"Rotom frame {side:0.00}");
             double run = bottom.Share(110, 205, 210, 240, Cyan), fight = bottom.Share(240, 40, 320, 200, Pink);
-            if (fight > 0.1 && run > 0.2) return new(ScreenState.BattleMenu, run > 0.45, $"FIGHT {fight:0.00} RUN {run:0.00}");
+            // the move list leaves the command menu dimmed behind it (pink move bars, cyan RUN still there): the bright yellow
+            // BAG button tells the real command menu apart
+            double bag = bottom.Share(0, 140, 60, 200, BagYellow);
+            if (fight > 0.1 && run > 0.2 && bag > 0.25) return new(ScreenState.BattleMenu, run > 0.45, $"FIGHT {fight:0.00} RUN {run:0.00}");
             if (bottom.Share(0, 0, 320, 18, BlueBar) > 0.5 && side < 0.1) return new(ScreenState.Map, false, "map title bar");
         }
         if (top != null)

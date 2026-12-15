@@ -166,22 +166,48 @@ public static class HuntProfiles
 
     // ------------------------------------------------------------------ the timer
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Hunting3DS = new();
+    // games a bot inside ShinyForge is hunting now, with how many of its bots (the 3DS hunt and the SOS chain can't both run,
+    // but counting keeps one stopping from hiding the other)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> HuntingNow = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> HuntingWho = new();
 
-    /// <summary>The 3DS bot started / stopped hunting a game (the game pages call this).</summary>
-    public static void Set3DSHunting(string gameId, bool hunting)
+    /// <summary>A bot inside ShinyForge started / stopped hunting a game (the 3DS hunt, the SOS chain...: the game pages call this).</summary>
+    public static void SetHunting(string gameId, bool hunting, string? who = null)
     {
-        if (hunting) Hunting3DS[gameId] = 0;
-        else Hunting3DS.TryRemove(gameId, out _);
+        if (hunting && who != null) HuntingWho[gameId] = who;
+        if (hunting) HuntingNow.AddOrUpdate(gameId, 1, (_, n) => n + 1);
+        else if (HuntingNow.AddOrUpdate(gameId, 0, (_, n) => n - 1) <= 0) HuntingNow.TryRemove(gameId, out _);
+        Changed?.Invoke();
     }
 
-    /// <summary>Is this game's bot hunting right now? (Python hunter, SysBot.exe, or the 3DS bot.)</summary>
-    public static bool IsHunting(Game g) => g.Bot switch
+    /// <summary>The 3DS bot started / stopped hunting a game.</summary>
+    public static void Set3DSHunting(string gameId, bool hunting) => SetHunting(gameId, hunting, "the 3DS hunting bot");
+
+    /// <summary>The game Pokémon Automation's running program hunts (read from its log), or null - set by the self-test.</summary>
+    public static Func<Game?> PaHunting = () => PokemonAutomation.HuntingGame();
+
+    /// <summary>Is this game being hunted right now? (Python hunter, SysBot.exe / the encounter bot, a ShinyForge 3DS bot, or Pokémon Automation.)</summary>
+    public static bool IsHunting(Game g) =>
+        HuntingNow.ContainsKey(g.Id) || PaHunting()?.Id == g.Id || g.Bot switch
+        {
+            BotKind.FrlgSwitch => HuntService.IsPythonHuntRunning(),
+            BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => EncounterBotService.RunningGame?.Id == g.Id || HuntService.SysBotProcesses().Count > 0,
+            _ => false,
+        };
+
+    /// <summary>What hunts a game now, for the Hunts page ("the SOS chain bot"...), or null when nothing does.</summary>
+    public static string? HuntedBy(Game g)
     {
-        BotKind.FrlgSwitch => HuntService.IsPythonHuntRunning(),
-        BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => EncounterBotService.RunningGame?.Id == g.Id || HuntService.SysBotProcesses().Count > 0,
-        _ => Hunting3DS.ContainsKey(g.Id),
-    };
+        if (HuntingNow.ContainsKey(g.Id)) return HuntingWho.TryGetValue(g.Id, out var who) ? who : "a ShinyForge bot";
+        if (PaHunting()?.Id == g.Id) return "Pokémon Automation";
+        return g.Bot switch
+        {
+            BotKind.FrlgSwitch when HuntService.IsPythonHuntRunning() => "the FireRed / LeafGreen hunter",
+            BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when EncounterBotService.RunningGame?.Id == g.Id => "the encounter bot",
+            BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when HuntService.SysBotProcesses().Count > 0 => "SysBot",
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// Called every few seconds: adds the time since the last call to each active hunt whose bot is hunting
@@ -209,8 +235,9 @@ public static class HuntProfiles
         if (HuntService.IsPythonHuntRunning() && Last("python", "sw_frlg_lg") is { } py) yield return py;
         if (EncounterBotService.RunningGame is { } eb) yield return eb;
         else if (HuntService.SysBotProcesses().Count > 0 && Last("sysbot", "") is { } sb) yield return sb;
-        foreach (var id in Hunting3DS.Keys)
+        foreach (var id in HuntingNow.Keys)
             if (GameCatalog.All.FirstOrDefault(g => g.Id == id) is { } g3) yield return g3;
+        if (PaHunting() is { } pa) yield return pa;
     }
 
     /// <summary>
@@ -230,7 +257,7 @@ public static class HuntProfiles
         {
             try
             {
-                var rows = HuntStats.ReadRows(src.CsvPath, src.GameFilter, out _);
+                var rows = HuntStats.Rows(src, out _);
                 phase = rows.Skip(rows.FindLastIndex(r => r.Shiny) + 1).ToList();
             }
             catch (Exception e) { AppPaths.Log("Hunt profile (log): " + e.Message); }
@@ -285,8 +312,36 @@ public static class HuntProfiles
     /// <summary>Raised when a hunt was found / started by itself (for a status message).</summary>
     public static event Action<HuntProfile>? AutoStarted;
 
+    /// <summary>The newest shiny Pokémon Automation reported (its log) - replaceable for the self-test.</summary>
+    public static Func<(DateTime At, Game Game, string What)?> PaShiny = () => PokemonAutomation.LastShiny();
+    private static DateTime _paShinySeen;
+
+    /// <summary>Raised when a bot's shiny finished a hunt by itself (for a status message).</summary>
+    public static event Action<HuntProfile>? AutoFinished;
+
+    /// <summary>
+    /// Pokémon Automation found a shiny (a program running outside ShinyForge, so only its log tells): the game's active hunt
+    /// is finished - once per shiny, only a shiny from the last 15 minutes and after the hunt began.
+    /// </summary>
+    public static HuntProfile? CheckPaShiny()
+    {
+        if (PaShiny() is not { } shiny || shiny.At <= _paShinySeen) return null;
+        _paShinySeen = shiny.At;
+        if ((DateTime.Now - shiny.At).TotalMinutes > 15) return null;
+        var p = ActiveFor(shiny.Game);
+        if (p == null || p.Started is { } st && shiny.At < st) return null;
+        // the program doesn't name the Pokémon: it's the hunt's target (or "a shiny")
+        Finish(p.Id, p.Target.Length > 0 ? p.Target : "Shiny");
+        AppPaths.Log($"Hunt '{p.Name}' finished: Pokémon Automation reported \"{shiny.What}\" at {shiny.At:HH:mm:ss} after {Format(p.Time)}");
+        var done = Get(p.Id);
+        if (done != null) AutoFinished?.Invoke(done);
+        return done;
+    }
+
     public static void Tick(Func<Game, bool> isHunting, Func<IEnumerable<Game>>? autoDetect = null)
     {
+        if (autoDetect != null)
+            try { CheckPaShiny(); } catch (Exception e) { AppPaths.Log("Hunt profile (Pokémon Automation shiny): " + e.Message); }
         if (autoDetect != null)
             foreach (var g in autoDetect().ToList())
                 if (AutoStart(g) is { } started) AutoStarted?.Invoke(started);
@@ -333,7 +388,7 @@ public static class HuntProfiles
         try
         {
             if (HuntStats.SourceFor(g) is not { } src) return 0;
-            return HuntingTime(HuntStats.ReadRows(src.CsvPath, src.GameFilter, out _).Select(r => r.Time)
+            return HuntingTime(HuntStats.Rows(src, out _).Select(r => r.Time)
                                         .Where(t => t > from && t <= to && p.Covers(t)).ToList());
         }
         catch (Exception e) { AppPaths.Log("Hunt timer (log): " + e.Message); return 0; }
@@ -350,7 +405,7 @@ public static class HuntProfiles
         {
             try
             {
-                var rows = HuntStats.ReadRows(src.CsvPath, src.GameFilter, out _).Where(r => p.Covers(r.Time)).ToList();
+                var rows = HuntStats.Rows(src, out _).Where(r => p.Covers(r.Time)).ToList();
                 n += rows.Count;
                 shinies = rows.Count(r => r.Shiny);
             }

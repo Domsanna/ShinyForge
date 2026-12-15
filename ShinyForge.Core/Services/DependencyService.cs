@@ -932,6 +932,11 @@ public static class DependencyService
     {
         var list = new List<UpdateInfo>();
         if (PokemonAutomation.Find() is not { } cmd) return list;
+        if (PokemonAutomation.IsKept(cmd))
+        {
+            Note("Pokémon Automation", null, info: $"Updates skipped: this copy is kept as it is ({PokemonAutomation.KeepFile} is in its folder). Delete that file to get update offers again.");
+            return list;
+        }
         try
         {
             var installed = PokemonAutomation.VersionOf(cmd)?.ToString();

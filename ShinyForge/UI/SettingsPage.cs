@@ -114,6 +114,33 @@ public sealed class SettingsPage : UserControl
         Bool("Save a clip of every shiny", () => s.ShinyClips, v => s.ShinyClips = v,
             "While a hunt runs, the capture device chosen on the game's Record tab is recorded in a short rolling buffer; when a shiny appears it's saved as a video.");
         Number("Clip length (seconds)", () => s.ShinyClipSeconds, v => s.ShinyClipSeconds = v, 20, 300);
+        var clips = new FancyButton("Open the shiny clips folder", Skin.GlyphFolder, Skin.PanelHi);
+        clips.Click += async (_, _) =>
+        {
+            // each game keeps its clips in its own folder (ShinyForge Games\Pokemon <game>\Shiny clips); older clips are in
+            // the data folder. One folder: open it. Several: pick one from a menu.
+            var found = ShinyClipService.SavedFolders();
+            if (found.Count == 0)
+            {
+                await Dialogs.Info(this, "No shiny clip has been saved yet.\n\nEach game's clips go in its own \"Shiny clips\" folder inside " +
+                                         $"{GameFolders.Root}\\Pokemon <game> - the games folder opens now.", "Shiny clips");
+                try { Directory.CreateDirectory(GameFolders.Root); OsInfo.OpenFolder(GameFolders.Root); } catch { }
+                return;
+            }
+            if (found.Count == 1) { OsInfo.OpenFolder(found[0].Folder); return; }
+            var menu = new ContextMenu
+            {
+                ItemsSource = found.Select(f =>
+                {
+                    var item = new MenuItem { Header = $"{f.Name}  ({f.Count} clip{(f.Count == 1 ? "" : "s")})" };
+                    item.Click += (_, _) => OsInfo.OpenFolder(f.Folder);
+                    return item;
+                }).ToList(),
+            };
+            clips.ContextMenu = menu;
+            menu.Open(clips);
+        };
+        Actions(clips);
 
         Section(Skin.GlyphWifi, "Stream & phone");
         Bool("Stream overlay", () => s.OverlayEnabled, v => s.OverlayEnabled = v,
