@@ -10,9 +10,10 @@ namespace ShinyForge.Services;
 /// </summary>
 public static class Equipment
 {
-    /// <summary>A 3DS / DS capture board (3dscapture.com boards use FTDI chips: FT601 0403:601F, FT232H 0403:6014).</summary>
+    /// <summary>A 3DS / DS capture board (3dscapture.com boards use FTDI chips: FT600 0403:601E - the user's own board -,
+    /// FT601 0403:601F, FT232H 0403:6014).</summary>
     public static bool? ThreeDSCaptureBoard() =>
-        OsInfo.IsWindows ? WinUsbDevice.IsConnected(0x0403, 0x601F) || WinUsbDevice.IsConnected(0x0403, 0x6014) : null;
+        OsInfo.IsWindows ? new ushort[] { 0x601E, 0x601F, 0x6014 }.Any(pid => WinUsbDevice.IsConnected(0x0403, pid)) : null;
 
     /// <summary>
     /// A microcontroller Pokémon Automation can use as a controller: ESP32-S3 (303A), Raspberry Pi Pico W / RP2040 (2E8A),

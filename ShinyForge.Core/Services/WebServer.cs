@@ -25,6 +25,8 @@ public static class WebServer
     /// <summary>Remote actions the open game page/hunt registers ("start", "pause", "resume", "stop" + a status line).</summary>
     public static Func<string, string>? RemoteAction { get; set; }
     public static Func<string>? RemoteStatus { get; set; }
+    /// <summary>A running SOS chain (the SOS hunt window sets it): its numbers for the overlay and the phone remote, or null.</summary>
+    public static Func<SosLiveInfo?>? SosLive { get; set; }
 
     public static string Pin
     {
@@ -98,6 +100,20 @@ public static class WebServer
                 {
                     Directory.CreateDirectory(OverlayDir);
                     foreach (var (k, v) in HuntStats.OverlayTexts(st))
+                        await File.WriteAllTextAsync(Path.Combine(OverlayDir, k + ".txt"), v, token);
+                }
+                // the SOS chain's own text files (empty while no chain runs)
+                if (AppSettings.Current.OverlayEnabled)
+                {
+                    Directory.CreateDirectory(OverlayDir);
+                    var sos = SosLive?.Invoke();
+                    foreach (var (k, v) in new Dictionary<string, string>
+                             {
+                                 ["sos_chain"] = sos == null ? "" : $"Chain {sos.Chain:N0}",
+                                 ["sos_odds"] = sos?.Odds ?? "",
+                                 ["sos_target"] = sos?.Target ?? "",
+                                 ["sos_last"] = sos?.Last ?? "",
+                             })
                         await File.WriteAllTextAsync(Path.Combine(OverlayDir, k + ".txt"), v, token);
                 }
             }
@@ -188,6 +204,13 @@ public static class WebServer
     {
         var st = Stats();
         var status = RemoteStatus?.Invoke() ?? HuntService.StatusLine();
+        var sos = SosLive?.Invoke();
+        if (sos != null)
+            return JsonSerializer.Serialize(new
+            {
+                source = sos.Game + " - SOS chain", status, sos = new { sos.Chain, sos.Odds, sos.Ivs, sos.Hidden, sos.Helpers, sos.PerHour, sos.Target, sos.Last, sos.Running },
+                counter = sos.Chain, sprite = sos.LastSpecies > 0 ? $"/sprite/{sos.LastSpecies}.png" : "",
+            });
         if (st == null) return JsonSerializer.Serialize(new { source = "", status });
         var sprite = st.Last == null ? "" : SpriteFor(st.Last.Species);
         return JsonSerializer.Serialize(new
@@ -300,6 +323,10 @@ poll();
 <div class="n" id="c">-</div><div class="s" id="l1"></div><div class="s g" id="l2"></div></div></div>
 <script>
 async function tick(){try{const r=await fetch('/api/stats');const d=await r.json();
+ if(d.sos){document.getElementById('c').textContent='Chain '+d.sos.Chain.toLocaleString();
+  document.getElementById('l1').textContent=(d.sos.Last?d.sos.Last+' • ':'')+'odds '+d.sos.Odds;
+  document.getElementById('l2').textContent=d.sos.Ivs+' perfect IVs • HA '+d.sos.Hidden+'% • '+d.sos.Running;
+  if(d.sprite)document.getElementById('sp').src=d.sprite;return;}
  document.getElementById('c').textContent=(d.counter??0).toLocaleString()+' encounters';
  document.getElementById('l1').textContent=(d.last?d.last.Species+' • ':'')+'odds '+(d.odds||'')+' • '+(d.chance??0)+'% • '+(d.rate??0)+'/h';
  document.getElementById('l2').textContent=(d.shinies?('★ '+d.shinies+'  '):'')+(d.phaseTime||'');
@@ -328,6 +355,10 @@ tick();setInterval(tick,2000);
 const pin='__PIN__';
 async function tick(){try{const d=await (await fetch('/api/stats?pin='+pin)).json();
  document.getElementById('src').textContent=d.source||'No hunt log yet';
+ if(d.sos){document.getElementById('c').textContent='Chain '+d.sos.Chain.toLocaleString();
+  document.getElementById('l1').textContent='Looking for: '+d.sos.Target+(d.sos.Last?' • last: '+d.sos.Last:'');
+  document.getElementById('l2').textContent='Odds '+d.sos.Odds+' • '+d.sos.Ivs+' perfect IVs • HA '+d.sos.Hidden+'% • '+d.sos.Helpers+' helpers ('+d.sos.PerHour+'/h) • '+d.sos.Running;
+  document.getElementById('st').textContent=d.status||'';return;}
  document.getElementById('c').textContent=(d.counter??0).toLocaleString()+' encounters';
  document.getElementById('l1').textContent=d.last?('Last: '+d.last.Species+' '+d.last.Nature+' IVs '+d.last.iv+'/186 at '+d.last.time):'';
  document.getElementById('l2').textContent=(d.chance??0)+'% chance by now • '+(d.rate??0)+'/h • '+(d.milestone||'');
@@ -339,3 +370,6 @@ tick();setInterval(tick,4000);shot();
 </script></body></html>
 """;
 }
+
+/// <summary>A running SOS chain's numbers for the stream overlay and the phone remote.</summary>
+public sealed record SosLiveInfo(string Game, int Chain, string Odds, int Ivs, int Hidden, int Helpers, int PerHour, string Target, string Last, int LastSpecies, string Running);

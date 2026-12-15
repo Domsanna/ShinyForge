@@ -86,32 +86,35 @@ public static class Boxes3DS
         return start;
     }
 
+    /// <summary>The party in its real order (slot 1 first), from the game's memory.</summary>
+    public static List<PKM> ReadParty(I3DSMemory mem, Game3DS g)
+    {
+        // the party sits next to the trainer block, but not at the same distance as in the save file (Ultra Moon: trainer +
+        // 0xCC in memory, +0x200 in the save): look around it for Pokémon a party slot (260 bytes) apart, first one = slot 1
+        var party = new List<PKM>();
+        const uint Around = 0x1000;
+        var from = g.TrainerTID - Around;
+        var near = mem.Read(from, (int)(2 * Around) + PartySize);
+        var found = new List<(int Off, PKM Pk)>();
+        for (int off = 0; off <= 2 * Around; off += 4)
+            if (TradeOffer3DS.Decode(g, near, off) is { } pk) found.Add((off, pk));
+        if (found.Count == 0) return party;
+        var first = found.GroupBy(f => f.Off % PartySize).OrderByDescending(x => x.Count()).ThenBy(x => x.Min(f => f.Off)).First().Min(f => f.Off);
+        for (int i = 0; i < 6; i++)
+        {
+            var at = found.FirstOrDefault(f => f.Off == first + i * PartySize);
+            if (at.Pk == null) break;   // the party has no gaps: the first empty slot ends it
+            party.Add(at.Pk);
+        }
+        return party;
+    }
+
     /// <summary>Every Pokémon in the boxes (box by box) and the party.</summary>
     public static List<BoxSlot> Read(I3DSMemory mem, Game3DS g, uint boxAt)
     {
         var (boxes, _, _) = Layout(g);
         var list = new List<BoxSlot>();
-        // the party sits next to the trainer block, but not at the same distance as in the save file (Ultra Moon: trainer +
-        // 0xCC in memory, +0x200 in the save): look around it for Pokémon a party slot (260 bytes) apart, first one = slot 1
-        try
-        {
-            const uint Around = 0x1000;
-            var from = g.TrainerTID - Around;
-            var near = mem.Read(from, (int)(2 * Around) + PartySize);
-            var found = new List<(int Off, PKM Pk)>();
-            for (int off = 0; off <= 2 * Around; off += 4)
-                if (TradeOffer3DS.Decode(g, near, off) is { } pk) found.Add((off, pk));
-            if (found.Count > 0)
-            {
-                var first = found.GroupBy(f => f.Off % PartySize).OrderByDescending(x => x.Count()).ThenBy(x => x.Min(f => f.Off)).First().Min(f => f.Off);
-                for (int i = 0; i < 6; i++)
-                {
-                    var at = found.FirstOrDefault(f => f.Off == first + i * PartySize);
-                    if (at.Pk == null) break;   // the party has no gaps: the first empty slot ends it
-                    list.Add(new BoxSlot(-1, i, at.Pk));
-                }
-            }
-        }
+        try { list.AddRange(ReadParty(mem, g).Select((pk, i) => new BoxSlot(-1, i, pk))); }
         catch (IOException) { }
         var d = mem.Read(boxAt, boxes * Slots * Stored);
         for (int i = 0; i < boxes * Slots; i++)

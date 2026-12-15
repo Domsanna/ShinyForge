@@ -172,12 +172,41 @@ public sealed partial class GamePage
     /// Opens 3DS Capture once it's installed AND a capture board is plugged in (or the user chooses to open it anyway - not every
     /// board can be recognised). False = not opened.
     /// </summary>
+    private static bool CaptureRunning() => System.Diagnostics.Process.GetProcessesByName("3ds_capture").Length > 0;
+
+    /// <summary>A 3DS game's page opened: 3DS Capture is opened by itself (Settings, on by default), so the 3DS tools can see
+    /// the screens. Quiet - only when it's installed and the capture board is plugged in; nothing is asked.</summary>
+    private void Auto3DSCaptureQuiet()
+    {
+        if (_game.Platform != Platform.N3DS || !OsInfo.IsWindows || !AppSettings.Current.AutoOpen3DSCapture) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (CaptureRunning() || Equipment.ThreeDSCaptureBoard() != true) return;
+                if (DependencyService.PathOf("3DS Capture") is not { } cap || !File.Exists(cap)) return;
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(cap) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(cap)! });
+                AppPaths.Log($"Opened 3DS Capture for {_game.Title}.");
+            }
+            catch (Exception e) { AppPaths.Log("3DS Capture (auto): " + e.Message); }
+        });
+    }
+
+    /// <summary>A 3DS tool is starting (a hunt, the SOS hunt window): 3DS Capture is opened if it isn't (Settings, on by
+    /// default) - offering to install it and asking for the capture board when they're missing.</summary>
+    private async Task Ensure3DSCapture()
+    {
+        if (_game.Platform != Platform.N3DS || !OsInfo.IsWindows || !AppSettings.Current.AutoOpen3DSCapture) return;
+        if (Capture3DS.Available || CaptureRunning()) return;
+        await Launch3DSCapture();
+    }
+
     private async Task<bool> Launch3DSCapture()
     {
         if (!await EnsureDependency("3DS Capture")) return false;
         var cap = DependencyService.PathOf("3DS Capture");
         if (cap == null) return false;
-        if (System.Diagnostics.Process.GetProcessesByName("3ds_capture").Length > 0) return true; // already open
+        if (CaptureRunning()) return true; // already open
         if (!await EquipmentReady("3DS Capture", () => Equipment.ThreeDSCaptureBoard() != false,
                 "No 3DS capture board is plugged in. Connect the 3DS (with its capture board) to this computer by USB and turn it on.")) return false;
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(cap) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(cap)! });

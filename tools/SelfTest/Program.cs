@@ -3622,7 +3622,10 @@ if (tests.Contains("huntprofiles"))
         }
         // ---- the hunt is found by itself when a bot hunts: from the real Python hunter log (only read)
         var realBot = Path.Combine(devFiles, "Switch 1 Pokemon Bot");
-        if (File.Exists(Path.Combine(realBot, "encounters.csv")))
+        // (a log whose last row is a shiny has no hunt going on to pick up - the Deoxys was found on 2026-11-30)
+        bool huntInLog = File.Exists(Path.Combine(realBot, "encounters.csv"))
+                         && HuntStats.ReadRows(Path.Combine(realBot, "encounters.csv"), null, out _) is { Count: > 0 } logRows && !logRows[^1].Shiny;
+        if (huntInLog)
         {
             var oldFolder = AppSettings.Current.PythonBotFolder;
             AppSettings.Current.PythonBotFolder = realBot; // in memory only
@@ -3657,7 +3660,21 @@ if (tests.Contains("huntprofiles"))
             }
             finally { AppSettings.Current.PythonBotFolder = oldFolder; }
         }
-        else Console.WriteLine("   (real Python hunter log not found - auto-hunt test skipped)");
+        else Console.WriteLine("   (real Python hunter log not found, or it ends on a shiny - auto-hunt test skipped)");
+        // the SOS chain's hunt started before its first helper: no log to tell the target, so it was "Shiny hunt (Sun)" for good
+        // (live 2026-12-15) - the chain's own target names it
+        {
+            var sun = GameCatalog.Get("3ds_sun");
+            foreach (var p in HuntProfiles.All.Where(x => x.GameId == sun.Id).ToList()) HuntProfiles.Delete(p.Id);
+            var early = HuntProfiles.AutoStart(sun)!;
+            var before = early.Name;
+            HuntProfiles.SetHunting(sun.Id, true, "the SOS chain bot", "Geodude");
+            var named = HuntProfiles.Get(early.Id)!;
+            HuntProfiles.SetHunting(sun.Id, false);
+            Check(named.Target == "Geodude" && named.Name == "Geodude hunt (" + sun.Title + ")",
+                  $"an SOS hunt started before any encounter gets the chain's target: \"{before}\" -> \"{named.Name}\"");
+            HuntProfiles.Delete(early.Id);
+        }
         Check(HuntProfiles.Format(TimeSpan.FromSeconds(3725)) == "1h 02m 05s" && HuntProfiles.Format(TimeSpan.FromHours(50)) == "2d 2h 00m", "time format");
         HuntProfiles.Flush();
         var reread = System.Text.Json.JsonSerializer.Deserialize<List<HuntProfile>>(File.ReadAllText(file))!;
@@ -6024,7 +6041,15 @@ if (tests.Contains("sos"))
               && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Hyper Potion", "Max Potion") && !ShinyForge.Services.ThreeDS.SosChain7.RowIs("Max Elixir", "Max Potion"), "SOS HP: Max Potion is found in the Bag (not Potion, Hyper Potion or Max Elixir)");
     }
     var simAloneTop = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-helpergone_top.png"), 400, 240);
-    var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout, Screen = sim.Screen, Top = () => sim.HelperOut ? simHelperTop : simAloneTop, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test.csv") }, um, sim, sim);
+    // the pictures show Scyther's name box but this battle starts with Exeggutor: the name box blanked (the bot reads who is in battle from it)
+    ShinyForge.Services.ThreeDS.Frame NoName(ShinyForge.Services.ThreeDS.Frame f)
+    {
+        var q = (byte[])f.Rgb.Clone();
+        for (int y = 190; y < 228; y++) for (int x = 0; x < 400; x++) { int i = (y * 400 + x) * 3; if (x < 110 || y >= 198) q[i] = q[i + 1] = q[i + 2] = 0; }
+        return new ShinyForge.Services.ThreeDS.Frame(400, 240, q);
+    }
+    var simHelperTopN = NoName(simHelperTop); var simAloneTopN = NoName(simAloneTop);
+    var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout, Screen = sim.Screen, Top = () => sim.HelperOut ? simHelperTopN : simAloneTopN, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test.csv") }, um, sim, sim);
     bot.Log += sosLog.Add;
     bool found = false;
     var run = Task.Run(() => found = bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(90)).Token));
@@ -6117,6 +6142,357 @@ if (tests.Contains("sos"))
         run2.Wait(TimeSpan.FromSeconds(130));
         Check(found2 && bot2.Chain == 259 && !log2.Any(l => l.Contains("chain target") || l.Contains("went back")) && !sim2.CallerFainted,
               $"SOS: no stop at the game's 255 - counted on to the shiny at chain {bot2.Chain} (expected 259)");
+    }
+}
+
+if (tests.Contains("soshunt"))
+{
+    // the SOS hunt window's parts: the target, the odds, the caller's HP bar, the Bag from memory, and the chain with a target
+    var T = typeof(ShinyForge.Services.ThreeDS.SosTarget);
+    PKM Mk(Species s, int level, bool shiny, int ivHp = 31, int gender = 0, int abilityNumber = 1)
+    {
+        var pk = SosSim.Make(s, level, new ushort[] { 33, 0, 0, 0 }, 55, 0, shiny);
+        pk.IV_HP = ivHp; pk.IV_ATK = 31; pk.IV_DEF = 31; pk.IV_SPA = 20; pk.IV_SPD = 31; pk.IV_SPE = 31;
+        pk.Gender = (byte)gender; pk.AbilityNumber = abilityNumber;
+        return pk;
+    }
+    var target = new ShinyForge.Services.ThreeDS.SosTarget { Species = (int)Species.Rattata, MustBeShiny = true, Gender = "female", PerfectIvs = 4 };
+    Check(target.Judge(Mk(Species.Rattata, 3, true, gender: 1)).Stop, "SOS target: a shiny female Rattata with 5 perfect IVs is the target");
+    var maleShiny = target.Judge(Mk(Species.Rattata, 3, true, gender: 0));
+    Check(!maleShiny.Stop && maleShiny.Why.Contains("female wanted"), $"SOS target: a shiny male isn't - treated like any helper ({maleShiny.Why})");
+    Check(!target.Judge(Mk(Species.Rattata, 3, false, gender: 1)).Stop, "SOS target: a non-shiny one isn't the target");
+    Check(!target.Judge(Mk(Species.Raticate, 3, true, gender: 1)).Stop, "SOS target: another Pokémon isn't the target");
+    var five = new ShinyForge.Services.ThreeDS.SosTarget { PerfectIvs = 5 };
+    Check(!five.Judge(Mk(Species.Rattata, 3, true, ivHp: 10)).Stop && five.Judge(Mk(Species.Rattata, 3, true, ivHp: 10)).Why.Contains("perfect IVs") && five.Judge(Mk(Species.Rattata, 3, true)).Stop,
+          "SOS target: too few perfect IVs isn't the target");
+    target.StopAtAnyShiny = true;
+    Check(target.Judge(Mk(Species.Rattata, 3, true, gender: 0)).Stop && !target.Judge(Mk(Species.Rattata, 3, false, gender: 0)).Stop,
+          "SOS target: \"Stop at any shiny\" stops for every shiny (still not for a plain one)");
+    var notShiny = new ShinyForge.Services.ThreeDS.SosTarget { MustBeShiny = false, HiddenAbility = true, MinIvs = new[] { 31, 0, 0, 0, 0, 31 } };
+    Check(notShiny.Judge(Mk(Species.Rattata, 3, false, abilityNumber: 4)).Stop && !notShiny.Judge(Mk(Species.Rattata, 3, false, abilityNumber: 1)).Stop
+          && !notShiny.Judge(Mk(Species.Rattata, 3, false, ivHp: 30, abilityNumber: 4)).Stop,
+          "SOS target: a non-shiny target (Hidden Ability, HP and Speed 31) is found by its ability and IVs");
+    Check(ShinyForge.Services.ThreeDS.SosOdds.OneIn(0, false) == "1 in 4,096" && ShinyForge.Services.ThreeDS.SosOdds.Rolls(31, true) == 15
+          && ShinyForge.Services.ThreeDS.SosOdds.PerfectIvs(30) == 4 && ShinyForge.Services.ThreeDS.SosOdds.PerfectIvs(9) == 1 && ShinyForge.Services.ThreeDS.SosOdds.HiddenAbilityPercent(31) == 15,
+          $"SOS odds: 1 in 4,096 at the start, {ShinyForge.Services.ThreeDS.SosOdds.OneIn(31, true)} from chain 31 with the Shiny Charm, 4 perfect IVs from 30");
+
+    // the caller's HP bar (real Ultra Moon pictures): full alone, 1 HP after False Swipe with and without a helper
+    ShinyForge.Services.ThreeDS.Frame F(string f) => ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", f), 400, 240);
+    var rattata = Mk(Species.Rattata, 2, false, ivHp: 31);
+    var full = ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F("battle-1_top.png"));
+    var gone = ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F("sos-helpergone_top.png"));
+    var withHelper = ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F("sos-helperleft_top.png"));
+    Check(full == (70, 70) && gone is { Width: 83, Fill: >= 5 and <= 7 } && withHelper is { Width: 83, Fill: >= 5 and <= 8 },
+          $"SOS caller bar: read on real pictures (alone, full {full}; after False Swipe {gone}; with a helper out {withHelper})");
+    Check(ShinyForge.Services.ThreeDS.SosChain7.AtOneHp(rattata, F("battle-1_top.png")) == false && ShinyForge.Services.ThreeDS.SosChain7.AtOneHp(rattata, F("sos-helpergone_top.png")) == true
+          && ShinyForge.Services.ThreeDS.SosChain7.AtOneHp(rattata, F("sos-helperleft_top.png")) == true,
+          $"SOS caller bar: a full bar isn't 1 HP, the False Swiped Rattata's is (max HP {ShinyForge.Services.ThreeDS.SosChain7.MaxHp(rattata)})");
+    Check(new[] { "map-1_top.png", "overworld-2_top.png", "dark-1_top.png", "unknown-2_top.png" }.All(f => ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F(f)) == null),
+          "SOS caller bar: nothing else is taken for it (map, overworld, dark screens)");
+    // Sun / Moon (real Sun pictures): the caller's bar has its own place and colours, and so has your own HP bar
+    var sunFull = ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F("battlemenu-sun1_top.png"));
+    var sunHit = ShinyForge.Services.ThreeDS.SosChain7.CallerBar(F("battle-sun1_top.png"));
+    var sunOwn = ShinyForge.Services.ThreeDS.SosChain7.OwnHp(F("battlemenu-sun1_top.png"));
+    Check(sunFull == (99, 99) && sunHit is { Width: 99, Fill: >= 68 and <= 76 } && sunOwn is > 0.97,
+          $"SOS on Sun: caller bar full {sunFull}, losing HP {sunHit}; own HP {sunOwn:0.00} (Exeggutor 318/318)");
+    // Sun: white clouds where Ultra Moon shows a helper's name box aren't a helper; the Pokémon in battle is read from "What will
+    // NAME do?" (that box covers the name box on Sun), and from the name box while a move plays out
+    Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("battlemenu-sun3_top.png")) == false
+          && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("battlemenu-sun2_top.png")) == false,
+          "SOS on Sun: clouds in the sky aren't a helper (one wild Pokémon out)");
+    if (TextRecognition.Available)
+    {
+        var nExeg = ShinyForge.Services.ThreeDS.SosChain7.ActiveName(F("battlemenu-sun2_top.png")) ?? "";
+        var nPara = ShinyForge.Services.ThreeDS.SosChain7.ActiveName(F("unknown-sun1_top.png")) ?? "";
+        var nScy = ShinyForge.Services.ThreeDS.SosChain7.ActiveName(F("battlemenu-1_top.png")) ?? "";
+        Check(ShinyForge.Services.ThreeDS.SosChain7.CloserTo(nExeg, "Exeggutor", "Parasect") == true && ShinyForge.Services.ThreeDS.SosChain7.CloserTo(nPara, "Parasect", "Exeggutor") == true
+              && ShinyForge.Services.ThreeDS.SosChain7.CloserTo(nScy, "Scyther", "Exeggutor") == true,
+              $"SOS: the Pokémon in battle is read on Sun and Ultra Moon (\"{nExeg}\", \"{nPara}\", \"{nScy}\")");
+    }
+    // Sun with a helper out (real Sun picture: a full Geodude helper, the caller at 1 HP): the helper's bar has its own box left
+    // of the caller's, which stays where it was - the caller's box alone is not "no helper" (the bot False Swiped the caller
+    // turn after turn while the helper hit Parasect)
+    {
+        var sunTwo = F("sos-sun-helper_top.png");
+        Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(sunTwo) == true && ShinyForge.Services.ThreeDS.SosChain7.HelperSideFromBars(sunTwo) == "Left"
+              && ShinyForge.Services.ThreeDS.SosChain7.HelperBarSunMoon(sunTwo) == (99, 99) && ShinyForge.Services.ThreeDS.SosChain7.CallerBar(sunTwo) is { Fill: <= 2, Width: 99 }
+              && ShinyForge.Services.ThreeDS.SosChain7.HelperBarSunMoon(F("battlemenu-sun1_top.png")) == null,
+              "SOS on Sun: a helper is seen by its own HP bar box on the left; the caller at 1 HP on the right");
+    }
+    // a status condition on the badge of your Pokémon's HP box (real Sun pictures: Parasect paralysed; the badge takes turns
+    // with the level), and as text recognition read it on the way
+    Check(ShinyForge.Services.ThreeDS.SosChain7.StatusWord(", PAR.QLYSTS") == "paralysis" && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("- P4RAYSiS") == "paralysis"
+          && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("SLEEP") == "sleep" && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("POISON") == "poison"
+          && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("BURN") == "a burn" && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("FROZEN") == "freezing"
+          && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("Lv. 100") == null && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("L v. IOO") == null
+          && ShinyForge.Services.ThreeDS.SosChain7.StatusWord("Parasect") == null, "SOS: status badges read as their condition (not the level or a name)");
+    if (TextRecognition.Available)
+        Check(ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("sos-sun-paralysis_top.png")) == "paralysis" && ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("sos-sun-level_top.png")) == null
+              && ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("battle-sun1_top.png")) == null && ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("sos-helperleft_top.png")) == null,
+              "SOS: paralysis read from the badge on Parasect's HP box (real Sun); none on the level or on healthy Pokémon");
+    if (TextRecognition.Available)
+        Check(ShinyForge.Services.ThreeDS.SosChain7.OwnHp(F("sos-sun-menuparalysis_top.png")) is > 0.5 and < 0.7
+              && ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("sos-sun-menuparalysis_top.png")) == "paralysis",
+              "SOS on Sun: at the battle menu the HP box and its paralysis badge are read (real Sun: missed during the turns for 4 minutes)");
+    // Moon is played exactly like Sun, and Ultra Sun exactly like Ultra Moon: everything learned on a real Sun / Ultra Moon
+    // (memory map, Bag layout and tabs, Bag in memory, Max Potion / Elixir / Full Restore pockets, the planner's move lists,
+    // the 3DS game data) must come out the same for its partner game
+    {
+        var T3 = typeof(ShinyForge.Services.ThreeDS.SosChain7);
+        var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+        ShinyForge.Services.ThreeDS.Game3DS G(string id) => ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == id);
+        string BotShape(string id)
+        {
+            var sim0 = new SosSim(new ShinyForge.Services.ThreeDS.SosLayout());
+            var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions(), G(id), sim0, sim0);
+            object? P(string n) => T3.GetProperty(n, bf)?.GetValue(bot);
+            var tabs = (int[][])P("BagTabs")!;
+            var rows = string.Join(",", Enumerable.Range(0, 7).Select(r => T3.GetMethod("RowY", bf)!.Invoke(bot, new object[] { r })));
+            var bagFrame = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-sunbag-items_bot.png"), 320, 240);
+            return $"map {ShinyForge.Services.ThreeDS.SosMap.For(G(id))} sunBag {P("SunMoonBag")} tabs {string.Join(" ", tabs.Select(t => t[0] + "/" + t[1]))} rows {rows} "
+                 + $"medicine {P("MedicineTab")} status {P("StatusTab")} battle {P("BattleItemsTab")} pointer {bot.CursorRow(bagFrame)}";
+        }
+        string Bag7Shape(string id)
+        {
+            var b7 = typeof(ShinyForge.Services.ThreeDS.Bag7);
+            object? S(string n) => b7.GetMethod(n, bf)?.Invoke(null, new object[] { G(id) });
+            var pouches = (System.Collections.IEnumerable)S("Pouches")!;
+            var lay = S("Layout")!; var lt = lay.GetType();
+            return string.Join(";", pouches.Cast<object>()) + $" len {lt.GetField("Item2")!.GetValue(lay)} from {lt.GetField("Item3")!.GetValue(lay)} measured {S("MeasuredFromTrainer")}";
+        }
+        string GameShape(string id)
+        {
+            var g = G(id);
+            return string.Join("|", g.GetType().GetProperties().Where(pr => pr.Name is not ("Name" or "ShinyForgeId" or "TitleIds"))
+                .Select(pr => pr.Name + "=" + (pr.GetValue(g) is System.Collections.IEnumerable e and not string ? string.Join(",", e.Cast<object>()) : pr.GetValue(g))));
+        }
+        bool Ultra(string id) => ShinyForge.Services.ThreeDS.SosPlanner.LearnableThreats(74, id is "3ds_usun" or "3ds_umoon") is { } t && t.Count >= 0;
+        foreach (var (a2, b2, what) in new[] { ("3ds_sun", "3ds_moon", "Moon plays like Sun"), ("3ds_umoon", "3ds_usun", "Ultra Sun plays like Ultra Moon") })
+        {
+            string sa = BotShape(a2), sb = BotShape(b2), ba = Bag7Shape(a2), bb = Bag7Shape(b2), ga = GameShape(a2), gb = GameShape(b2);
+            Check(sa == sb && ba == bb && ga == gb && Ultra(a2) == Ultra(b2),
+                  $"SOS: {what} - same memory map, Bag tabs / rows / pockets, Bag in memory and 3DS data ({sb})" + (sa == sb ? "" : $" vs {sa}") + (ba == bb ? "" : $" Bag7 {bb} vs {ba}") + (ga == gb ? "" : $" game {gb} vs {ga}"));
+        }
+        Check(BotShape("3ds_sun") != BotShape("3ds_umoon"), "SOS: Sun / Moon and Ultra Sun / Ultra Moon are told apart (their Bags differ)");
+    }
+    // Sun's battle Bag: the item rows start lower than Ultra Moon's (the pocket tabs are along the top) - the pointer on X Sp. Def
+    {
+        var sunGame = ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_sun");
+        var sunSim = new SosSim(new ShinyForge.Services.ThreeDS.SosLayout()); var sunBot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions(), sunGame, sunSim, sunSim);
+        var sunBag = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", "sos-sunbag-items_bot.png"), 320, 240);
+        Check(sunBot.CursorRow(sunBag) == 3, "SOS on Sun: the Bag's pointer is found on X Sp. Def's row (row " + sunBot.CursorRow(sunBag) + ")");
+        ShinyForge.Services.ThreeDS.Frame B(string n) => ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", n), 320, 240);
+        Check(!ShinyForge.Services.ThreeDS.SosChain7.ListMoved(B("sos-sunbag-pointer1_bot.png"), B("sos-sunbag-pointer2_bot.png"))
+              && ShinyForge.Services.ThreeDS.SosChain7.ListMoved(B("sos-sunbag-pointer2_bot.png"), B("sos-sunbag-end_bot.png"))
+              && ShinyForge.Services.ThreeDS.SosChain7.ListMoved(sunBag, B("sos-sunbag-pointer1_bot.png")),
+              "SOS on Sun: the Bag search tells the list scrolling from the pointer moving inside the page (real Sun pictures)");
+    }
+
+    // the Bag from memory: a made-up Ultra Moon item block, found away from where the save layout says
+    var um = ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_umoon");
+    var block = new byte[0xE28];
+    void Entry(int at, int item, int count) => BitConverter.GetBytes((uint)(item | count << 10)).CopyTo(block, at);
+    var usum = new SAV7USUM();
+    bool orbInItems = usum.Inventory.Pouches.First(p => p.Type == InventoryType.Items).CanContain((ushort)ShinyForge.Services.ThreeDS.Bag7.AdrenalineOrb);
+    Entry(orbInItems ? 0 : 0xDFC, ShinyForge.Services.ThreeDS.Bag7.AdrenalineOrb, 12);
+    Entry(orbInItems ? 4 : 0, (int)PKHeX.Core.GameInfo.Strings.Item.ToList().IndexOf("Poké Doll"), 3);
+    Entry(0xB74, ShinyForge.Services.ThreeDS.Bag7.MaxElixir, 991);
+    Entry(0xB78, ShinyForge.Services.ThreeDS.Bag7.Elixir, 20);
+    Entry(0xB7C, ShinyForge.Services.ThreeDS.Bag7.MaxPotion, 4);
+    Entry(0x6AC, ShinyForge.Services.ThreeDS.Bag7.ShinyCharm, 1);
+    var parsed = ShinyForge.Services.ThreeDS.Bag7.Parse(um, block);
+    Check(parsed != null && parsed[ShinyForge.Services.ThreeDS.Bag7.MaxElixir] == 991 && parsed[ShinyForge.Services.ThreeDS.Bag7.MaxPotion] == 4 && parsed.ContainsKey(ShinyForge.Services.ThreeDS.Bag7.ShinyCharm),
+          $"SOS Bag: an item block reads as the Bag (Max Elixir {parsed?.GetValueOrDefault(ShinyForge.Services.ThreeDS.Bag7.MaxElixir)}, Max Potion {parsed?.GetValueOrDefault(ShinyForge.Services.ThreeDS.Bag7.MaxPotion)}, Shiny Charm)");
+    // a key item kept with a count of 0 (a real Sun's Professor's Mask) doesn't make it "not a Bag", and counts as owned
+    Entry(0x6B0, 843, 0);
+    var withZero = ShinyForge.Services.ThreeDS.Bag7.Parse(um, block);
+    Check(withZero != null && withZero.ContainsKey(843) && withZero[ShinyForge.Services.ThreeDS.Bag7.MaxElixir] == 991, "SOS Bag: a key item kept with no count is still read as the Bag (real Sun)");
+    var junk = new byte[0xE28]; new Random(7).NextBytes(junk);
+    Check(ShinyForge.Services.ThreeDS.Bag7.Parse(um, junk) == null && ShinyForge.Services.ThreeDS.Bag7.Parse(um, new byte[0xE28]) == null, "SOS Bag: random or empty memory isn't taken for the Bag");
+    if (AppPaths.IsPortable)
+    {
+        var bagAt = um.TrainerTID - 0x2340;
+        var bagMem = new BagMem(um.TrainerTID - 0x30000, 0x40000 + 0x1000);
+        bagMem.Put(bagAt, block);
+        var foundAt = ShinyForge.Services.ThreeDS.Bag7.Find(bagMem, um);
+        Check(foundAt == bagAt, $"SOS Bag: found in memory when it isn't where the save layout says (0x{foundAt:X8}, put at 0x{bagAt:X8})");
+    }
+    else Console.WriteLine("   (Bag search skipped: it remembers the address it finds, so it runs only in a portable copy)");
+
+    // the chain with a target: a shiny that doesn't match is knocked out and the chain goes on; "Stop at any shiny" stops
+    var layout = new ShinyForge.Services.ThreeDS.SosLayout();
+    var helperTop = F("sos-helperleft_top.png"); var aloneTop = F("sos-helpergone_top.png");
+    (bool Found, ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) Chain(ShinyForge.Services.ThreeDS.SosTarget? t, int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame>? top = null)
+    {
+        // battle-1_top shows Scyther in battle: the sim starts with it out (set-up done)
+        var sim = new SosSim(layout) { ShinyAt = 6, MissAt = -1, Active = top == null ? 0 : 1, CallerHarvest = true, CallerLeppa = true };
+        var log = new List<string>();
+        var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+        {
+            Layout = layout, Screen = sim.Screen, Top = () => top?.Invoke(sim) ?? (sim.HelperOut ? helperTop : aloneTop), Target = t, MaxChain = maxChain,
+            LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test3.csv"),
+        }, um, sim, sim);
+        bot.Log += log.Add;
+        bool found = false;
+        Task.Run(() => found = bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
+        return (found, bot, sim, log);
+    }
+    var picky = new ShinyForge.Services.ThreeDS.SosTarget { Species = (int)Species.Rattata, MinIvs = new[] { 31, 0, 0, 0, 0, 0 } };   // the sim's helpers have 0 IVs
+    var a = Chain(picky, 9);
+    Check(!a.Found && a.Bot.Chain == 9 && a.Log.Any(l => l.Contains("not your target")) && a.Bot.Recent.Any(m => m.Pokemon.IsShiny && !m.Stop) && !a.Sim.CallerFainted,
+          $"SOS chain: a shiny that isn't the target is knocked out and the chain goes on (ended at chain {a.Bot.Chain})");
+    picky.StopAtAnyShiny = true;
+    var b = Chain(picky, 9);
+    Check(b.Found && b.Bot.Chain == 6, $"SOS chain: with \"Stop at any shiny\" it stops on that shiny (chain {b.Bot.Chain})");
+    // False Swipe again until the caller's bar shows 1 HP: the bar stays full for the first two False Swipes (as the game
+    // shows it: alone before the first helper, then with the helper on the left and the caller's longer bar full)
+    var px = (byte[])helperTop.Rgb.Clone();
+    foreach (var y in new[] { 22, 23 })
+        for (int x = 286; x < 286 + 83; x++) { int i = (y * 400 + x) * 3; (px[i], px[i + 1], px[i + 2]) = ((byte)60, (byte)220, (byte)80); }
+    var helperFullTop = new ShinyForge.Services.ThreeDS.Frame(400, 240, px);
+    Check(ShinyForge.Services.ThreeDS.SosChain7.CallerBar(helperFullTop) == (83, 83), "SOS caller bar: a full bar with a helper out reads full");
+    var c = Chain(null, 3, sim => sim.Turns.Count(t => t.StartsWith("False Swipe→caller")) < 3 ? (sim.HelperOut ? helperFullTop : F("battle-1_top.png")) : sim.HelperOut ? helperTop : aloneTop);
+    var swipesFirst = c.Sim.Turns.TakeWhile(t => !t.StartsWith("X-Scissor")).Count(t => t == "False Swipe→caller");
+    bool cOk = swipesFirst == 3 && c.Log.Any(l => l.Contains("False Swipe again")) && !c.Sim.CallerFainted && !c.Sim.Turns.Any(t => t.StartsWith("False Swipe→helper") || t.EndsWith("?")) && c.Bot.Chain == 3;
+    if (!cOk) Console.WriteLine($"   chain {c.Bot.Chain}, turns: " + string.Join(", ", c.Sim.Turns.Take(30)));
+    Check(cOk, $"SOS chain: False Swipe is used again on the caller until its bar shows 1 HP ({swipesFirst} False Swipes on it before the first knock-out, never on a helper)");
+    // a bar that never moves (misread, or every False Swipe missed): retried only 3 times, then the chain goes on
+    var d = Chain(null, 3, sim => sim.HelperOut ? helperFullTop : F("battle-1_top.png"));
+    var stuck = d.Sim.Turns.TakeWhile(t => !t.StartsWith("X-Scissor")).Count(t => t == "False Swipe→caller");
+    Check(stuck == 4 && d.Bot.Chain == 3 && !d.Sim.CallerFainted && d.Log.Any(l => l.Contains("doesn't move")),
+          $"SOS chain: a caller bar that never moves is False Swiped only 3 more times, then the chain goes on ({stuck} False Swipes, chain {d.Bot.Chain})");
+
+    // ---- Imprison: once the caller is at 1 HP, the Pokémon with Imprison comes in, uses it, then knocks out the helpers with
+    // its own moves (never Surf - it would hit the caller too)
+    Check(ShinyForge.Services.ThreeDS.SosMoves.HitsBothFoes(57) && ShinyForge.Services.ThreeDS.SosMoves.FaintsUser(153) && !ShinyForge.Services.ThreeDS.SosMoves.HitsBothFoes(94)
+          && ShinyForge.Services.ThreeDS.SosMoves.KnockOutChoices(new[] { 286, 57, 94, 247 }, null).SequenceEqual(new[] { 2, 3 })
+          && ShinyForge.Services.ThreeDS.SosMoves.KnockOutChoices(new[] { 286, 57, 94, 247 }, new[] { 3, 1 }).SequenceEqual(new[] { 3 }),
+          "SOS Imprison: Surf and Explosion are never knock-out moves; the chosen order is kept (Imprison, Surf, Psychic, Shadow Ball → Psychic, Shadow Ball)");
+    // Imprison, Surf, Psychic, Teleport - the caller knows Teleport too, so the plan needs Imprison (Imprison stops only moves its Pokémon knows)
+    PKM Mime() => SosSim.Make(Species.MrMime, 60, new ushort[] { 286, 57, 94, 100 }, 43, 0, false);
+    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true)
+    {
+        var sim = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
+        sim.CallerKnows(33, 100);   // Tackle, Teleport
+        var log = new List<string>();
+        var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+        {
+            Layout = layout, Screen = sim.Screen, Top = top == null ? null : () => top(sim), MaxChain = maxChain, UseImprison = useImprison,
+            LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test4.csv"),
+        }, um, sim, sim);
+        bot.Log += log.Add;
+        Task.Run(() => bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
+        return (bot, sim, log);
+    }
+    var e = ImpChain(6, null);
+    var afterSwipe = e.Sim.Turns.SkipWhile(t => t != "False Swipe→caller").Skip(1).ToList();
+    bool eOk = afterSwipe.Count >= 4 && afterSwipe[0] == "switch 2" && afterSwipe[1] == "Imprison"
+               && afterSwipe.Skip(2).All(t => t == "Psychic→helper") && !e.Sim.Turns.Any(t => t.StartsWith("Surf") || t.EndsWith("?"))
+               && !e.Sim.CallerFainted && e.Bot.Chain == 6 && e.Bot.ActiveSlot == 2 && e.Sim.Active == 2 && e.Sim.Imprisoned;
+    if (!eOk) Console.WriteLine($"   chain {e.Bot.Chain}, turns: " + string.Join(", ", e.Sim.Turns.Take(30)));
+    Check(eOk, "SOS Imprison: set-up, False Swipe, switch to Mr. Mime, Imprison, then Psychic on every helper - never Surf, never the caller (" +
+               string.Join(", ", e.Sim.Turns.Take(7)) + " ...)");
+    var off = ImpChain(4, null, useImprison: false);
+    Check(!off.Sim.Turns.Any(t => t.StartsWith("Imprison") || t == "switch 2") && off.Bot.Chain == 4, "SOS Imprison: turned off, the False Swipe Pokémon chains on its own");
+
+    // the caller healed above 1 HP after Imprison (it's Mr. Mime in battle, which has no False Swipe): the False Swipe Pokémon
+    // comes back, False Swipes, then Mr. Mime comes in again and uses Imprison again - each switch tapping the right place on
+    // the battle's Pokémon screen (the one in battle is listed first). The name box is blanked: the frames show a Scyther
+    ShinyForge.Services.ThreeDS.Frame Blank(ShinyForge.Services.ThreeDS.Frame f, bool fullBar)
+    {
+        var q = (byte[])f.Rgb.Clone();
+        for (int y = 198; y < 216; y++) for (int x = 0; x < 80; x++) { int i = (y * 400 + x) * 3; q[i] = q[i + 1] = q[i + 2] = 0; }
+        if (fullBar)
+            foreach (var y in new[] { 22, 23 })
+                for (int x = 286; x < 286 + 83; x++) { int i = (y * 400 + x) * 3; (q[i], q[i + 1], q[i + 2]) = ((byte)60, (byte)220, (byte)80); }
+        return new ShinyForge.Services.ThreeDS.Frame(400, 240, q);
+    }
+    var hOne = Blank(helperTop, false); var hFull = Blank(helperTop, true); var aOne = Blank(aloneTop, false);
+    var g = ImpChain(8, sim =>
+    {
+        int imp = sim.Turns.IndexOf("Imprison");
+        bool healed = imp >= 0 && !sim.Turns.Skip(imp).Contains("switch 1");   // after the first Imprison, until Scyther is back
+        return healed && sim.HelperOut ? hFull : sim.HelperOut ? hOne : aOne;
+    });
+    var gt = g.Sim.Turns;
+    int firstImp = gt.IndexOf("Imprison");
+    var back = firstImp < 0 ? new List<string>() : gt.Skip(firstImp + 1).Where(t => !t.EndsWith("→helper")).Take(4).ToList();
+    bool gOk = back.SequenceEqual(new[] { "switch 1", "False Swipe→caller", "switch 2", "Imprison" }) && !g.Sim.CallerFainted
+               && !gt.Any(t => t.StartsWith("Surf") || t.EndsWith("?") || t == "switch 0") && g.Bot.Chain == 8 && g.Sim.Active == 2;
+    if (!gOk) { Console.WriteLine($"   chain {g.Bot.Chain}, turns: " + string.Join(", ", gt.Take(40))); foreach (var l in g.Log.TakeLast(12)) Console.WriteLine("   log: " + l); }
+    Check(gOk, $"SOS Imprison: the caller above 1 HP after Imprison → back to Scyther, False Swipe, back to Mr. Mime, Imprison again ({string.Join(", ", back)})");
+
+    // the battle's copy of the party is in battle order (Scyther switched in: Scyther, Exeggutor, Mr. Mime): "Fill from my 3DS"
+    // gives the real party order, and the bot knows Scyther is in battle and where each one is on the battle's Pokémon screen
+    var simP = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
+    simP.CallerKnows(33, 100);
+    simP.RealParty(um, new[] { 1, 0, 2 });
+    var logP = new List<string>();
+    // the screen shows Scyther's name box (a real Ultra Moon picture) when the bot starts; after that no picture
+    var scytherTop = F("battle-1_top.png"); int topCalls = 0;
+    var botP = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+    {
+        Layout = layout, Screen = simP.Screen, MaxChain = 5, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test5.csv"),
+        Top = () => topCalls++ < 3 ? scytherTop : null,
+    }, um, simP, simP);
+    botP.Log += logP.Add;
+    var filled = botP.ReadParty().Select(m => (Species)m.Species).ToList();
+    Check(filled.SequenceEqual(new[] { Species.Exeggutor, Species.Scyther, Species.MrMime }),
+          $"SOS party: Fill from my 3DS gives the real party order, not the battle's ({string.Join(", ", filled)})");
+    var simQ = new SosSim(layout, Mime());
+    simQ.RealParty(um, new[] { 0, 1, 2 }, inBattle: false);
+    var filledQ = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout }, um, simQ, simQ).ReadParty().Select(m => (Species)m.Species).ToList();
+    Check(filledQ.SequenceEqual(new[] { Species.Exeggutor, Species.Scyther, Species.MrMime }), $"SOS party: outside a battle, Fill reads the party next to the trainer data ({string.Join(", ", filledQ)})");
+    Task.Run(() => botP.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
+    var pt = simP.Turns;
+    bool pOk = logP.Any(l => l.StartsWith("In battle now: Scyther")) && pt.Count > 2 && pt[0] == "False Swipe→caller" && pt[1] == "switch 2" && pt[2] == "Imprison"
+               && !pt.Any(t => t.StartsWith("Skill Swap") || t.EndsWith("?") || t == "switch 0") && !simP.CallerFainted && botP.Chain == 5;
+    if (!pOk) { Console.WriteLine("   turns: " + string.Join(", ", pt.Take(20))); foreach (var l in logP.Take(12)) Console.WriteLine("   log: " + l); }
+    Check(pOk, $"SOS party: Scyther already in battle (its name read from the screen) - no set-up, False Swipe, then the right switch to Mr. Mime ({string.Join(", ", pt.Take(4))})");
+
+    // a caller that knows nothing to stop: Imprison isn't used, the False Swipe Pokémon chains on its own
+    var simN = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
+    var botN = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+    {
+        Layout = layout, Screen = simN.Screen, MaxChain = 4, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test6.csv"),
+    }, um, simN, simN);
+    Task.Run(() => botN.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
+    Check(!simN.Turns.Any(t => t == "Imprison" || t == "switch 2") && botN.Chain == 4,
+          $"SOS plan: the caller knows nothing Imprison must stop - no switch to Mr. Mime ({string.Join(", ", simN.Turns.Take(5))})");
+
+    // ---- the planner: target + party → who does what (the user's real Sun party, then with a Damp Parasect)
+    {
+        var P = typeof(ShinyForge.Services.ThreeDS.SosPlanMon);
+        ShinyForge.Services.ThreeDS.SosPlanMon Mon(Species s, int ability, params int[] moves) => new() { Species = (int)s, Ability = ability, Moves = moves };
+        var exeggutor = Mon(Species.Exeggutor, 139, 285, 95, 516, 213);           // Harvest: Skill Swap, Hypnosis, Bestow, Attract
+        var smeargle = Mon(Species.Smeargle, 20, 286, 414, 7, 120);               // Imprison, Earth Power, Thunder Punch... Self-Destruct
+        var trevenant = Mon(Species.Trevenant, 139, 285, 271, 241, 275);
+        var kartana = Mon(Species.Kartana, 224, 206, 404, 533, 348);              // False Swipe, X-Scissor, Sacred Sword, Leaf Blade
+        var parasect = Mon(Species.Parasect, 6, 147, 206, 404, 141);              // Damp: Spore, False Swipe, X-Scissor, Leech Life
+        var geodude = new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Geodude };
+        var threats = ShinyForge.Services.ThreeDS.SosPlanner.LearnableThreats((int)Species.Geodude, false);
+        int sdLevel = threats.FirstOrDefault(t => t.Move == 120).Level;
+        var before = ShinyForge.Services.ThreeDS.SosPlanner.WildMoves((int)Species.Geodude, 0, sdLevel - 1, false);
+        var at = ShinyForge.Services.ThreeDS.SosPlanner.WildMoves((int)Species.Geodude, 0, sdLevel, false);
+        Check(sdLevel > 1 && threats.Any(t => t.Move == 153) && !before.Contains(120) && at.Contains(120) && at.Length == 4,
+              $"SOS plan: Geodude learns Self-Destruct at Lv {sdLevel} and Explosion; a wild one knows its last four level-up moves (Lv {sdLevel}: {string.Join(", ", at.Select(m => GameInfo.Strings.Move[m]))})");
+        var withParasect = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevenant, kartana, parasect }, geodude, new());
+        bool okP = withParasect.Main == 4 && withParasect.MainKo == 2 && withParasect.Imprisoner == -1 && withParasect.Setup && withParasect.Works
+                   && withParasect.Notes.Any(n => n.Text.Contains("Damp stops Self-Destruct and Explosion")) && withParasect.Notes.Any(n => n.Text.Contains("Spore is never used"))
+                   && withParasect.Steps.Any(t => t.StartsWith("Switch to Parasect"));
+        if (!okP) { foreach (var t in withParasect.Steps) Console.WriteLine("   step: " + t); foreach (var n in withParasect.Notes) Console.WriteLine($"   note {n.Level}: {n.Text}"); }
+        Check(okP, "SOS plan: Geodude + a Damp Parasect - Parasect stays in (Damp stops Self-Destruct / Explosion), X-Scissor for helpers, no Imprison, Spore never used");
+        var noParasect = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevenant, kartana }, geodude, new());
+        bool okK = noParasect.Main == 3 && noParasect.Imprisoner == 1 && noParasect.ImprisonKo.SequenceEqual(new[] { 1, 2 })
+                   && noParasect.Notes.Any(n => n.Level == 1 && n.Text.Contains("Explosion"));
+        if (!okK) { foreach (var t in noParasect.Steps) Console.WriteLine("   step: " + t); foreach (var n in noParasect.Notes) Console.WriteLine($"   note {n.Level}: {n.Text}"); }
+        Check(okK, "SOS plan: no Damp Pokémon - Kartana False Swipes, Smeargle comes in for Imprison (it knows Self-Destruct), Explosion stays a warning");
+        var lowGeodude = new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Geodude, Level = 20, Moves = ShinyForge.Services.ThreeDS.SosPlanner.WildMoves((int)Species.Geodude, 0, 20, false) };
+        var low = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevenant, kartana }, lowGeodude, new());
+        Check(low.Imprisoner == -1 && low.Threats.Count == 0 && low.Works, "SOS plan: a Lv 20 Geodude in battle knows no Self-Destruct - no Imprison needed");
+        var spore = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, Mon(Species.Parasect, 27, 147, 206, 404, 141) }, geodude, new());
+        Check(spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Effect Spore")) && spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Self-Destruct")),
+              "SOS plan: an Effect Spore Parasect gets a warning (it can give the caller a status), and nothing stops Self-Destruct");
     }
 }
 

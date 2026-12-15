@@ -170,11 +170,32 @@ public static class HuntProfiles
     // but counting keeps one stopping from hiding the other)
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> HuntingNow = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> HuntingWho = new();
+    /// <summary>The Pokémon a bot inside ShinyForge says it's hunting (the SOS chain's target) - used for the hunt's target
+    /// when the encounter log can't tell yet (a hunt started before the first encounter was named "Shiny hunt").</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> HuntingTarget = new();
+
+    /// <summary>The game's active hunt has no target yet: it gets this one (and its name, if it still has the made-up one).</summary>
+    public static void NameTarget(string gameId, string target)
+    {
+        if (All.FirstOrDefault(p => p.State == HuntState.Active && p.GameId == gameId && string.IsNullOrWhiteSpace(p.Target)) is not { } h) return;
+        Change(l =>
+        {
+            if (l.FirstOrDefault(x => x.Id == h.Id) is not { } x) return;
+            x.Target = target;
+            if (x.Name.StartsWith("Shiny hunt (", StringComparison.Ordinal)) x.Name = $"{target} hunt ({x.Game?.Title ?? x.GameId})";
+        });
+        AppPaths.Log($"Hunt '{h.Name}' now hunts {target} (the bot's target)");
+    }
 
     /// <summary>A bot inside ShinyForge started / stopped hunting a game (the 3DS hunt, the SOS chain...: the game pages call this).</summary>
-    public static void SetHunting(string gameId, bool hunting, string? who = null)
+    public static void SetHunting(string gameId, bool hunting, string? who = null, string? target = null)
     {
         if (hunting && who != null) HuntingWho[gameId] = who;
+        if (hunting && !string.IsNullOrWhiteSpace(target))
+        {
+            HuntingTarget[gameId] = target;
+            NameTarget(gameId, target);
+        }
         if (hunting) HuntingNow.AddOrUpdate(gameId, 1, (_, n) => n + 1);
         else if (HuntingNow.AddOrUpdate(gameId, 0, (_, n) => n - 1) <= 0) HuntingNow.TryRemove(gameId, out _);
         Changed?.Invoke();
@@ -265,6 +286,7 @@ public static class HuntProfiles
         // the target: what the recent encounters are (a soft-reset hunt meets one PokÃ©mon), else the game's first stop target
         var recent = phase.TakeLast(100).GroupBy(r => r.Species).OrderByDescending(g => g.Count()).FirstOrDefault();
         var target = recent != null && recent.Count() >= phase.TakeLast(100).Count() * 0.6 ? recent.Key
+            : HuntingTarget.TryGetValue(game.Id, out var told) ? told
             : AppSettings.Current.For(game.Id).StopTargets.FirstOrDefault() is { } t && t.Species > 0 ? PKHeX.Core.SpeciesName.GetSpeciesName(t.Species, 2) : "";
 
         // a paused hunt of this game for the same PokÃ©mon comes back (never one of the other game sharing the bot)

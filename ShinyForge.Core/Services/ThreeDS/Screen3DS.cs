@@ -110,7 +110,16 @@ public static class Capture3DS
     {
         if (!OperatingSystem.IsWindows()) return null;
         var h = FindWindow(title);
-        if (h == IntPtr.Zero || !GetClientRect(h, out var rc) || rc.Right < 8 || rc.Bottom < 8) return null;
+        if (h == IntPtr.Zero) return null;
+        // a minimized window gives no picture (a "show desktop" minimized 3DS Capture during a real Sun hunt): put it back
+        // without taking the focus, then grab it
+        if (IsIconic(h))
+        {
+            ShowWindow(h, 4);   // SW_SHOWNOACTIVATE
+            Thread.Sleep(300);
+            if (IsIconic(h)) return null;
+        }
+        if (!GetClientRect(h, out var rc) || rc.Right < 8 || rc.Bottom < 8) return null;
         int w = rc.Right, ht = rc.Bottom;
         var screenDc = GetDC(IntPtr.Zero);
         var dc = CreateCompatibleDC(screenDc);
@@ -157,6 +166,8 @@ public static class Capture3DS
         public int colors;
     }
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
@@ -181,13 +192,19 @@ public enum ScreenState { Unknown, Overworld, Battle, BattleMenu, Map, Dark }
 /// </summary>
 public static class Screen7
 {
-    public sealed record Reading(ScreenState State, bool RunSelected, string Why);
+    /// <summary><paramref name="SunMoonMenu"/>: Sun / Moon's battle menu - no RUN glow to go by, so RUN is tapped on the touch screen.</summary>
+    public sealed record Reading(ScreenState State, bool RunSelected, string Why, bool SunMoonMenu = false);
 
     private static bool Red(int r, int g, int b) => r > 150 && g < 90 && b < 90;
     private static bool Cyan(int r, int g, int b) => b > 180 && g > 150 && r < 120;
     private static bool Pink(int r, int g, int b) => r > 200 && b > 120 && g < 90;
     private static bool BlueBar(int r, int g, int b) => b > 120 && r < 90;
     private static bool BagYellow(int r, int g, int b) => r > 200 && g > 150 && b < 90;
+    // Sun / Moon: FIGHT is red-orange flames (Ultra Sun / Ultra Moon: pink), BAG an olive yellow (measured on a real Sun:
+    // FIGHT (206, 69, 24) (239, 134, 74), BAG (173, 158, 8) (155, 120, 0) (189, 141, 16))
+    private static bool FightRed(int r, int g, int b) => r > 180 && g < 150 && b < 100;
+    private static bool ArrowRed(int r, int g, int b) => r > 190 && g < 90 && b < 90;
+    private static bool BagOlive(int r, int g, int b) => r is > 130 and <= 200 && g is > 90 and < 175 && b < 40;
     private static bool HpGreen(int r, int g, int b) => g > 150 && r < 150 && b < 120;
 
     public static Reading Read(Frame? top, Frame? bottom)
@@ -198,11 +215,26 @@ public static class Screen7
             double side = (bottom.Share(0, 0, 18, 240, Red) + bottom.Share(302, 0, 320, 240, Red)) / 2;
             double frameTop = bottom.Share(0, 0, 320, 20, Red);
             if (side > 0.6 && frameTop > 0.2) return new(ScreenState.Overworld, false, $"Rotom frame {side:0.00}");
-            double run = bottom.Share(110, 205, 210, 240, Cyan), fight = bottom.Share(240, 40, 320, 200, Pink);
+            double run = bottom.Share(110, 205, 210, 240, Cyan), pink = bottom.Share(240, 40, 320, 200, Pink), flames = bottom.Share(240, 40, 320, 200, FightRed);
+            double fight = Math.Max(pink, flames);
             // the move list leaves the command menu dimmed behind it (pink move bars, cyan RUN still there): the bright yellow
             // BAG button tells the real command menu apart
-            double bag = bottom.Share(0, 140, 60, 200, BagYellow);
-            if (fight > 0.1 && run > 0.2 && bag > 0.25) return new(ScreenState.BattleMenu, run > 0.45, $"FIGHT {fight:0.00} RUN {run:0.00}");
+            double yellow = bottom.Share(0, 140, 60, 200, BagYellow), olive = bottom.Share(0, 140, 60, 200, BagOlive);
+            double bag = Math.Max(yellow, olive);
+            if (fight > 0.1 && run > 0.2 && bag > 0.25)
+            {
+                // Sun / Moon: RUN doesn't glow - a red arrow points at the chosen button (0.10 of the patch left of FIGHT on a
+                // real Sun when it points at FIGHT; Ultra Moon's menu: 0.045). The arrow blinks (a real Sun frame had none), so
+                // its absence doesn't mean RUN is chosen: RunSelected stays false and the hunt bot taps RUN on the touch screen.
+                // which menu it is: Sun / Moon's BAG is olive (0.45 of it on a real Sun, Ultra Moon's 0.01), Ultra Sun / Ultra
+                // Moon's bright yellow (FIGHT's colour can't tell: Ultra Moon dims its pink to red-orange while RUN is chosen)
+                if (olive > yellow)
+                {
+                    double arrow = bottom.Share(228, 105, 252, 128, ArrowRed);
+                    return new(ScreenState.BattleMenu, false, $"FIGHT {fight:0.00} RUN {run:0.00} arrow {arrow:0.00}", SunMoonMenu: fight > 0.45 && run > 0.45);
+                }
+                return new(ScreenState.BattleMenu, run > 0.45, $"FIGHT {fight:0.00} RUN {run:0.00}");
+            }
             if (bottom.Share(0, 0, 320, 18, BlueBar) > 0.5 && side < 0.1) return new(ScreenState.Map, false, "map title bar");
         }
         if (top != null)

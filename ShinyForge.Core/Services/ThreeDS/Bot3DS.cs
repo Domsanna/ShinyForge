@@ -386,7 +386,9 @@ public sealed class Bot3DS
             {
                 case ScreenState.BattleMenu:
                     overworld = 0;
-                    if (!r.RunSelected) StickTap(0, -1);      // circle pad, never the D-pad (see FleeBlind)
+                    // Sun / Moon: RUN tapped on the touch screen (their menu shows no RUN glow to go by)
+                    if (r.SunMoonMenu) { attempts++; _input!.Touch(160, 222); Thread.Sleep(1500); }
+                    else if (!r.RunSelected) StickTap(0, -1);      // circle pad, never the D-pad (see FleeBlind)
                     else { attempts++; _input!.Press(N3DSButton.A, 100, 1500); }
                     break;
                 case ScreenState.Overworld:

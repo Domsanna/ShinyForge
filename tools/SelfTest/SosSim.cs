@@ -15,11 +15,16 @@ sealed class SosSim : I3DSMemory, ISosPad
     private bool _missed;
     public readonly List<string> Turns = new();
     public readonly PKM[] Party;
+    /// <summary>The battle's Pokémon screen: the one in battle first, a switch swaps two places (position → party slot).</summary>
+    private readonly int[] _order = { 0, 1, 2, 3, 4, 5 };
+    public bool Imprisoned;
+    /// <summary>Starts with this party slot already in battle (switched in earlier).</summary>
+    public void StartWith(int slot) { Active = slot; (_order[0], _order[slot]) = (_order[slot], _order[0]); }
 
     /// <summary>A chain already going (the counter as the game shows it, never above 255).</summary>
     public void StartAt(int chain) { Chain = chain; _mem[_map.Orb][1] = (byte)Math.Min(chain, 255); }
 
-    public SosSim(SosLayout l)
+    public SosSim(SosLayout l, params PKM[] more)
     {
         _l = l;
         _mem[_map.Foes] = new byte[SosMap.Stride * 4];
@@ -29,10 +34,13 @@ sealed class SosSim : I3DSMemory, ISosPad
         {
             Make(Species.Exeggutor, 100, new ushort[] { SosChain7.SkillSwap, 95, SosChain7.Bestow, 213 }, SosChain7.Harvest, SosChain7.LeppaBerry, false),
             Make(Species.Scyther, 58, new ushort[] { 404, 400, SosChain7.FalseSwipe, 403 }, 68, 0, false),
-        };
+        }.Concat(more).ToArray();
         for (int i = 0; i < Party.Length; i++) Put(_map.Party, i, Party[i]);
         Put(_map.Foes, 0, Make(Species.Rattata, 2, new ushort[] { 33, 39, 0, 0 }, 82, 0, false));
     }
+
+    /// <summary>Gives the caller these moves (the planner reads them at the start).</summary>
+    public void CallerKnows(params ushort[] moves) => Put(_map.Foes, 0, Make(Species.Rattata, 2, moves, 82, 0, false));
 
     private static uint _pid = 0x12345678;
     public static PKM Make(Species s, int level, ushort[] moves, int ability, int item, bool shiny)
@@ -45,7 +53,30 @@ sealed class SosSim : I3DSMemory, ISosPad
         return pk;
     }
 
-    private void Put(uint baseAddr, int slot, PKM pk) { var b = new byte[pk.SIZE_PARTY]; pk.WriteEncryptedDataParty(b); b.AsSpan(0, 232).CopyTo(_mem[baseAddr].AsSpan(slot * SosMap.Stride)); }
+    /// <summary>A battle as a real Sun keeps the party: next to the trainer data (trainer + 0xCC, 260 bytes a slot) and in the
+    /// battle's copy it's in <paramref name="battleOrder"/> (party slots, the one in battle first); the order from the start of
+    /// the battle (the real one) sits in the battle heap before the wild Pokémon (Sun: foes - 0x1748, a battle slot apart).
+    /// <paramref name="inBattle"/> false: the party next to the trainer data in its real order, nothing in the heap.</summary>
+    public void RealParty(ShinyForge.Services.ThreeDS.Game3DS g, int[] battleOrder, bool inBattle = true)
+    {
+        var near = new byte[0x2000 + 260];
+        for (int i = 0; i < Party.Length; i++)
+        {
+            var pk = Party[inBattle ? battleOrder[i] : i];
+            var b = new byte[pk.SIZE_PARTY];
+            pk.WriteEncryptedDataParty(b);
+            b.CopyTo(near, 0x1000 + 0xCC + i * 260);
+        }
+        _mem[g.TrainerTID - 0x1000] = near;
+        _mem[_map.Foes - 0x2000] = new byte[0x2000];
+        if (inBattle) for (int i = 0; i < Party.Length; i++) Put(_map.Foes - 0x2000, i, Party[i], 0x2000 - 0x1748);
+        _mem[_map.Party] = new byte[SosMap.Stride * 6];
+        for (int i = 0; i < battleOrder.Length; i++) Put(_map.Party, i, Party[battleOrder[i]]);
+        for (int i = 0; i < battleOrder.Length; i++) _order[i] = battleOrder[i];
+        Active = battleOrder[0];
+    }
+
+    private void Put(uint baseAddr, int slot, PKM pk, int start = 0) { var b = new byte[pk.SIZE_PARTY]; pk.WriteEncryptedDataParty(b); b.AsSpan(0, 232).CopyTo(_mem[baseAddr].AsSpan(start + slot * SosMap.Stride)); }
 
     // ---- I3DSMemory
     public List<GdbProcess> ListProcesses() => new() { new(56, "momiji", "56 momiji") };
@@ -83,7 +114,10 @@ sealed class SosSim : I3DSMemory, ISosPad
         _touches.Clear();
         if (!_a && t.Count == 3 && At(t[0], _l.PokemonButton) && At(t[2], _l.SwitchIn))
         {
-            Active = Array.FindIndex(_l.PartySlots, p => At(t[1], p));
+            int pos = Array.FindIndex(_l.PartySlots, p => At(t[1], p));
+            Active = _order[pos];
+            (_order[0], _order[pos]) = (_order[pos], _order[0]);
+            Imprisoned = false;   // it ends when its Pokémon leaves
             Turns.Add("switch " + Active);
         }
         else
@@ -91,6 +125,13 @@ sealed class SosSim : I3DSMemory, ISosPad
             _a = false;
             int mi = Array.FindIndex(_l.Moves, p => At(t[0], p));
             var move = Party[Active].Moves[mi];
+            if (move == SosMoves.Imprison)
+            {
+                // no target to pick: it works on every foe
+                Imprisoned = true;
+                Turns.Add(t.Count == 1 ? "Imprison" : "Imprison→?");
+                goto turnEnd;
+            }
             bool callerLeft = _l.CallerSide == "Left";
             string target = t.Count < 2 ? "none" : At(t[1], _l.FoeLeft) ? (callerLeft ? "caller" : "helper") : At(t[1], _l.FoeRight) ? (callerLeft ? "helper" : "caller") : "?";
             if (HelperOut && target == "none") Untargeted = true;
@@ -102,12 +143,14 @@ sealed class SosSim : I3DSMemory, ISosPad
                 else if (move == SosChain7.Bestow) CallerLeppa = true;
                 else if (move != SosChain7.FalseSwipe) CallerFainted = true;
             }
+            if (SosMoves.HitsBothFoes(move) || SosMoves.FaintsUser(move)) CallerFainted = true;
             else if (target == "helper" && HelperOut && move != SosChain7.FalseSwipe)
             {
                 if (Chain == MissAt && !_missed) _missed = true;   // missed once: the helper stays
                 else HelperOut = false;
             }
         }
+        turnEnd:
         if (!HelperOut && !CallerFainted)
         {
             Chain++;
@@ -208,4 +251,24 @@ sealed class FakeLinkServer : IDisposable
     }
 
     public void Dispose() => Down();
+}
+
+/// <summary>Memory with one readable area (zeros) and blocks put in it - for finding the Bag.</summary>
+sealed class BagMem : I3DSMemory
+{
+    private readonly uint _start;
+    private readonly byte[] _data;
+    public BagMem(uint start, int length) { _start = start; _data = new byte[length]; }
+    public void Put(uint at, byte[] block) => block.CopyTo(_data, at - _start);
+    public int Pid => 56;
+    public List<GdbProcess> ListProcesses() => new();
+    public void Attach(int pid) { }
+    public void Detach() { }
+    public List<GdbRegion> MemoryRegions() => new();
+    public void Dispose() { }
+    public byte[] Read(uint address, int length)
+    {
+        if (address < _start || address + length > _start + _data.Length) throw new InvalidOperationException($"unmapped 0x{address:X8}");
+        return _data.AsSpan((int)(address - _start), length).ToArray();
+    }
 }

@@ -331,6 +331,7 @@ public sealed partial class GamePage
             if (!await SysBotCurrent()) return;
             var ip = await IpPrompt.GetChecked3DS(this);
             if (ip == null) return;
+            await Ensure3DSCapture();   // the hunt watches the screens (Gen 7) and saves shiny clips from them
             var options = new Bot3DSOptions
             {
                 Host = ip,

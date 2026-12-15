@@ -67,6 +67,9 @@ public sealed partial class GamePage : UserControl, IDisposable
         _tabs = tabs;
         DockPanel.SetDock(header, Dock.Top);
         Content = new DockPanel { Children = { header, tabs } };
+        // a 3DS game: 3DS Capture opened by itself the first time the page shows (the 3DS tools watch its screens)
+        bool captureTried = false;
+        AttachedToVisualTree += (_, _) => { if (!captureTried) { captureTried = true; Auto3DSCaptureQuiet(); } };
 
         _recorder.Status += s => Dialogs.Ui(() => _recStatus.Text = s);
         _recorder.Name = game.Title;

@@ -114,6 +114,8 @@ public sealed class AppSettings
     /// <summary>The 3DS's IP address: saved, and asked again only when the 3DS doesn't answer there.</summary>
     public string ThreeDSIP { get; set; } = "";
     public string SpreadsheetRoot { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Bot Spreadsheets");
+    /// <summary>Open 3DS Capture by itself for a 3DS game's page and its tools (hunts, SOS chains), so they can see the screens.</summary>
+    public bool AutoOpen3DSCapture { get; set; } = true;
     public string Capture3DSPath { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "3ds_capture.6.1", "3ds_capture.exe");
     /// <summary>Pokémon Automation's SerialPrograms-Windows.cmd (unzipped by the user; found automatically when empty).</summary>
     public string PokemonAutomationPath { get; set; } = "";

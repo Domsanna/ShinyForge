@@ -69,6 +69,7 @@ public sealed class SettingsPage : UserControl
         {
             Text("PKHeX.exe", () => s.PKHeXPath, v => s.PKHeXPath = v, file: true);
             Text("3DS Capture program", () => s.Capture3DSPath, v => s.Capture3DSPath = v, file: true);
+            Bool("Open 3DS Capture by itself for 3DS games and their hunts", () => s.AutoOpen3DSCapture, v => s.AutoOpen3DSCapture = v);
             Text("Streamlabs Desktop", () => s.StreamlabsPath, v => s.StreamlabsPath = v, file: true);
             Text("SysBot.exe", () => s.SysBotPath, v => s.SysBotPath = v, file: true);
         }
