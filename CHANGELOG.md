@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.1.1
 
 ### Added
 - **3DS Capture opens by itself.** Opening a 3DS game's page opens 3DS Capture when it's installed and the capture board is plugged in; starting a 3DS hunt or opening the SOS hunt window opens it too. Turn it off in Settings → Programs.
