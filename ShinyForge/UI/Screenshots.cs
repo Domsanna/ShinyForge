@@ -127,6 +127,7 @@ public static class Screenshots
             await Window(new StreamlabsSetupWindow(new[] { "Game Capture 4K60 Pro MK.2", "USB Video" }), Path.Combine(dir, "6_streamlabs.png"), log);
             await Window(new ThreeDSControllerWindow(AppSettings.Current.ThreeDSIP is { Length: > 0 } ip3 ? ip3 : "127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
             await Window(new HuntOptionsWindow(GameCatalog.Get("sw_frlg_lg"), true), Path.Combine(dir, "5_hunt_options.png"), log);
+            await Window(new WhereToFindWindow(GameCatalog.Get("sw_violet"), 1013), Path.Combine(dir, "5_where_to_find.png"), log, 2500);
             await Window(new HuntStatsWindow(), Path.Combine(dir, "5_hunt_stats.png"), log, 2000);
             await Window(new BackupsWindow(), Path.Combine(dir, "5_backups.png"), log);
             await Window(new PokeldnWindow(), Path.Combine(dir, "5_pokeldn.png"), log, 8000);

@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **Where to find it.** A new **Where to find it** button on every game's Hunt tab (and next to the Pokémon box in **Hunt options / Stop targets**) opens a window with two drop-downs: the Pokémon this game has, then every place to get it in **that game / version** - wild areas (grass, surfing, each rod, Rock Smash, SOS calls, alphas, outbreaks, weather), fixed encounters, gifts, raids, in-game trades and breeding, with levels. When only a pre-evolution lives there it says "catch Poltchageist and evolve it". It comes from PKHeX's encounter data; events are left out because you can't walk to them. Your first stop target is shown first.
+
 ## 3.1.1
 
 ### Added

@@ -103,8 +103,15 @@ public sealed partial class GamePage
         // everything about the wild Pokémon in front of you (Antique Sinistea, Artisan Poltchageist, shiny, IVs...)
         var viewer = new FancyButton("Encounter viewer", Skin.GlyphInfo, Skin.PanelHi);
         viewer.Click += async (_, _) => await OpenEncounterViewer();
-        var main = primary.ToArray();
-        var row = main.Length == 0 ? Skin.Wrap(profiles, viewer) : Skin.Wrap(main.Append(Skin.More(more.Append(profiles).Append(viewer).ToArray())).ToArray<Control>());
+        // before a hunt: every place in THIS game to get the Pokémon (the first stop target is shown first)
+        var find = new FancyButton("Where to find it", WhereToFindWindow.GlyphMap, Skin.PanelHi) { IsVisible = _game.Versions.Length > 0 && !_game.AutomationOnly };
+        find.Click += (_, _) =>
+        {
+            var t = _gs.StopTargets.FirstOrDefault();
+            new WhereToFindWindow(_game, t?.Species ?? 0, t?.Form ?? -1).Show(Dialogs.Owner(this)!);
+        };
+        var main = primary.Append(find).ToArray();
+        var row = main.Length == 1 ? Skin.Wrap(find, profiles, viewer) : Skin.Wrap(main.Append(Skin.More(more.Append(profiles).Append(viewer).ToArray())).ToArray<Control>());
         card.Body.Children.Add(row);
         card.Body.Children.Add(_profileLabel);
         RefreshProfileLabel();

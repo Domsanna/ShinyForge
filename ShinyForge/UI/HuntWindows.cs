@@ -110,6 +110,12 @@ public sealed class HuntOptionsWindow : Window
         }
         pick.TextChanged += (_, _) => FillForms();
         FillForms();
+        var where = new FancyButton("Where to find it", WhereToFindWindow.GlyphMap, Skin.PanelHi);
+        where.Click += (_, _) =>
+        {
+            var form = formBox.SelectedIndex >= 0 && formBox.SelectedIndex < formKeys.Count ? formKeys[formBox.SelectedIndex] : -1;
+            new WhereToFindWindow(game, SpeciesOf(pick.Text) ?? 0, form).Show(this);
+        };
         var add = new FancyButton("Add", Skin.GlyphCheck, Skin.Accent);
         var remove = new FancyButton("Remove", "", Skin.PanelHi);
         add.Click += async (_, _) =>
@@ -131,7 +137,7 @@ public sealed class HuntOptionsWindow : Window
             ShowTargets();
         };
         remove.Click += (_, _) => { if (targetList.SelectedIndex >= 0) { targets.RemoveAt(targetList.SelectedIndex); ShowTargets(); } };
-        body.Children.Add(Skin.Wrap(Skin.T("Pokémon:", 13, Skin.Text, wrap: false), pick, Skin.T("Form:", 13, Skin.Text, wrap: false), formBox));
+        body.Children.Add(Skin.Wrap(Skin.T("Pokémon:", 13, Skin.Text, wrap: false), pick, Skin.T("Form:", 13, Skin.Text, wrap: false), formBox, where));
         var genderLabel = Skin.T("Gender:", 13, Skin.Text, wrap: false);
         body.Children.Add(Skin.Wrap(genderLabel, genderBox, Skin.T("Shiny:", 13, Skin.Text, wrap: false), shinyBox, add, remove));
         if (game.Gen <= 1) genderLabel.IsVisible = genderBox.IsVisible = false; // Gen 1 has no genders
