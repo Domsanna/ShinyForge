@@ -15,6 +15,7 @@
   <ItemGroup>
     <PackageReference Include="PKHeX.Core" Version="26.12.2" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="System.Management" Version="10.0.15" />
     <PackageReference Include="System.IO.Ports" Version="10.0.15" />
     <PackageReference Include="Microsoft.Win32.SystemEvents" Version="10.0.15" />

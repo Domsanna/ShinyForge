@@ -410,6 +410,28 @@ public static class PokeldnService
         return KeysNeeded.Where(k => !present.Contains(k)).ToList();
     }
 
+    /// <summary>
+    /// The prod.keys to use: the one chosen in ShinyForge (Settings → Folders), else the one pokeldn's own app was given, else
+    /// pokeldn's default (~/.switch/prod.keys). Null when none of them exists.
+    /// </summary>
+    public static string? FindKeys()
+    {
+        var chosen = AppSettings.Current.ProdKeysPath;
+        if (!string.IsNullOrWhiteSpace(chosen)) return File.Exists(chosen) ? chosen : null;
+        try
+        {
+            var file = Path.Combine(PokeldnDataDir, "settings.json");
+            if (File.Exists(file) && JsonNode.Parse(File.ReadAllText(file))?["keys"]?.GetValue<string>() is { Length: > 0 } k)
+            {
+                k = k.StartsWith('~') ? OsInfo.Home + k[1..] : k;
+                if (File.Exists(k)) return k;
+            }
+        }
+        catch { }
+        var home = Path.Combine(OsInfo.Home, ".switch", "prod.keys");
+        return File.Exists(home) ? home : null;
+    }
+
     /// <summary>Stores the prod.keys path in ShinyForge's settings and in pokeldn's settings.json ("keys"). The file itself is never copied.</summary>
     public static void SetKeysPath(string path, string? pokeldnDataDir = null)
     {
@@ -431,6 +453,8 @@ public static class PokeldnService
     public static void Launch()
     {
         var exe = FindApp() ?? throw new IOException("pokeldn isn't installed yet.");
+        // pokeldn's own app uses the prod.keys chosen in ShinyForge (Settings → Folders)
+        if (File.Exists(AppSettings.Current.ProdKeysPath)) try { SetKeysPath(AppSettings.Current.ProdKeysPath, PokeldnDataDir); } catch { }
         if (OsInfo.IsMac) { Process.Start(new ProcessStartInfo("open") { ArgumentList = { exe }, UseShellExecute = false }); return; }
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = OsInfo.IsWindows, WorkingDirectory = Path.GetDirectoryName(exe)! });
     }

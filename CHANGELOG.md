@@ -2,6 +2,25 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.2.0
+
+### Added
+- **Play the Game Boy, Game Boy Advance and DS games in ShinyForge, with RetroAchievements.** Every Gen 1-5 game has a new **Play** tab: Red to Crystal, Ruby to LeafGreen and Diamond to White 2. It plays your own ROM with your own save in ShinyForge's emulator, RetroArch 1.22.2, the emulator RetroAchievements recommends. It uses the Gambatte core for Game Boy, mGBA for Game Boy Advance and melonDS DS for DS (no DS BIOS needed). ShinyForge downloads RetroArch from libretro's server the first time you press **Play** (about 200 MB), and each console's core (a few MB) the first time you play that console.
+  - **Find my ROM** and **Find my save** look in the folders you used before, your ROMs folders, the game's save folders, Downloads, Documents and Desktop. Or choose the files yourself. A ROM must be that game (read from its header), and a save must be that game's: a Ruby save goes in Sapphire, but an Emerald save doesn't go in Ruby and a Black save doesn't go in Black 2. ShinyForge remembers both files and where you found them.
+  - Your save is loaded into the game. When you close the emulator, the game's progress is copied back into your save file in that file's own format: a 3DS Virtual Console `sav.dat` keeps its extra 16 bytes and a DeSmuME `.dsv` keeps its footer. A backup is kept every time (**Save backups**). A save that isn't a readable Pokémon save is never written over yours. If ShinyForge is closed while you're still playing, the progress goes into your save the next time you press **Play**.
+  - **Sign in** with your RetroAchievements account. Your password goes to RetroAchievements once, and ShinyForge keeps only the login token it gives back. The emulator plays signed in to that account, in hardcore mode unless you untick it. If the token stops working, you're asked to sign in again. New unlocks pop up as soon as the emulator closes. The Achievements page has a **Play in ShinyForge** button for these games.
+  - **A "ROM and save" folder** in each Gen 1-5 game's folder (ShinyForge Games\Pokemon <game>\ROM and save). Put the ROM and save there and **Find** picks them up first; **Start a new game** makes its save there too. ShinyForge's achievements and collection read the save from there as well. No converting is needed: the emulator's save is the same save memory a `.sav` holds, and ShinyForge copies it in and out by itself.
+  - **Controllers.** Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work in the emulator; RetroArch sets them up by itself, laid out like the real console. L3 + R3 opens RetroArch's menu. On DS games the right stick moves a touch pointer and R3 taps.
+- **Play the 3DS games with a PC controller.** The 3DS controller window (Console tools) now takes input from an Xbox controller or any controller that works as one, even while 3DS Capture is in front. It goes through ShinyForge Link when that's running, else Rosalina. The left stick is the circle pad, the right stick the C-stick, the triggers ZL / ZR, and Guide (or both sticks pressed) HOME. Turn it off with **Play with my PC controller**.
+- **3DS achievements from the game on your 3DS.** A 3DS game that's running on your 3DS is now read live through ShinyForge Link (party and boxes), so a Pokémon you just caught counts before you copy the save to the PC. With a save on the PC too, the live Pokémon are combined with the save's badges, money, bag and Pokédex. This happens only while no 3DS bot, the controller window or the inspector is using the Link.
+- **RetroAchievements progress in the Achievements list.** Gen 1-5 games show achievements earned of total, points earned of possible points and a progress bar, like the Gen 6-9 sets, with a RetroAchievements total in the header. The numbers are kept between runs and refresh in the background.
+
+- **Switch prod.keys in Settings → Folders.** Choose your Switch's prod.keys once there and the trade bot and pokeldn both use it. The line under it says whether the file holds every key pokeldn needs. Only the path is kept; the file is never copied or uploaded.
+
+### Fixed
+- **The event trade bot's board sessions stopped right after starting ("pokeldn's trade host keeps stopping").** ShinyForge ran pokeldn's trade host without telling it where prod.keys is, so it looked only in pokeldn's default place. The trade bot now hands pokeldn the prod.keys chosen in ShinyForge (or the one pokeldn's own app was given), and says so before starting if none is set or the file lacks a key.
+- **The shiny clip was lost if you left the game page during an SOS chain.** The SOS chain carries on after you leave its game's page, but leaving the page stopped the shiny-clip buffer without saying so. The buffer now runs until the chain ends. If a shiny is found and no clip can be saved, the log and the status line now say why.
+
 ## 3.1.2
 
 ### Added

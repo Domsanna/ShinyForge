@@ -1,6 +1,7 @@
 using System.Text.Json;
 using PKHeX.Core;
 using ShinyForge.Core;
+using ShinyForge.Services.ThreeDS;
 
 namespace ShinyForge.Services.Achievements;
 
@@ -284,6 +285,21 @@ public static class AchievementTracker
         else
             save = SaveService.FindSaves(game, gs).FirstOrDefault();
 
+        // a 3DS game running on the 3DS: its Pokémon read live are the newest (a catch the PC save hasn't got yet)
+        var live3ds = game.Platform == Platform.N3DS ? Live3DS(game, force) : null;
+        if (save != null && live3ds != null)
+        {
+            // the live party and boxes, plus what only the save has: badges, money, play time, the bag and the Pokédex flags
+            var fromSave = FromSave(set, save.Save, save.Path);
+            var st = FromCollection(set, live3ds, game.Versions[0]);
+            st.Money = fromSave.Money; st.Hours = fromSave.Hours; st.Badges = fromSave.Badges; st.Items = fromSave.Items;
+            st.DexCaught.UnionWith(fromSave.DexCaught);
+            st.Source = $"the live game on the 3DS + {fromSave.Source}";
+            st.HuntEncounters = hunt.Encounters;
+            st.HuntShinies = hunt.Shinies;
+            stamp = $"{save.Path}|{File.GetLastWriteTimeUtc(save.Path).Ticks}|{LiveStamp(live3ds)}|{hunt.Encounters}|{hunt.Shinies}";
+            return st;
+        }
         if (save != null)
         {
             stamp = $"{save.Path}|{File.GetLastWriteTimeUtc(save.Path).Ticks}|{hunt.Encounters}|{hunt.Shinies}";
@@ -307,6 +323,15 @@ public static class AchievementTracker
             }
             catch (Exception e) { AppPaths.Log($"Achievements ({game.Title}): live read failed: {e.Message}"); }
         }
+        if (live3ds != null)
+        {
+            var st = FromCollection(set, live3ds, game.Versions[0]);
+            st.Source = "the live game on the 3DS";
+            st.HuntEncounters = hunt.Encounters;
+            st.HuntShinies = hunt.Shinies;
+            stamp = $"live3ds|{LiveStamp(live3ds)}|{hunt.Encounters}|{hunt.Shinies}";
+            return st;
+        }
         if (hunt.Encounters > 0)
         {
             // no save yet: the hunter's own achievements still count
@@ -315,6 +340,64 @@ public static class AchievementTracker
         }
         stamp = "No save found - set the game folder or choose a save on the game's page (Saves tab / Collection tab).";
         return null;
+    }
+
+    private static string LiveStamp(Collection c) =>
+        $"{c.Mons.Count}|{c.Mons.Count(m => m.Pk.IsShiny)}|{c.Mons.Sum(m => m.Pk.CurrentLevel)}|" +
+        string.Join(",", c.Mons.Select(m => m.Pk.Species * 100 + m.Pk.Form).Distinct().Order());
+
+    /// <summary>The last live read of each 3DS game this session: used again while a new one can't be made (5-minute limit, the Link busy).</summary>
+    private static readonly Dictionary<string, Collection> Live3dsSeen = new();
+
+    // the 3DS: one look tells which game runs, so the other 3DS games don't each try to connect (the 3DS is often off)
+    private static DateTime _look3ds = DateTime.MinValue;
+    private static string? _running3ds;
+
+    /// <summary>
+    /// A 3DS game running on the 3DS: its party and boxes read live through ShinyForge Link (like the inspector's "Read my
+    /// Pokémon"), so a Pokémon just caught counts. Only when nothing else in ShinyForge uses the Link (a bot, the controller
+    /// window) - the Link serves one connection - and at most every 5 minutes per game unless asked. Null = nothing read.
+    /// </summary>
+    private static Collection? Live3DS(Game game, bool force)
+    {
+        var ip = AppSettings.Current.ThreeDSIP?.Trim();
+        var want = Games3DS.All.FirstOrDefault(g => g.ShinyForgeId == game.Id);
+        if (string.IsNullOrEmpty(ip) || want == null || !Boxes3DS.Supported(want)) return null;
+        Collection? Seen() { lock (LastLive) return Live3dsSeen.GetValueOrDefault(game.Id); }
+        if (ShinyForgeLink.InUse(ip)) return Seen();
+        lock (LastLive)
+        {
+            if (!force && (DateTime.Now - _look3ds).TotalMinutes < 5 && _running3ds != game.Id) return Live3dsSeen.GetValueOrDefault(game.Id);   // another game (or none) runs
+            if (!force && LastLive.TryGetValue(game.Id, out var t) && (DateTime.Now - t).TotalMinutes < 5) return Live3dsSeen.GetValueOrDefault(game.Id);
+            _look3ds = DateTime.Now;
+            _running3ds = null;
+        }
+        var link = ShinyForgeLink.TryConnectShared(ip, 1500);
+        if (link == null) return Seen();   // the 3DS is off or the Link isn't started - quietly
+        using var mem = new LinkMemory(link, ownsLink: true);
+        try
+        {
+            var procs = mem.ListProcesses();
+            var running = Games3DS.Detect(procs, game.Id);
+            lock (LastLive) _running3ds = running?.ShinyForgeId;
+            if (running?.ShinyForgeId != game.Id || Games3DS.FindProcess(procs, running) is not { } proc) return Seen();
+            lock (LastLive) LastLive[game.Id] = DateTime.Now;
+            mem.Attach(proc.Pid);
+            var id = mem.Read(running.TrainerTID, 4);
+            var (tid, sid) = (BitConverter.ToUInt16(id, 0), BitConverter.ToUInt16(id, 2));
+            var slots = Boxes3DS.Read(mem, running, Boxes3DS.Find(mem, running, null));
+            if (slots.Count == 0) return Seen();   // title screen
+            var c = new Collection { Source = $"Live from the 3DS (TID {tid})" };
+            foreach (var s in slots) c.Add(s.Pokemon, s.Pokemon.TID16 == tid && s.Pokemon.SID16 == sid, s.Where + " (live)");
+            lock (LastLive) Live3dsSeen[game.Id] = c;
+            AppPaths.Log($"Achievements ({game.Title}): read live from the 3DS - {c.Mons.Count} Pokémon in the party and boxes");
+            return c;
+        }
+        catch (Exception e)
+        {
+            AppPaths.Log($"Achievements ({game.Title}): live 3DS read failed: {e.Message}");
+            return Seen();
+        }
     }
 
     private static bool LiveAllowed(Game game, bool force)

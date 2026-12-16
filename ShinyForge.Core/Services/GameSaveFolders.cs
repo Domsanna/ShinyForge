@@ -60,6 +60,7 @@ public static class GameSaveFolders
             if (!list.Any(x => Path.GetFullPath(x).TrimEnd('\\', '/').Equals(full, StringComparison.OrdinalIgnoreCase))) list.Add(f);
         }
         Add(For(g));
+        Add(Path.Combine(GameFolders.For(g), GameFolders.RomAndSave));   // the save played on the Play tab
         Add(gs?.GameFolder);
         foreach (var r in LegacyRoots()) Add(Path.Combine(r, LegacyFolderName(g)));
         return list;

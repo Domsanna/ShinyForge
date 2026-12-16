@@ -204,7 +204,12 @@ public partial class GamePage
                 WebServer.SosLive = null;
                 SosChanged?.Invoke();
                 // stop the clip buffer a little later, so a shiny clip being saved still gets its last seconds
-                _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() => { if (_sos == null && _hunt3ds == null) _clips.Stop(); }));
+                _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() =>
+                {
+                    if (_sos != null) return;
+                    if (_disposed) HealthMonitor.Unregister(SosClipsKey);   // the page was left during the chain: its buffer ends with it
+                    if (_hunt3ds == null) _clips.Stop();
+                }));
             }
         });
         return true;

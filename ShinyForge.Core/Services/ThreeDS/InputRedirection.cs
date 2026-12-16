@@ -40,6 +40,11 @@ public sealed class InputRedirection : IDisposable
     private double _cx, _cy;     // C-stick, -1..1
     private byte _zlzr;          // ZL = 2, ZR = 4
     private uint _special;       // HOME = 1, POWER = 2
+    // a PC controller's state, on top of the keyboard / mouse one (both count; a moved stick wins over the resting one)
+    private N3DSButton _gpHeld;
+    private byte _gpZlzr;
+    private uint _gpSpecial;
+    private double _gpPx, _gpPy, _gpCx, _gpCy;
 
     public InputRedirection(string host, ShinyForgeLink? link = null)
     {
@@ -58,19 +63,21 @@ public sealed class InputRedirection : IDisposable
         lock (_gate)
         {
             var p = new byte[20];
-            BitConverter.GetBytes(NeutralHid & ~(uint)_held).CopyTo(p, 0);
+            BitConverter.GetBytes(NeutralHid & ~(uint)(_held | _gpHeld)).CopyTo(p, 0);
             BitConverter.GetBytes(_touch).CopyTo(p, 4);
-            BitConverter.GetBytes(_pad).CopyTo(p, 8);
+            BitConverter.GetBytes(_gpPx != 0 || _gpPy != 0 ? PadValue(_gpPx, _gpPy) : _pad).CopyTo(p, 8);
             var n3ds = NeutralN3DS;
-            if (_cx != 0 || _cy != 0 || _zlzr != 0)
+            var (cx, cy) = _gpCx != 0 || _gpCy != 0 ? (_gpCx, _gpCy) : (_cx, _cy);
+            var zlzr = (byte)(_zlzr | _gpZlzr);
+            if (cx != 0 || cy != 0 || zlzr != 0)
             {
                 // the C-stick is rotated 45° (TuxSH)
-                var rx = (int)((_cx + _cy) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
-                var ry = (int)((_cy - _cx) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
-                n3ds = (uint)(ry << 24 | rx << 16 | _zlzr << 8 | 0x81);
+                var rx = (int)((cx + cy) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
+                var ry = (int)((cy - cx) * Math.Sqrt(0.5) * CStickBound + 0x80) & 0xFF;
+                n3ds = (uint)(ry << 24 | rx << 16 | zlzr << 8 | 0x81);
             }
             BitConverter.GetBytes(n3ds).CopyTo(p, 12);
-            BitConverter.GetBytes(_special).CopyTo(p, 16);
+            BitConverter.GetBytes(_special | _gpSpecial).CopyTo(p, 16);
             return p;
         }
     }
@@ -183,6 +190,25 @@ public sealed class InputRedirection : IDisposable
         }
     }
 
+    /// <summary>
+    /// A PC controller's whole state (buttons, ZL / ZR, HOME, circle pad and C-stick in -1..1), sent at once when it changed.
+    /// It adds to what the keyboard and the window's buttons hold. Returns true when something was sent.
+    /// </summary>
+    public bool SetGamepad(N3DSButton held, bool zl, bool zr, bool home, double padX, double padY, double cX, double cY)
+    {
+        lock (_gate)
+        {
+            var zlzr = (byte)((zl ? 2 : 0) | (zr ? 4 : 0));
+            var special = home ? 1u : 0u;
+            static double R(double v) => Math.Round(Math.Clamp(v, -1, 1), 2);   // stick noise below 1% isn't a change
+            (padX, padY, cX, cY) = (R(padX), R(padY), R(cX), R(cY));
+            if (held == _gpHeld && zlzr == _gpZlzr && special == _gpSpecial && padX == _gpPx && padY == _gpPy && cX == _gpCx && cY == _gpCy) return false;
+            (_gpHeld, _gpZlzr, _gpSpecial, _gpPx, _gpPy, _gpCx, _gpCy) = (held, zlzr, special, padX, padY, cX, cY);
+        }
+        SendOnce();
+        return true;
+    }
+
     /// <summary>The circle pad at x / y in -1..1 (0, 0 = centre), without sending.</summary>
     public void SetCirclePad(double x, double y)
     {
@@ -265,6 +291,7 @@ public sealed class InputRedirection : IDisposable
         {
             _held = N3DSButton.None;
             _pad = NeutralPad; _touch = NoTouch; _cx = _cy = 0; _zlzr = 0; _special = 0;
+            _gpHeld = N3DSButton.None; _gpZlzr = 0; _gpSpecial = 0; _gpPx = _gpPy = _gpCx = _gpCy = 0;
         }
         Flush(5);
     }

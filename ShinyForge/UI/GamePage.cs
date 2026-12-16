@@ -7,6 +7,7 @@ using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services;
 using ShinyForge.Services.ThreeDS;
+using ShinyForge.Services.Emulator;
 
 namespace ShinyForge.UI;
 
@@ -58,6 +59,7 @@ public sealed partial class GamePage : UserControl, IDisposable
         if (game.Bot == BotKind.FrlgSwitch)   // the Python hunter shows what it's doing right under its controls
             hunt.Body.Children.Add(Skin.Column(4, Skin.Section("Hunter output"), new HunterOutputView { Height = 300 }));
         tabs.Add(Skin.GlyphSparkle, "Hunt", TabPage(hunt));
+        if (RetroArchService.Supports(game)) tabs.Add(Skin.GlyphPlay, "Play", TabPage(BuildPlayCard()));   // Game Boy games in ShinyForge's emulator
         tabs.Add(Skin.GlyphRecord, "Record", TabPage(BuildRecordCard()));
         tabs.Add(Skin.GlyphSheet, "Collection", TabPage(BuildTrackerCard()));
         tabs.Add(Skin.GlyphSave, "Saves", TabPage(BuildSaveCard()));
@@ -95,7 +97,10 @@ public sealed partial class GamePage : UserControl, IDisposable
         RunningParts.Unregister(this);
         HuntService.Found -= OnFound;
         _botUnsubscribe?.Invoke(); // the encounter bot keeps running without its page (like the Python hunter)
-        _clips.Stop();
+        // the SOS chain carries on without its page (its hunt window keeps it going) - so must its shiny-clip buffer,
+        // or the shiny's clip is lost (seen live: the page was left mid-chain, the buffer stopped, the shiny had no clip)
+        if (SosRunning) KeepClipsForSos();
+        else _clips.Stop();
         _recorder.Stop();
         _hunt3ds?.Cancel();
         _poll.Stop();
@@ -120,6 +125,14 @@ public sealed partial class GamePage : UserControl, IDisposable
             items.Add(HealthMonitor.Warn($"3DS hunt ({_game.Title})", $"No activity from the 3DS bot for {(int)(DateTime.Now - _last3dsActivity).TotalMinutes} minutes - is the game still running?"));
         if (_trackError != null)
             items.Add(HealthMonitor.Warn($"Collection tracker ({_game.Title})", "Last sync failed: " + _trackError));
+        items.AddRange(ClipHealth());
+        return items;
+    }
+
+    /// <summary>The shiny-clip buffer's part of the system check: started once its window is open, restarted if FFmpeg quit.</summary>
+    private List<HealthItem> ClipHealth()
+    {
+        var items = new List<HealthItem>();
         // the buffer waits for its capture window (3DS Capture) - start it once the window is open
         if (_clips.WaitingForWindow is { } waiting)
         {
@@ -134,9 +147,22 @@ public sealed partial class GamePage : UserControl, IDisposable
         return items;
     }
 
+    /// <summary>The system-check key of a left page's clip buffer while its SOS chain still runs.</summary>
+    private string SosClipsKey => _healthKey + "-sos-clips";
+
+    /// <summary>The page is left while its SOS chain runs: the clip buffer and its check stay until the chain ends.</summary>
+    private void KeepClipsForSos()
+    {
+        HealthMonitor.Register(SosClipsKey, ClipHealth);
+        AppPaths.Log($"{_game.Title} page closed while the SOS chain runs - its shiny clip buffer keeps running ({(_clips.Running ? "recording" : _clips.WaitingForWindow != null ? "waiting for its window" : "not running")}).");
+    }
+
     // ================================================================ layout
     /// <summary>The tab each game showed last (this run): coming back to a game opens the same tab.</summary>
     private static readonly Dictionary<string, int> LastTab = new();
+
+    /// <summary>The next time this game's page opens, it opens on its Play tab (right after the Hunt tab).</summary>
+    internal static void ShowPlayTabNext(string gameId) => LastTab[gameId] = 1;
     private PageTabs? _tabs;
 
     /// <summary>Shows one of the page's tabs (0 = Hunt, 1 = Record, 2 = Collection, 3 = Saves, 4 = Console tools).</summary>

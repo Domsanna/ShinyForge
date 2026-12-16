@@ -113,7 +113,8 @@ public static class FullDexService
         catch { return null; }
     }
 
-    private static string? GameIdOfRom(string path)
+    /// <summary>The ShinyForge game of a DS / GBA ROM file (from its header), or null.</summary>
+    public static string? GameIdOfRom(string path)
     {
         try
         {

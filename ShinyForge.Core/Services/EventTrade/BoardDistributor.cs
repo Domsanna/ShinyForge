@@ -147,11 +147,13 @@ internal sealed class BoardDistributor
         var host = HostFor(_v) ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(_v)} can't be traded over local wireless.");
         if (UnusedCode(_v, _code) is { } unused) _say(unused);
         var exe = PokeldnService.FindApp() ?? throw new InvalidOperationException(
-            "pokeldn isn't installed - open a Switch game's page → Wireless trades (pokeldn) and install it, flash the board and choose prod.keys there.");
+            "pokeldn isn't installed - open a Switch game's page → Wireless trades (pokeldn) and install it and flash the board; choose prod.keys in Settings → Folders.");
         if (Process.GetProcessesByName("pokeldn").Length > 0)
             throw new InvalidOperationException("pokeldn is open - close it first (the board can only be used by one program at a time).");
-        if (string.IsNullOrWhiteSpace(AppSettings.Current.ProdKeysPath) || !File.Exists(AppSettings.Current.ProdKeysPath))
-            _say("ShinyForge doesn't know where prod.keys is - pokeldn uses the one set in its own Settings.");
+        _keys = PokeldnService.FindKeys() ?? throw new InvalidOperationException(
+            "ShinyForge doesn't know where your Switch's prod.keys is - choose it in Settings → Folders → Switch prod.keys (pokeldn needs it for the local wireless).");
+        if (PokeldnService.MissingKeys(_keys) is { Count: > 0 } missing)
+            _say($"Your prod.keys ({_keys}) lacks {string.Join(", ", missing)} - pokeldn needs them; dump the keys from your Switch again if the session stops at once.");
         if (Touch && !SupportsTradeBack(exe, host))
             throw new InvalidOperationException($"Your pokeldn ({PokeldnService.InstalledAppTag(exe) ?? "unknown version"}) can't trade back in Pokémon {TradeGames.Name(_v)} yet - " +
                                                 "update pokeldn (Switch game page → Wireless trades (pokeldn)) or untick Touch trade.");
@@ -163,6 +165,8 @@ internal sealed class BoardDistributor
         return (exe, port, host, ReceivedPokemon.IncomingDir);
     }
 
+    /// <summary>The prod.keys handed to pokeldn's trade host (its headless run doesn't read the path from pokeldn's own settings).</summary>
+    private string? _keys;
     private bool SessionFailedFast { get; set; }
     /// <summary>Touch trades and the trade limit don't apply to a Pokédex trade.</summary>
     private bool Touch => _o.TouchTrade && !_o.DexStyle;
@@ -274,6 +278,7 @@ internal sealed class BoardDistributor
             var code = _v is GameVersion.GP or GameVersion.GE ? _o.LgpeCode : _code is { } c ? $"{c:00000000}" : host.DefaultCode;
             if (code != null) { psi.ArgumentList.Add(host.CodeFlag); psi.ArgumentList.Add(code); }
         }
+        if (_keys != null) { psi.ArgumentList.Add("--keys"); psi.ArgumentList.Add(_keys); }
         if (Touch) psi.ArgumentList.Add("--trade-back");
         if (ShownDir != null && SupportsSaveShown(exe, host)) { psi.ArgumentList.Add("--save-shown"); psi.ArgumentList.Add(ShownDir); }
         psi.ArgumentList.Add("--seconds"); psi.ArgumentList.Add(seconds.ToString());

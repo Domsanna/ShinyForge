@@ -628,7 +628,7 @@
     <li>ShinyForge asks whether you have an ESP32-S3 (<a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">get one here</a>). If you don't, it shows pokeldn's list of supported boards and stops there.</li>
     <li>It checks that the board is plugged in, which pokeldn firmware it runs, and whether the pokeldn app and esptool are installed and up to date.</li>
     <li>If anything is missing or old, it lists what it would do and <b>asks first</b>. Then it downloads from the official GitHub releases, checks every file against its published SHA-256 checksum, installs, and writes the radio firmware to the board with Espressif's esptool.</li>
-    <li>Finally it asks where <code>prod.keys</code> is on this PC. Only the location is stored, in ShinyForge and in pokeldn's own settings. The file is never copied, uploaded or shown.</li>
+    <li>Finally it asks where <code>prod.keys</code> is on this PC. Only the location is stored, in ShinyForge and in pokeldn's own settings. The file is never copied, uploaded or shown. You can also choose or change it any time in <b>Settings → Folders → Switch prod.keys</b>; the trade bot and pokeldn both use that file.</li>
   </ol>
   <h3>After that</h3>
   <ul>
@@ -641,7 +641,7 @@
   <h3 id="eventbot">Trade bot: events, giveaways and touch trades (Link Trades)</h3>
   <p>Gives out Pokémon one trade after the other, like the distribution bots on stream. Open it on a Switch game's page: <b>Console tools → Trade bot</b>. Under <b>What the bot gives</b>, choose <b>Event Pokémon</b> (from PKHeX's event database and your Event Files folder, below), <b>Giveaways</b>: a random Pokémon from your RoCs-PC (RoC's PC) collection, the <b>Pokédex trade</b> or <b>Chosen Pokémon</b>. Two ways to trade:</p>
   <ul>
-    <li><b>Local wireless (offline, the default)</b> - through your <b><a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">ESP32-S3 board</a> with pokeldn</b>, the same board and app as <a href="#trades">Wireless trades</a>. The board itself is the trade partner: no Switch runs a bot and nothing goes online. Whoever wants the event searches for a local trade on their console near the board. ShinyForge runs pokeldn's trade host for the game in the background with up to six events queued per session, and starts the next session by itself. Needs pokeldn installed, its Wireless firmware on the board and prod.keys chosen (all in the Wireless trades window); close the pokeldn app and the HOME Box Sorter first, as only one program can use the board.</li>
+    <li><b>Local wireless (offline, the default)</b> - through your <b><a href="https://www.amazon.com/dp/B0BYSB66S5?th=1">ESP32-S3 board</a> with pokeldn</b>, the same board and app as <a href="#trades">Wireless trades</a>. The board itself is the trade partner: no Switch runs a bot and nothing goes online. Whoever wants the event searches for a local trade on their console near the board. ShinyForge runs pokeldn's trade host for the game in the background with up to six events queued per session, and starts the next session by itself. Needs pokeldn installed, its Wireless firmware on the board and prod.keys chosen (in the Wireless trades window or Settings → Folders → Switch prod.keys); close the pokeldn app and the HOME Box Sorter first, as only one program can use the board.</li>
     <li><b>Online</b> (tick <b>Trade online</b>) - through a Switch 1 with Atmosphère + sys-botbase that runs the game, using ShinyForge's usual connection. Its Pokémon go out through box 1 slot 1 (backed up and put back when the bot stops).</li>
   </ul>
   <table>
@@ -838,6 +838,17 @@
     <li>Now each game shows your progress (earned and still to do, with points), and every new unlock pops up while ShinyForge runs - on screen and on stream.</li>
   </ol>
   <figure class="shot"><img src="Guide images/retroachievements.webp" alt="A RetroAchievements game before linking" width="1320" height="920" loading="lazy"><figcaption>A Game Boy to DS game before your RetroAchievements account is linked: the steps and buttons to link it.</figcaption></figure>
+  <h3 id="play-gb">Play the Game Boy, GBA and DS games in ShinyForge</h3>
+  <p>Every Gen 1-5 game (Red to Crystal, Ruby to LeafGreen, Diamond to White 2) has a <b>Play</b> tab on its game page. It plays your own ROM with your own save in ShinyForge's emulator: RetroArch, the emulator RetroAchievements recommends, with the Gambatte core (Game Boy), mGBA (Game Boy Advance) or melonDS DS (DS, no BIOS needed). Achievements unlock on your account while you play. ShinyForge downloads RetroArch from libretro's server the first time you press <b>Play</b> (about 200 MB), and each console's core (a few MB) the first time you play that console. On a DS game, the mouse is the stylus.</p>
+  <ol>
+    <li>Easiest: put the ROM and its save in the game's <b>ROM and save</b> folder (<b>Open the ROM and save folder</b>; it's in the game's folder in ShinyForge Games). <b>Find</b> looks there first, and ShinyForge's achievements read the save from there too. The save stays a normal save: nothing needs converting for PKHeX or other emulators.</li>
+    <li><b>Find my ROM</b> looks in the folders you used before, your ROMs folders, Downloads, Documents and Desktop, or you can use <b>Choose the ROM file...</b>. The ROM has to be that game: ShinyForge reads its header. You bring your own ROM.</li>
+    <li><b>Find my save</b> finds that game's saves: a 3DS Virtual Console <code>sav.dat</code>, an emulator's <code>.sav</code>, <code>.srm</code> or <code>.dsv</code>, or a Checkpoint backup. You can also use <b>Choose the save file...</b>, or <b>Start a new game</b>. A Ruby save goes in Sapphire and a Black save in White, but a Gold save won't go in Crystal and a Black save won't go in Black 2. ShinyForge remembers both files and where you found them.</li>
+    <li><b>Sign in</b> with your RetroAchievements user name and password. The password goes to RetroAchievements once, and ShinyForge keeps only the login token it gives back. Hardcore mode is on by default: you get full points, in-game saves still work, and save states and rewind don't. Link the same account on the Achievements page so new unlocks pop up.</li>
+    <li>Press <b>Play</b>. Save in the game as usual. When you close the emulator, your save file is updated in its own format (a <code>sav.dat</code> keeps its extra 16 bytes, so it still goes back to the 3DS, and a <code>.dsv</code> keeps its footer). A backup is kept every time (<b>Save backups</b>). A save that isn't a readable Pokémon save is never written over yours.</li>
+  </ol>
+  <p><b>Controllers:</b> Xbox, PlayStation, Switch Pro, 8BitDo and most other pads work. Connect the controller before pressing Play and RetroArch sets it up by itself, laid out like the real console. Press both sticks in (L3 + R3) for RetroArch's menu. On a DS game the right stick moves a touch pointer and R3 taps. Keyboard: arrows, X = A, Z = B, Enter = START, Right Shift = SELECT, Esc twice = quit.</p>
+  <p><b>3DS games with a PC controller:</b> the 3DS controller window (a 3DS game's <b>Console tools</b>) takes an Xbox controller, or any controller that works as one, even while 3DS Capture is in front. It sends through ShinyForge Link (or Rosalina's InputRedirection). B / A / Y / X sit where they are on the 3DS, LB / RB are L / R, the triggers ZL / ZR, Back is SELECT, Guide (or both sticks pressed) is HOME, the left stick the circle pad and the right stick the C-stick. A PlayStation or Switch Pro controller works through Steam or DS4Windows.</p>
 </section>
 
 <!-- ============================================================ 12 -->
@@ -1155,6 +1166,8 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <h3>Recording, capture &amp; Python</h3>
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
+    <tr><td>RetroArch + Gambatte, mGBA, melonDS DS</td><td>libretro (RetroArch, GPL-3.0); sinamas and contributors (Gambatte, GPL-2.0); endrift and contributors (mGBA, MPL-2.0); Jesse Talavera and the melonDS team (melonDS DS, GPL-3.0)</td><td>The Gen 1-5 games' Play tab (downloaded from libretro's server)</td></tr>
+    <tr><td>SharpCompress</td><td>Adam Hathcock and contributors. MIT</td><td>Unpacks the RetroArch download</td></tr>
     <tr><td>FFmpeg</td><td>The FFmpeg developers. LGPL/GPL. Windows builds by Gyan Doshi (gyan.dev)</td><td>Recording, segmenting and shiny clips</td></tr>
     <tr><td>3DS Capture</td><td>Loopy (3dscapture.com)</td><td>Showing the 3DS screens on the PC</td></tr>
     <tr><td>Streamlabs Desktop</td><td>Streamlabs</td><td>Switch capture and streaming</td></tr>

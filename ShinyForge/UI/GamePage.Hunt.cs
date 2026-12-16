@@ -526,5 +526,14 @@ public sealed partial class GamePage
                 Dialogs.Ui(() => Status("Clip saved: " + clip));
                 if (AppSettings.Current.NotifyShiny) NotifyService.Send("Clip saved", $"{species}: {Path.GetFileName(clip)}");
             });
+        else if (AppSettings.Current.ShinyClips && !_recorder.IsRecording)
+        {
+            // say why there's no clip instead of saying nothing
+            var why = _clips.WaitingForWindow is { } w ? $"the \"{w}\" window wasn't open"
+                    : _clips.LastError is { } e ? "the clip buffer had stopped: " + e
+                    : "the clip buffer wasn't running";
+            AppPaths.Log($"No shiny clip for {species}: {why}");
+            Dialogs.Ui(() => Status($"No clip saved for {species}: {why}."));
+        }
     }
 }

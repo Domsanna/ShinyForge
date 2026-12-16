@@ -15,6 +15,8 @@ public static class GameFolders
     public const string RootName = "ShinyForge Games";
 
     public const string SaveFiles = "Save files";
+    /// <summary>Gen 1-5 games: the user's ROM and save for ShinyForge's emulator (the Play tab looks here first).</summary>
+    public const string RomAndSave = "ROM and save";
     public const string SaveBackups = "Save backups";
     public const string HomeExports = "HOME exports";
     public const string Received = "Received Pokémon";
@@ -65,7 +67,21 @@ public static class GameFolders
         {
             Directory.CreateDirectory(root);
             foreach (var g in GameCatalog.All)
+            {
                 Directory.CreateDirectory(Path.Combine(For(g, root), SaveFiles));
+                if (ShinyForge.Services.Emulator.RetroArchService.ConsoleOf(g) is { } c)
+                {
+                    var play = Directory.CreateDirectory(Path.Combine(For(g, root), RomAndSave)).FullName;
+                    var note = Path.Combine(play, "README.txt");
+                    if (!File.Exists(note))
+                        File.WriteAllText(note,
+                            $"Put your Pokemon {g.Title} ROM ({string.Join(" / ", c.RomExtensions)}) and its save here.\r\n\r\n" +
+                            "ShinyForge's Play tab looks in this folder first ('Find my ROM', 'Find my save'), plays the ROM with the save,\r\n" +
+                            "and writes the game's progress back into the same save file when you close the emulator.\r\n" +
+                            "The save stays a normal save: PKHeX, ShinyForge's achievements and other emulators read it as it is.\r\n" +
+                            "Any save works: .sav, .srm, .dsv (DeSmuME) or sav.dat (3DS Virtual Console).\r\n");
+                }
+            }
             var readme = Path.Combine(root, "README.txt");
             if (!File.Exists(readme))
                 File.WriteAllText(readme,
@@ -73,6 +89,7 @@ public static class GameFolders
                     "================\r\n\r\n" +
                     "One folder per game. Everything ShinyForge keeps for a game is inside it:\r\n\r\n" +
                     "  Save files          put the game's save here (ShinyForge reads it from here; 'Open in PKHeX' too)\r\n" +
+                    "  ROM and save        Gen 1-5 games: your ROM and save for the Play tab (ShinyForge's emulator)\r\n" +
                     "  Save backups        copies ShinyForge took from Checkpoint\r\n" +
                     "  HOME exports        every Pokemon of the save as PKHeX files ('Export for HOME')\r\n" +
                     "  Received Pokemon    what players traded to the trade bot\r\n" +

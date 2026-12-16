@@ -204,6 +204,12 @@ public sealed class ShinyForgeLink : IDisposable
     private static readonly Dictionary<string, ShinyForgeLink> Shared = new(StringComparer.OrdinalIgnoreCase);
     private int _refs;          // > 0: shared, Dispose only closes it when the last user lets go
 
+    /// <summary>Something in ShinyForge (a bot, the 3DS controller window, the inspector...) holds the Link on <paramref name="host"/> now.</summary>
+    public static bool InUse(string host)
+    {
+        lock (Shared) return Shared.TryGetValue(host, out var l) && !l._disposed && l._open && l._refs > 0;
+    }
+
     /// <summary>The app's one connection to the Link on <paramref name="host"/> (opened if needed), or null if the Link
     /// isn't running. Every caller Disposes it when done; the connection closes when the last one does.</summary>
     public static ShinyForgeLink? TryConnectShared(string host, int timeoutMs = 1500)

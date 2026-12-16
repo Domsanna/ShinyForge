@@ -95,6 +95,77 @@ public static class RetroAchievements
             .OrderByDescending(g => g.Item3).Select(g => ((int, string, int, string)?)g).FirstOrDefault();
     }
 
+    // ------------------------------------------------------------------ the summaries on the Achievements page's list
+    /// <summary>One RetroAchievements game in short: earned / all, and points earned / all.</summary>
+    public sealed record RaSummary(int Earned, int Total, int Points, int TotalPoints, DateTime Read);
+
+    private static Dictionary<string, RaSummary>? _summaries;
+    private static string SummaryFile => Path.Combine(AppPaths.DataDir, "retroachievements-summary.json");
+    private static int _refreshing;
+    private static DateTime _stale = DateTime.MinValue;   // a new unlock: every summary is read again on the next refresh
+
+    /// <summary>A summary changed (the list shows it).</summary>
+    public static event Action? SummariesChanged;
+
+    private static Dictionary<string, RaSummary> Summaries()
+    {
+        if (_summaries != null) return _summaries;
+        try
+        {
+            if (File.Exists(SummaryFile))
+                _summaries = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, RaSummary>>(File.ReadAllText(SummaryFile));
+        }
+        catch { }
+        return _summaries ??= new();
+    }
+
+    /// <summary>The last read summary of a game of ours (kept between runs), or null when never read - or for another account.</summary>
+    public static RaSummary? SummaryOf(Game game)
+    {
+        lock (GameLists) return Summaries().GetValueOrDefault(AppSettings.Current.RaUser.ToLowerInvariant() + "/" + game.Id);
+    }
+
+    /// <summary>Keeps a game's summary (from a full read of its progress); says so when it changed.</summary>
+    public static void Remember(Game game, RaProgress p)
+    {
+        var s = new RaSummary(p.Earned, p.List.Count, p.List.Where(a => a.Earned != null).Sum(a => a.Points), p.List.Sum(a => a.Points), DateTime.UtcNow);
+        var key = AppSettings.Current.RaUser.ToLowerInvariant() + "/" + game.Id;
+        bool changed;
+        lock (GameLists)
+        {
+            var all = Summaries();
+            changed = !all.TryGetValue(key, out var old) || old with { Read = s.Read } != s;
+            all[key] = s;
+            try { File.WriteAllText(SummaryFile, System.Text.Json.JsonSerializer.Serialize(all)); } catch { }
+        }
+        if (changed) SummariesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Reads the summary of every game of ours that's older than <paramref name="maxAge"/> (one at a time - RetroAchievements
+    /// asks apps not to hurry). Games with no RetroAchievements set are skipped. Safe to call often: one refresh at a time.
+    /// </summary>
+    public static async Task RefreshSummariesAsync(IEnumerable<Game> games, TimeSpan maxAge)
+    {
+        if (!Linked || Interlocked.Exchange(ref _refreshing, 1) == 1) return;
+        try
+        {
+            foreach (var g in games)
+            {
+                var s = SummaryOf(g);
+                if (s != null && DateTime.UtcNow - s.Read < maxAge && s.Read > _stale) continue;
+                try
+                {
+                    if (await FindGameAsync(g) is not { } found) continue;
+                    Remember(g, await ProgressAsync(found.Id));
+                    await Task.Delay(300);
+                }
+                catch (Exception e) { AppPaths.Log($"RetroAchievements ({g.Title}): {e.Message}"); break; }   // offline: try again later
+            }
+        }
+        finally { Interlocked.Exchange(ref _refreshing, 0); }
+    }
+
     /// <summary>Your progress in one RetroAchievements game.</summary>
     public static async Task<RaProgress> ProgressAsync(int gameId)
     {
@@ -129,6 +200,39 @@ public static class RetroAchievements
 
     public static void StopWatching() { _poll?.Dispose(); _poll = null; }
 
+    /// <summary>Looks for new unlocks now (e.g. right after the emulator closed) instead of waiting for the next minute.</summary>
+    public static Task PollNowAsync() => Linked ? PollAsync() : Task.CompletedTask;
+
+    // ------------------------------------------------------------------ the emulator's sign-in
+    /// <summary>
+    /// Signs the emulator in: RetroAchievements' own emulator login (the one RetroArch uses) turns the user name + password
+    /// into a login token. Only the token is kept - the password is sent to RetroAchievements once and forgotten.
+    /// Returns (the user name as RetroAchievements spells it, the token), or throws with RetroAchievements' reason.
+    /// </summary>
+    public static async Task<(string User, string Token)> EmulatorLoginAsync(string user, string password)
+    {
+        var j = await Connect(new() { ["r"] = "login2", ["u"] = user, ["p"] = password });
+        return ((string?)j["User"] ?? user, (string?)j["Token"] ?? throw new IOException("RetroAchievements sent no login token."));
+    }
+
+    /// <summary>Is the emulator's saved sign-in still good? Null when it is, else what's wrong.</summary>
+    public static async Task<string?> CheckEmulatorLoginAsync(string user, string token)
+    {
+        try { await Connect(new() { ["r"] = "login2", ["u"] = user, ["t"] = token }); return null; }
+        catch (Exception e) { return e.Message; }
+    }
+
+    private static async Task<JsonNode> Connect(Dictionary<string, string> form)
+    {
+        using var resp = await Http.PostAsync(Site + "/dorequest.php", new FormUrlEncodedContent(form));
+        var text = await resp.Content.ReadAsStringAsync();
+        JsonNode? j = null;
+        try { j = JsonNode.Parse(text); } catch { }
+        if (j?["Success"]?.GetValue<bool>() == true) return j;
+        var why = (string?)j?["Error"] ?? (resp.IsSuccessStatusCode ? "RetroAchievements didn't accept it." : $"RetroAchievements answered {(int)resp.StatusCode}.");
+        throw new InvalidOperationException(why);
+    }
+
     private static int _polling;
 
     private static async Task PollAsync()
@@ -144,6 +248,7 @@ public static class RetroAchievements
                 if (a == null || (int?)a["AchievementID"] is not { } id || shown.Contains(id)) continue;
                 if (Date(a["Date"]) is not { } when || when < _since) continue; // only what's earned while ShinyForge runs
                 lock (shown) shown.Add(id);
+                _stale = DateTime.UtcNow;   // the list's numbers are read again
                 var pts = (int?)a["Points"] ?? 0;
                 AchievementTracker.Push((string?)a["Title"] ?? "", (string?)a["Description"] ?? "", pts >= 25 ? Tier.Gold : pts >= 10 ? Tier.Silver : Tier.Bronze,
                     (string?)a["GameTitle"] ?? "RetroAchievements", "https://media.retroachievements.org" + ((string?)a["BadgeURL"] ?? ""), retro: true, points: pts);

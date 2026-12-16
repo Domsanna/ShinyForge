@@ -89,13 +89,27 @@ public sealed class AchievementsView : UserControl, IDisposable
         Content = root;
 
         _changed = () => Dispatcher.UIThread.Post(Refresh);
+        _raChanged = () => Dispatcher.UIThread.Post(RefreshList);
         AchievementTracker.Changed += _changed;
+        RetroAchievements.SummariesChanged += _raChanged;
+        // the RetroAchievements games' numbers: read in the background when they're older than 15 minutes
+        _ = RetroAchievements.RefreshSummariesAsync(RaGames, TimeSpan.FromMinutes(15));
         _selected = selectGame == null ? AchievementSets.All[0]
             : AchievementSets.ForGame(selectGame) is { } chosen ? chosen : GameCatalog.Get(selectGame);
         Refresh();
     }
 
-    public void Dispose() => AchievementTracker.Changed -= _changed;
+    public void Dispose()
+    {
+        AchievementTracker.Changed -= _changed;
+        RetroAchievements.SummariesChanged -= _raChanged;
+    }
+
+    private readonly Action _raChanged;
+    private bool _scrolled;
+
+    /// <summary>The games whose achievements are on RetroAchievements (no ShinyForge set).</summary>
+    private static List<Game> RaGames => GameCatalog.All.Where(x => AchievementSets.ForGame(x.Id) == null && RetroAchievements.ConsoleId(x.Platform) != null).ToList();
 
     private async Task CheckNow()
     {
@@ -141,9 +155,17 @@ public sealed class AchievementsView : UserControl, IDisposable
     // ================================================================== the list of games
     private void Refresh()
     {
+        RefreshList();
+        ShowDetail();
+    }
+
+    private void RefreshList()
+    {
         var sets = AchievementSets.All;
         int done = sets.Sum(AchievementTracker.Count), total = sets.Sum(x => x.List.Count), pts = sets.Sum(AchievementTracker.Points);
-        _totals.Text = $"{done} of {total} earned  •  {pts:N0} points";
+        var ra = RetroAchievements.Linked ? RaGames.Select(RetroAchievements.SummaryOf).Where(x => x != null).ToList() : new();
+        _totals.Text = $"{done} of {total} earned  •  {pts:N0} points" +
+                       (ra.Count > 0 ? $"   |   RetroAchievements: {ra.Sum(x => x!.Earned)} of {ra.Sum(x => x!.Total)}  •  {ra.Sum(x => x!.Points):N0} points" : "");
         _games.Children.Clear();
         _games.Children.Add(Header("SHINYFORGE ACHIEVEMENTS"));
         foreach (var set in sets)
@@ -153,9 +175,13 @@ public sealed class AchievementsView : UserControl, IDisposable
             _games.Children.Add(Entry(set, set.Title, $"{n} / {set.List.Count}  •  {AchievementTracker.Points(set):N0} pts", n / (double)set.List.Count, g));
         }
         _games.Children.Add(Header("RETROACHIEVEMENTS"));
-        foreach (var g in GameCatalog.All.Where(x => AchievementSets.ForGame(x.Id) == null && RetroAchievements.ConsoleId(x.Platform) != null))
-            _games.Children.Add(Entry(g, "Pokémon " + g.Title, g.PlatformLabel + (RetroAchievements.Linked ? "" : "  •  sign in"), null, g));
-        ShowDetail();
+        foreach (var g in RaGames)
+        {
+            var s = RetroAchievements.Linked ? RetroAchievements.SummaryOf(g) : null;
+            _games.Children.Add(s is { Total: > 0 }
+                ? Entry(g, "Pokémon " + g.Title, $"{s.Earned} / {s.Total}  •  {s.Points:N0} of {s.TotalPoints:N0} pts", s.Earned / (double)s.Total, g)
+                : Entry(g, "Pokémon " + g.Title, g.PlatformLabel + (RetroAchievements.Linked ? "" : "  •  sign in"), null, g));
+        }
     }
 
     private static TextBlock Header(string text)
@@ -188,6 +214,8 @@ public sealed class AchievementsView : UserControl, IDisposable
         };
         DockPanel.SetDock(stripe, Dock.Left);
         row.PointerReleased += (_, _) => { _selected = key; Refresh(); };
+        // the page opened on a game further down (the RetroAchievements ones): the list scrolls to it once
+        if (sel && !_scrolled) { _scrolled = true; row.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => row.BringIntoView(), DispatcherPriority.Background); }
         return row;
     }
 
@@ -219,9 +247,11 @@ public sealed class AchievementsView : UserControl, IDisposable
         var src = AchievementTracker.SourceOf(set);
         col.Children.Add(Skin.Small(src != null
             ? $"Last read from {src}. Achievements update by themselves whenever ShinyForge sees a newer save" +
-              (set.GameIds.Any(id => GameCatalog.Get(id).Bot == BotKind.FrlgSwitch) ? " (or the live game on your Switch)." : ".")
+              (set.GameIds.Any(id => GameCatalog.Get(id).Bot == BotKind.FrlgSwitch) ? " (or the live game on your Switch)."
+               : set.GameIds.Any(id => GameCatalog.Get(id).Platform == Platform.N3DS) ? " (or the game running on your 3DS with ShinyForge Link, while no 3DS bot uses it)." : ".")
             : "Not read yet: on the game's page set its game folder (Saves tab) or choose its save (Collection tab), then press Check now. " +
-              "Switch saves come from Checkpoint / JKSV backups (Find in Checkpoint, or the SD card / FTP)."));
+              "Switch saves come from Checkpoint / JKSV backups (Find in Checkpoint, or the SD card / FTP). " +
+              "3DS games are also read live: open the game on the 3DS with ShinyForge Link running (and no 3DS bot using it)."));
 
         var filter = Skin.Combo(new[] { "All", "Still to do", "Completed" }, null, 160);
         filter.SelectedIndex = _filter;
@@ -313,7 +343,14 @@ public sealed class AchievementsView : UserControl, IDisposable
         col.Children.Add(Skin.H2("Pokémon " + g.Title));
         col.Children.Add(Skin.Small($"{g.PlatformLabel} games have their achievements on RetroAchievements (retroachievements.org): they unlock while you play " +
                                     "in an emulator that supports RetroAchievements (RetroArch, BizHawk...) and you're logged in to your account there. " +
-                                    "FullDex, mGBA and real cartridges don't register them."));
+                                    "FullDex, mGBA and real cartridges don't register them." +
+                                    (ShinyForge.Services.Emulator.RetroArchService.Supports(g) ? " ShinyForge's own emulator does: the game's Play tab plays your ROM with your save, signed in to your account." : "")));
+        if (ShinyForge.Services.Emulator.RetroArchService.Supports(g))
+        {
+            var play = new FancyButton("Play in ShinyForge", Skin.GlyphPlay, Skin.Accent);
+            play.Click += (_, _) => { GamePage.ShowPlayTabNext(g.Id); App.MainWindow?.OpenGame(g); };
+            col.Children.Add(Skin.Wrap(play));
+        }
         var site = new FancyButton("Open RetroAchievements", Skin.GlyphGame, Skin.Accent);
         site.Click += (_, _) => Browser.Open(RetroAchievements.LoginUrl);
         var emus = new FancyButton("Which emulators?", Skin.GlyphHelp, Skin.PanelHi);
@@ -350,6 +387,7 @@ public sealed class AchievementsView : UserControl, IDisposable
             var found = await RetroAchievements.FindGameAsync(g);
             if (found is not { } game) { loading.Text = "RetroAchievements has no achievement set for this game yet."; return; }
             var p = await RetroAchievements.ProgressAsync(game.Id);
+            RetroAchievements.Remember(g, p);   // the list shows the same numbers
             if (!ReferenceEquals(_selected, g)) return;
             col.Children.Remove(loading);
             var open = new FancyButton("Open this game on RetroAchievements", Skin.GlyphGame, Skin.PanelHi);

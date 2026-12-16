@@ -9,6 +9,10 @@ public sealed class GameSettings
     public string SaveFilePath { get; set; } = "";     // a specific save the user chose for the tracker (optional)
     /// <summary>The trainer name typed at the start of the last Pokémon inspection (its Pokémon with that OT are the player's own).</summary>
     public string InspectTrainer { get; set; } = "";
+    /// <summary>The ROM this game is played from in ShinyForge's emulator (RetroArch) - remembered where the user found it.</summary>
+    public string EmuRomPath { get; set; } = "";
+    /// <summary>The save the emulator plays from and writes back to (any copy the user chose: sav.dat, .sav, .srm).</summary>
+    public string EmuSavePath { get; set; } = "";
     /// <summary>Every trainer name typed for the game's inspections and its folder inside Inspected Pokémon ("" = the first one, Inspected Pokémon itself).</summary>
     public Dictionary<string, string> InspectTrainerFolders { get; set; } = new();
     public string RecordingFolder { get; set; } = "";
@@ -113,6 +117,8 @@ public sealed class AppSettings
     [JsonIgnore] public bool SwitchUsb => SwitchConnection.Equals("USB", StringComparison.OrdinalIgnoreCase);
     /// <summary>The 3DS's IP address: saved, and asked again only when the 3DS doesn't answer there.</summary>
     public string ThreeDSIP { get; set; } = "";
+    /// <summary>The 3DS controller window takes input from a PC controller (XInput), even while another window has the focus.</summary>
+    public bool ThreeDSGamepad { get; set; } = true;
     public string SpreadsheetRoot { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Bot Spreadsheets");
     /// <summary>Open 3DS Capture by itself for a 3DS game's page and its tools (hunts, SOS chains), so they can see the screens.</summary>
     public bool AutoOpen3DSCapture { get; set; } = true;
@@ -152,6 +158,16 @@ public sealed class AppSettings
     public string FullDexPath { get; set; } = "";
     /// <summary>A Game Boy ROMs folder chosen for mGBA (its saves sit beside the ROMs); blank = FullDex's ROMs folder and SD cards.</summary>
     public string MgbaRomsFolder { get; set; } = "";
+
+    // ShinyForge's emulator (RetroArch, for the RetroAchievements games)
+    /// <summary>Where the user last found a ROM / a save for the emulator: the Find buttons look there first, the pickers open there.</summary>
+    public List<string> EmuRomFolders { get; set; } = new();
+    public List<string> EmuSaveFolders { get; set; } = new();
+    /// <summary>The RetroAchievements account the emulator is signed in with: its user name and login token (never the password).</summary>
+    public string RaEmuUser { get; set; } = "";
+    public string RaEmuToken { get; set; } = "";
+    /// <summary>RetroAchievements hardcore mode in the emulator (full points; in-game saves still work, save states don't).</summary>
+    public bool RaHardcore { get; set; } = true;
 
     /// <summary>A Checkpoint saves folder chosen by hand (e.g. a copy of the SD card on the PC); blank = search the drives.</summary>
     public string CheckpointFolder { get; set; } = "";

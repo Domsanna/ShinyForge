@@ -35,7 +35,7 @@ public static class Screenshots
                 await Snap(main, Path.Combine(dir, $"3_game_{id}.png"), log);
             }
             // every tab of a Switch game and of a 3DS game
-            foreach (var id in new[] { "sw_shield", "3ds_umoon" })
+            foreach (var id in new[] { "sw_shield", "3ds_umoon", "gbc_crystal", "nds_black2" })
             {
                 var game = GameCatalog.Get(id);
                 var page = new GamePage(game);

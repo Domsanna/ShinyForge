@@ -6,6 +6,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using ShinyForge.Core;
+using ShinyForge.Services.Emulator;
+using ShinyForge.Services.Input;
 using ShinyForge.Services.ThreeDS;
 
 namespace ShinyForge.UI;
@@ -29,6 +31,8 @@ public sealed class ThreeDSControllerWindow : Window
     private readonly HashSet<Key> _down = new();
     private CancellationTokenSource? _cheatLoop;
     private Point? _swipeFrom;
+    private CancellationTokenSource? _padLoop;
+    private readonly TextBlock _padInfo = Skin.Small("");
 
     // keyboard -> 3DS button (letters chosen like most emulators: X = A, Z = B, S = X, A = Y)
     private static readonly Dictionary<Key, string> KeyMap = new()
@@ -38,7 +42,7 @@ public sealed class ThreeDSControllerWindow : Window
         [Key.Up] = "DPADUP", [Key.Down] = "DPADDOWN", [Key.Left] = "DPADLEFT", [Key.Right] = "DPADRIGHT", [Key.H] = "HOME",
     };
     private static readonly Key[] PadKeys = { Key.I, Key.J, Key.K, Key.L };
-    private readonly Canvas _canvas = new() { Width = 760, Height = 440 };
+    private readonly Canvas _canvas = new() { Width = 760, Height = 500 };
 
     public ThreeDSControllerWindow(string host)
     {
@@ -70,12 +74,14 @@ public sealed class ThreeDSControllerWindow : Window
         {
             Do(() => { _ctl.ReleaseAll(); _ctl.StartHeartbeat(); }, "start");
             _status.Text = $"Sending to {host} with Rosalina InputRedirection (UDP 4950) - turn it on in Rosalina first. The 3DS's own buttons work again when this window closes.";
+            StartGamepad();
             await ConnectLink();
         };
         Deactivated += (_, _) => ReleaseKeys();
         Closed += (_, _) =>
         {
             _cheatLoop?.Cancel();
+            _padLoop?.Cancel();
             _ctl.Dispose();
             if (_link != null) _link.ConnectionChanged -= OnLinkMessage;
             _link?.Dispose();
@@ -141,6 +147,81 @@ public sealed class ThreeDSControllerWindow : Window
         Place(release, 560, 250);
         _status.Width = 740;
         Place(_status, 14, 380);
+        var usePad = Skin.Check("Play with my PC controller (works while 3DS Capture is in front)", AppSettings.Current.ThreeDSGamepad);
+        usePad.IsCheckedChanged += (_, _) =>
+        {
+            AppSettings.Current.ThreeDSGamepad = usePad.IsChecked == true;
+            AppSettings.Current.Save();
+            if (usePad.IsChecked != true) Do(() => _ctl.SetGamepad(N3DSButton.None, false, false, false, 0, 0, 0, 0), "controller off");
+        };
+        Place(usePad, 14, 425);
+        _padInfo.Width = 740;
+        Place(_padInfo, 14, 458);
+    }
+
+    // ---------------------------------------------------------------- PC controller
+    /// <summary>
+    /// Reads the first PC controller (XInput) about 120 times a second and sends its state to the 3DS whenever it changes -
+    /// through ShinyForge Link when it's connected, else Rosalina. Laid out like the 3DS: the bottom face button is B, the
+    /// right one A; LB / RB = L / R, the triggers ZL / ZR, Back = SELECT, Guide (or both sticks pressed) = HOME, left stick =
+    /// circle pad, right stick = C-stick. Paused while ShinyForge's emulator is playing (it reads the same controller).
+    /// </summary>
+    private void StartGamepad()
+    {
+        var cts = _padLoop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            string shown = "";
+            void Show(string text, Color color)
+            {
+                if (text == shown) return;
+                shown = text;
+                Dialogs.Ui(() => { _padInfo.Text = text; _padInfo.Foreground = Skin.B(color); });
+            }
+            var wasActive = false;
+            while (!cts.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(8, cts.Token);
+                    var on = AppSettings.Current.ThreeDSGamepad;
+                    var pad = on ? XInputPad.First() : null;
+                    var emulator = RetroArchService.Running is { HasExited: false };
+                    if (!on) { Show("PC controller: off.", Skin.Muted); wasActive = false; continue; }
+                    if (pad is not { } p)
+                    {
+                        Show("PC controller: none connected (an Xbox controller, or any controller that works as one - PlayStation / Switch Pro through Steam or DS4Windows).", Skin.Muted);
+                        if (wasActive) { _ctl.SetGamepad(N3DSButton.None, false, false, false, 0, 0, 0, 0); wasActive = false; }
+                        await Task.Delay(500, cts.Token);   // looking for a controller is slower than reading one
+                        continue;
+                    }
+                    if (emulator)
+                    {
+                        Show($"PC controller {p.User + 1}: paused while ShinyForge's emulator is playing.", Skin.Warn);
+                        if (wasActive) { _ctl.SetGamepad(N3DSButton.None, false, false, false, 0, 0, 0, 0); wasActive = false; }
+                        continue;
+                    }
+                    Show($"PC controller {p.User + 1} connected: B / A / Y / X as on the 3DS, LB RB = L R, triggers = ZL ZR, Back = SELECT, Guide or both sticks = HOME, " +
+                         "left stick = circle pad, right stick = C-stick.", Skin.Good);
+                    var s = p.State;
+                    var held = N3DSButton.None;
+                    void Map(uint xb, N3DSButton b) { if (s.Has(xb)) held |= b; }
+                    Map(PadState.A, N3DSButton.B); Map(PadState.B, N3DSButton.A); Map(PadState.X, N3DSButton.Y); Map(PadState.Y, N3DSButton.X);
+                    Map(PadState.LB, N3DSButton.L); Map(PadState.RB, N3DSButton.R); Map(PadState.Start, N3DSButton.Start); Map(PadState.Back, N3DSButton.Select);
+                    Map(PadState.Up, N3DSButton.Up); Map(PadState.Down, N3DSButton.Down); Map(PadState.Left, N3DSButton.Left); Map(PadState.Right, N3DSButton.Right);
+                    var home = s.Has(PadState.Guide) || (s.Has(PadState.LStick) && s.Has(PadState.RStick));
+                    _ctl.SetGamepad(held, s.LT > 0.5, s.RT > 0.5, home, s.LX, s.LY, s.RX, s.RY);
+                    wasActive = true;
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    // the 3DS went away for a moment: say so, keep reading the controller
+                    Show("PC controller: " + ex.Message, Skin.Warn);
+                    try { await Task.Delay(1000, cts.Token); } catch { break; }
+                }
+            }
+        });
     }
 
     private void Place(Control c, double x, double y)

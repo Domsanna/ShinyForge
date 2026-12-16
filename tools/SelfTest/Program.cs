@@ -2039,6 +2039,12 @@ if (tests.Contains("pokeldn"))
     PokeldnService.SetKeysPath(keys, pdata);
     var js = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(pdata, "settings.json")))!;
     Check(js["keys"]!.ToString() == keys && js["ot"]!.ToString() == "Ash", "prod.keys path written into pokeldn's settings.json, other settings kept");
+    var keptKeys = AppSettings.Current.ProdKeysPath;
+    AppSettings.Current.ProdKeysPath = keys;
+    Check(PokeldnService.FindKeys() == keys, "the prod.keys chosen in Settings → Folders is the one the trade bot hands pokeldn");
+    AppSettings.Current.ProdKeysPath = Path.Combine(work, "gone.keys");
+    Check(PokeldnService.FindKeys() == null, "a chosen prod.keys that no longer exists isn't used");
+    AppSettings.Current.ProdKeysPath = keptKeys;
 
     var boards = PokeldnService.FindBoards();
     Console.WriteLine($"   ESP32 boards plugged in: {(boards.Count == 0 ? "none" : string.Join(", ", boards.Select(b => $"{b.Kind} {b.Port}")))}");
@@ -3697,6 +3703,24 @@ if (tests.Contains("inputredirection"))
     ir.Hold("A"); ir.Hold("ZL"); ir.Hold("HOME");
     Check(Hex().StartsWith("fe0f0000") && Hex()[24..32] == "81028080" && Hex()[32..] == "01000000", $"A + ZL + HOME held ({Hex()})");
     ir.Release("A"); ir.Release("ZL"); ir.Release("HOME");
+    // a PC controller on top: its buttons add to the held ones, its moved stick wins, a resting one changes nothing
+    var neutral = Hex();
+    Check(ir.SetGamepad(ShinyForge.Services.ThreeDS.N3DSButton.B, false, true, false, 0, 0, 0, 0) && Hex().StartsWith("fd0f0000") && Hex()[26..28] == "04",
+        $"PC controller: B + ZR held ({Hex()})");
+    Check(!ir.SetGamepad(ShinyForge.Services.ThreeDS.N3DSButton.B, false, true, false, 0.001, 0, 0, 0), "PC controller: stick noise isn't sent again");
+    ir.Hold("X");
+    Check(Hex().StartsWith("fd0b0000"), $"PC controller and keyboard both count (B from the pad + X from the keyboard: {Hex()})");
+    ir.Release("X");
+    ir.SetGamepad(ShinyForge.Services.ThreeDS.N3DSButton.None, false, false, false, 1, 0, 0, 0);
+    var padRight = Hex();
+    ir.SetGamepad(ShinyForge.Services.ThreeDS.N3DSButton.None, false, false, false, 0, 0, 0, 0);
+    ir.SetCirclePad(1, 0);
+    Check(padRight[16..24] == Hex()[16..24], "PC controller: the left stick is the circle pad (same value as the window's circle pad)");
+    ir.SetCirclePad(0, 0);
+    Check(Hex() == neutral, "PC controller: everything back to neutral when it rests");
+    Check(ShinyForge.Services.Input.XInputPad.Stick(3000) == 0 && ShinyForge.Services.Input.XInputPad.Stick(32767) == 1 && ShinyForge.Services.Input.XInputPad.Stick(-32768) == -1,
+        "PC controller: dead zone in the middle, full tilt = 1");
+    Console.WriteLine("   PC controller now: " + (ShinyForge.Services.Input.XInputPad.First() is { } fp ? $"#{fp.User + 1} {fp.State}" : "none connected"));
     ir.SetCirclePad(1, 0);
     Check(Hex()[16..24] == "d00d8000", $"circle pad right = 0x800 + 0x5D0 ({Hex()[16..24]})");
     ir.SetCirclePad(0, 0);
@@ -6504,6 +6528,264 @@ if (tests.Contains("soshunt"))
         Check(spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Effect Spore")) && spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Self-Destruct")),
               "SOS plan: an Effect Spore Parasect gets a warning (it can give the caller a status), and nothing stops Self-Destruct");
     }
+}
+
+// ShinyForge's emulator (RetroArch) for the Game Boy games: ROM / save checks, the save handed over and written back,
+// progress recovered after ShinyForge closed first, the RetroAchievements settings. "emulatordl" also downloads RetroArch.
+if (tests.Contains("emulator") || tests.Contains("emulatordl"))
+{
+    var em = Path.GetFullPath(Path.Combine(work, "emulator"));
+    if (Directory.Exists(em)) Directory.Delete(em, true);
+    Directory.CreateDirectory(em);
+    byte[] Rom(string title)
+    {
+        var b = new byte[0x8000];
+        var t = System.Text.Encoding.ASCII.GetBytes(title);
+        Array.Copy(t, 0, b, 0x134, Math.Min(16, t.Length));
+        return b;
+    }
+    var red = GameCatalog.Get("gb_red"); var blue = GameCatalog.Get("gb_blue"); var yellow = GameCatalog.Get("gb_yellow");
+    var gold = GameCatalog.Get("gbc_gold"); var crystal = GameCatalog.Get("gbc_crystal");
+    var redRom = Path.Combine(em, "roms", "Pokemon Red (USA).gb");
+    Directory.CreateDirectory(Path.GetDirectoryName(redRom)!);
+    File.WriteAllBytes(redRom, Rom("POKEMON RED"));
+    File.WriteAllBytes(Path.Combine(em, "roms", "Pokemon Crystal.gbc"), Rom("PM_CRYSTAL\0BYTE"));
+    File.WriteAllText(Path.Combine(em, "roms", "notes.gb"), "not a rom");
+    Check(ShinyForge.Services.Emulator.RetroArchService.Supports(red) && ShinyForge.Services.Emulator.RetroArchService.Supports(crystal)
+          && ShinyForge.Services.Emulator.RetroArchService.Supports(GameCatalog.Get("gba_emerald")) && ShinyForge.Services.Emulator.RetroArchService.Supports(GameCatalog.Get("nds_white2"))
+          && !ShinyForge.Services.Emulator.RetroArchService.Supports(GameCatalog.Get("3ds_umoon")) && !ShinyForge.Services.Emulator.RetroArchService.Supports(GameCatalog.Get("sw_shield")),
+          "emulator: the Game Boy, Game Boy Advance and DS games (not 3DS / Switch)");
+    Check(ShinyForge.Services.Emulator.RetroArchService.CoreName(GameCatalog.Get("gba_ruby")) == "mgba" && ShinyForge.Services.Emulator.RetroArchService.CoreName(GameCatalog.Get("nds_platinum")) == "melondsds"
+          && ShinyForge.Services.Emulator.RetroArchService.CoreName(crystal) == "gambatte", "emulator: cores - Gambatte, mGBA, melonDS DS");
+    var rc = ShinyForge.Services.Emulator.RetroArchService.CheckRom(red, redRom);
+    var rw = ShinyForge.Services.Emulator.RetroArchService.CheckRom(blue, redRom);
+    var rn = ShinyForge.Services.Emulator.RetroArchService.CheckRom(red, Path.Combine(em, "roms", "notes.gb"));
+    Check(rc.Ok && !rw.Ok && rw.Message.Contains("Pokémon Red") && !rn.Ok, $"emulator ROM check: Red ok, Red for Blue refused ({rw.Message}), junk refused ({rn.Message})");
+
+    // the user's own saves (copies): a Red save (bare 32 KB) and a Crystal 3DS Virtual Console sav.dat (16 bytes more)
+    var games = Path.Combine(devFiles, "ShinyForge Games");
+    var redDat = Path.Combine(games, "Pokemon Red", "Save files", "sav.dat");
+    var cryDat = Path.Combine(games, "Pokemon Crystal", "Save files", "sav.dat");
+    if (File.Exists(redDat) && File.Exists(cryDat))
+    {
+        var redSave = Path.Combine(em, "saves", "red", "sav.dat"); Directory.CreateDirectory(Path.GetDirectoryName(redSave)!); File.Copy(redDat, redSave);
+        var crySave = Path.Combine(em, "saves", "crystal", "sav.dat"); Directory.CreateDirectory(Path.GetDirectoryName(crySave)!); File.Copy(cryDat, crySave);
+        var a = ShinyForge.Services.Emulator.RetroArchService.CheckSave(red, redSave);
+        var b = ShinyForge.Services.Emulator.RetroArchService.CheckSave(blue, redSave);
+        var c = ShinyForge.Services.Emulator.RetroArchService.CheckSave(yellow, redSave);
+        var d = ShinyForge.Services.Emulator.RetroArchService.CheckSave(crystal, crySave);
+        var e = ShinyForge.Services.Emulator.RetroArchService.CheckSave(gold, crySave);
+        Check(a.Ok && b.Ok && !c.Ok && d.Ok && !e.Ok, $"emulator save check: Red save fits Red/Blue, not Yellow ({c.Message}); Crystal sav.dat fits Crystal ({d.Message}), not Gold ({e.Message})");
+        var blank = Path.Combine(em, "blank.sav"); File.WriteAllBytes(blank, Enumerable.Repeat((byte)0xFF, 0x8000).ToArray());
+        Check(ShinyForge.Services.Emulator.RetroArchService.CheckSave(gold, blank).Ok, "emulator: a blank save is a new game");
+
+        // handed over as the bare 32 KB, written back keeping sav.dat's 16 extra bytes
+        var srm = Path.Combine(em, "work", "Pokemon Crystal.srm");
+        ShinyForge.Services.Emulator.RetroArchService.PrepareSrm(crySave, srm);
+        Check(new FileInfo(srm).Length == 0x8000 && File.ReadAllBytes(srm).SequenceEqual(File.ReadAllBytes(crySave).Take(0x8000)), "emulator: the save handed over as the bare 32 KB");
+        var tail = File.ReadAllBytes(crySave).Skip(0x8000).ToArray();
+        var changed = File.ReadAllBytes(srm); changed[0x10] ^= 0x5A; File.WriteAllBytes(srm, changed);
+        ShinyForge.Services.Emulator.RetroArchService.WriteBack(srm, crySave);
+        var after = File.ReadAllBytes(crySave);
+        Check(after.Length == 32784 && after.Take(0x8000).SequenceEqual(changed) && after.Skip(0x8000).SequenceEqual(tail),
+            $"emulator: progress written back into sav.dat, its 16 extra bytes kept ({after.Length} bytes)");
+        var plain = Path.Combine(em, "plain.sav"); File.WriteAllBytes(plain, File.ReadAllBytes(redDat));
+        ShinyForge.Services.Emulator.RetroArchService.WriteBack(srm, plain);
+        Check(new FileInfo(plain).Length == 0x8000, "emulator: a bare .sav stays 32 KB");
+
+        // ShinyForge closed while the game was played: the progress goes into the same save next time, never into another
+        var blueDat = Path.Combine(games, "Pokemon Blue", "Save files", "sav.dat");
+        var srm2 = Path.Combine(em, "work", "Pokemon Red (USA).srm");
+        ShinyForge.Services.Emulator.RetroArchService.PrepareSrm(redSave, srm2);
+        ShinyForge.Services.Emulator.RetroArchService.MarkSynced(srm2, redSave);
+        Check(ShinyForge.Services.Emulator.RetroArchService.RecoverUnsynced(red, srm2, redSave) == null, "emulator: nothing to recover when the save matches");
+        if (File.Exists(blueDat) && ShinyForge.Services.Emulator.RetroArchService.CheckSave(red, blueDat).Save != null)
+        {
+            File.Copy(blueDat, srm2, true);   // "played on": the emulator's copy now holds other (readable) progress
+            var other = Path.Combine(em, "other.sav"); File.Copy(redDat, other);
+            Check(ShinyForge.Services.Emulator.RetroArchService.RecoverUnsynced(red, srm2, other) == null && File.ReadAllBytes(other).SequenceEqual(File.ReadAllBytes(redDat)),
+                "emulator: unsynced progress never goes into a different save");
+            var msg = ShinyForge.Services.Emulator.RetroArchService.RecoverUnsynced(red, srm2, redSave);
+            Check(msg != null && File.ReadAllBytes(redSave).SequenceEqual(File.ReadAllBytes(blueDat)) &&
+                  ShinyForge.Services.Emulator.RetroArchService.RecoverUnsynced(red, srm2, redSave) == null,
+                "emulator: progress from a session ShinyForge didn't see end is copied into its save once");
+        }
+        else Console.WriteLine("   no second Gen 1 save with Pokémon - recovery check left out");
+
+        // finding: the remembered folders first
+        var s = AppSettings.Current;
+        var keepR = s.EmuRomFolders.ToList(); var keepS = s.EmuSaveFolders.ToList();
+        s.EmuRomFolders = new() { Path.Combine(em, "roms") }; s.EmuSaveFolders = new() { Path.Combine(em, "saves") };
+        var roms = ShinyForge.Services.Emulator.RetroArchService.FindRoms(red);
+        var saves = ShinyForge.Services.Emulator.RetroArchService.FindSaves(crystal, null);
+        Check(roms.Any(r => r.Path.Equals(redRom, StringComparison.OrdinalIgnoreCase)) && ShinyForge.Services.Emulator.RetroArchService.FindRoms(blue).All(r => !r.Path.StartsWith(em)),
+            $"emulator: Find my ROM finds the Red ROM in a remembered folder, and not for Blue ({roms.Count} Red ROM(s))");
+        Check(saves.Any(x => x.Path.Equals(crySave, StringComparison.OrdinalIgnoreCase)), $"emulator: Find my save finds the Crystal sav.dat ({saves.Count} found)");
+        var list = new List<string>();
+        ShinyForge.Services.Emulator.RetroArchService.RememberFolder(list, @"C:\a\x.gb"); ShinyForge.Services.Emulator.RetroArchService.RememberFolder(list, @"C:\b\y.gb"); ShinyForge.Services.Emulator.RetroArchService.RememberFolder(list, @"C:\A\z.gb");
+        Check(list.SequenceEqual(new[] { @"C:\A", @"C:\b" }), "emulator: remembered folders, newest first, no doubles");
+        s.EmuRomFolders = keepR; s.EmuSaveFolders = keepS;
+    }
+    else Console.WriteLine("   the user's Red / Crystal saves aren't there - save checks left out");
+
+    // RetroArch's settings: the save folder and the RetroAchievements sign-in (a token, never a password)
+    var cfg = ShinyForge.Services.Emulator.RetroArchService.AppendConfig(@"C:\x\saves", @"C:\x\states", "Someone", "TOKEN123", hardcore: true);
+    Check(cfg.Contains("cheevos_enable = \"true\"") && cfg.Contains("cheevos_username = \"Someone\"") && cfg.Contains("cheevos_token = \"TOKEN123\"") &&
+          cfg.Contains("cheevos_hardcore_mode_enable = \"true\"") && cfg.Contains("cheevos_password = \"\"") && cfg.Contains("savefile_directory = \"C:\\x\\saves\"") &&
+          cfg.Contains("sort_savefiles_enable = \"false\""), "emulator: RetroArch gets the save folder and the RetroAchievements token");
+    Check(ShinyForge.Services.Emulator.RetroArchService.AppendConfig("a", "b", null, null, true).Contains("cheevos_enable = \"false\""), "emulator: no sign-in, achievements off");
+    try
+    {
+        await ShinyForge.Services.Achievements.RetroAchievements.EmulatorLoginAsync("sfnotarealuser93817", "wrongpassword");
+        Check(false, "RetroAchievements refuses a wrong sign-in");
+    }
+    catch (Exception ex) { Check(ex.Message.Contains("Invalid user", StringComparison.OrdinalIgnoreCase), $"RetroAchievements refuses a wrong sign-in with its reason ({ex.Message})"); }
+
+    if (tests.Contains("emulatordl"))
+    {
+        Console.WriteLine("   downloading RetroArch + Gambatte (about 200 MB)...");
+        var lastLine = "";
+        await ShinyForge.Services.Emulator.RetroArchService.InstallAsync(crystal, t => { if (t.Contains("Unpacking") || t.EndsWith("0%)")) { if (t != lastLine) Console.WriteLine("   " + t); lastLine = t; } });
+        Check(ShinyForge.Services.Emulator.RetroArchService.Installed(crystal), $"emulator: RetroArch and the core installed ({ShinyForge.Services.Emulator.RetroArchService.Exe})");
+        var v = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ShinyForge.Services.Emulator.RetroArchService.Exe!, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        var outText = v.StandardOutput.ReadToEnd() + v.StandardError.ReadToEnd();
+        if (!v.WaitForExit(20000)) v.Kill();
+        Console.WriteLine("   " + outText.Trim().Split('\n').FirstOrDefault());
+        Check(outText.Contains("1.22"), "emulator: the installed RetroArch runs (--version)");
+        Check(new FileInfo(ShinyForge.Services.Emulator.RetroArchService.CorePath(crystal)!).Length > 100_000, "emulator: the Gambatte core is there");
+    }
+    if (tests.Contains("emulatordl"))
+    {
+        // a tiny test cartridge (no game): MBC1 + 32 KB battery RAM; its code writes 16 bytes of 0x5A to the save RAM, then waits
+        var rom = new byte[0x8000];
+        byte[] logo = { 0xCE,0xED,0x66,0x66,0xCC,0x0D,0x00,0x0B,0x03,0x73,0x00,0x83,0x00,0x0C,0x00,0x0D,0x00,0x08,0x11,0x1F,0x88,0x89,0x00,0x0E,
+                        0xDC,0xCC,0x6E,0xE6,0xDD,0xDD,0xD9,0x99,0xBB,0xBB,0x67,0x63,0x6E,0x0E,0xEC,0xCC,0xDD,0xDC,0x99,0x9F,0xBB,0xB9,0x33,0x3E };
+        new byte[] { 0x00, 0xC3, 0x50, 0x01 }.CopyTo(rom, 0x100);
+        logo.CopyTo(rom, 0x104);
+        System.Text.Encoding.ASCII.GetBytes("SFTEST").CopyTo(rom, 0x134);
+        rom[0x147] = 0x03; rom[0x148] = 0x00; rom[0x149] = 0x03;
+        int x = 0; for (int i = 0x134; i <= 0x14C; i++) x = (x - rom[i] - 1) & 0xFF; rom[0x14D] = (byte)x;
+        new byte[] { 0x3E, 0x0A, 0xEA, 0x00, 0x00, 0x21, 0x00, 0xA0, 0x3E, 0x5A, 0x06, 0x10, 0x22, 0x05, 0x20, 0xFC, 0x18, 0xFE }.CopyTo(rom, 0x150);
+        var testRom = Path.Combine(em, "SF Test Cart.gb");
+        File.WriteAllBytes(testRom, rom);
+        var testSave = Path.Combine(em, "SF Test Cart.sav");
+        File.WriteAllBytes(testSave, Enumerable.Repeat((byte)0xFF, 0x8000).ToArray());
+        var red2 = GameCatalog.Get("gb_red");
+        var (u, t) = (AppSettings.Current.RaEmuUser, AppSettings.Current.RaEmuToken);
+        AppSettings.Current.RaEmuUser = ""; AppSettings.Current.RaEmuToken = "";
+        var play = ShinyForge.Services.Emulator.RetroArchService.PlayAsync(red2, testRom, testSave, m => Console.WriteLine("   " + m));
+        for (int i = 0; i < 40 && ShinyForge.Services.Emulator.RetroArchService.Running == null; i++) Thread.Sleep(250);
+        Thread.Sleep(16000);   // the save is written every 10 s
+        try { ShinyForge.Services.Emulator.RetroArchService.Running?.CloseMainWindow(); } catch { }
+        if (!play.Wait(15000)) { try { ShinyForge.Services.Emulator.RetroArchService.Running?.Kill(); } catch { } play.Wait(10000); }
+        AppSettings.Current.RaEmuUser = u; AppSettings.Current.RaEmuToken = t;
+        var srmFile = Path.Combine(ShinyForge.Services.Emulator.RetroArchService.WorkDir, "gb_red", "saves", "SF Test Cart.srm");
+        var srmBytes = File.Exists(srmFile) ? File.ReadAllBytes(srmFile) : Array.Empty<byte>();
+        Console.WriteLine($"   result: {(play.IsCompleted ? play.Result.Message : "still running")}");
+        Check(srmBytes.Length == 0x8000 && srmBytes.Take(16).All(b => b == 0x5A),
+            $"emulator: RetroArch played the cartridge and wrote its save into ShinyForge's save folder ({srmBytes.Length} bytes, first byte 0x{(srmBytes.Length > 0 ? srmBytes[0] : 0):X2})");
+        Check(play.IsCompleted && !play.Result.SaveChanged && File.ReadAllBytes(testSave).All(b => b == 0xFF),
+            "emulator: a save that isn't a Pokémon save is never written over the user's save");
+    }
+    // ---- Gen 3-5: the user's own GBA / DS ROMs (headers only) and copies of the saves beside them
+    var dsRoms = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "pokemon-ds-wide-all-switch", "switch", "pokemon-ds-wide", "roms");
+    if (Directory.Exists(dsRoms))
+    {
+
+        var g3 = Path.Combine(em, "gen345"); Directory.CreateDirectory(g3);
+        string Rom3(string n) => Path.Combine(dsRoms, n);
+        string Sav3(string n) { var to = Path.Combine(g3, n); File.Copy(Path.Combine(dsRoms, n), to, true); return to; }
+        var G = GameCatalog.Get;
+        Check(ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("gba_emerald"), Rom3("Pokemon Emerald (U).gba")).Ok
+              && !ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("gba_ruby"), Rom3("Pokemon Emerald (U).gba")).Ok
+              && ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("nds_black2"), Rom3("Pokemon Black Version 2.nds")).Ok
+              && !ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("nds_black"), Rom3("Pokemon Black Version 2.nds")).Ok
+              && !ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("nds_black"), Rom3("Pokemon Emerald (U).gba")).Ok,
+              $"emulator Gen 3-5 ROM check: Emerald and Black 2 known, refused as Ruby / Black ({ShinyForge.Services.Emulator.RetroArchService.CheckRom(G("nds_black"), Rom3("Pokemon Black Version 2.nds")).Message})");
+        foreach (var (save, ok, no) in new[] { ("Pokemon Emerald (U).sav", "gba_emerald", "gba_ruby"), ("Pokemon Fire Red.sav", "gba_leafgreen", "gba_emerald"),
+                                               ("Pokemon Black.sav", "nds_white", "nds_black2"), ("Pokemon HeartGold.sav", "nds_soulsilver", "nds_platinum"),
+                                               ("Pokemon Diamond.sav", "nds_pearl", "nds_heartgold") })
+        {
+            if (!File.Exists(Path.Combine(dsRoms, save))) continue;
+            var f = Sav3(save);
+            var a = ShinyForge.Services.Emulator.RetroArchService.CheckSave(G(ok), f);
+            var b = ShinyForge.Services.Emulator.RetroArchService.CheckSave(G(no), f);
+            Check(a.Ok && !b.Ok, $"emulator: {save} fits {G(ok).Title} ({a.Message}), not {G(no).Title} ({b.Message})");
+        }
+        // a DeSmuME .dsv (512 KB + 122-byte footer): handed over bare, written back with its footer kept
+        var black = Sav3("Pokemon Black.sav");
+        var dsv = Path.Combine(g3, "Pokemon Black.dsv");
+        var footer = Enumerable.Range(0, 106).Select(i => (byte)(i * 7)).Concat(System.Text.Encoding.ASCII.GetBytes("|-DESMUME SAVE-|")).ToArray();
+        File.WriteAllBytes(dsv, File.ReadAllBytes(black).Concat(footer).ToArray());
+        Check(ShinyForge.Services.Emulator.RetroArchService.CheckSave(G("nds_black"), dsv).Ok, "emulator: a DeSmuME .dsv save is read");
+        var srm3 = Path.Combine(g3, "work", "Pokemon Black.srm");
+        ShinyForge.Services.Emulator.RetroArchService.PrepareSrm(dsv, srm3, 0x80000);
+        var ch = File.ReadAllBytes(srm3); ch[0x100] ^= 0x33; File.WriteAllBytes(srm3, ch);
+        ShinyForge.Services.Emulator.RetroArchService.WriteBack(srm3, dsv, 0x80000);
+        var back = File.ReadAllBytes(dsv);
+        Check(new FileInfo(srm3).Length == 0x80000 && back.Length == 0x80000 + 122 && back.Take(0x80000).SequenceEqual(ch) && back.Skip(0x80000).SequenceEqual(footer),
+            "emulator: a DS save handed over as the bare 512 KB and written back with its .dsv footer kept");
+        var s3 = AppSettings.Current; var keep3 = s3.EmuRomFolders.ToList();
+        s3.EmuRomFolders = new() { dsRoms };
+        var found = ShinyForge.Services.Emulator.RetroArchService.FindRoms(G("nds_heartgold"));
+        var gr = Path.Combine(em, "gamesroot");
+        GameFolders.EnsureAll(gr);
+        Check(File.Exists(Path.Combine(gr, "Pokemon Black 2", GameFolders.RomAndSave, "README.txt")) && Directory.Exists(Path.Combine(gr, "Pokemon Crystal", GameFolders.RomAndSave))
+              && !Directory.Exists(Path.Combine(gr, "Pokemon Scarlet", GameFolders.RomAndSave)), "emulator: Gen 1-5 game folders have a \"ROM and save\" folder (not Scarlet)");
+        s3.EmuRomFolders = keep3;
+        Check(found.Count >= 1 && found.All(x => x.GameId == "nds_heartgold"), $"emulator: Find my ROM finds the HeartGold ROM ({found.Count})");
+
+        if (tests.Contains("emulatordl"))
+        {
+            // the real games, played through Play's own code with copies of the saves: the core loads the save, and a session
+            // where the game isn't saved leaves the save as it was
+            var (u3, t3) = (AppSettings.Current.RaEmuUser, AppSettings.Current.RaEmuToken);
+            AppSettings.Current.RaEmuUser = ""; AppSettings.Current.RaEmuToken = "";
+            foreach (var (id, romName, saveName) in new[] { ("gba_emerald", "Pokemon Emerald (U).gba", "Pokemon Emerald (U).sav"), ("nds_black", "Pokemon Black.nds", "Pokemon Black.sav") })
+            {
+                var game = G(id);
+                await ShinyForge.Services.Emulator.RetroArchService.InstallAsync(game, _ => { });
+                Check(ShinyForge.Services.Emulator.RetroArchService.Installed(game), $"emulator: the {ShinyForge.Services.Emulator.RetroArchService.CoreTitle(game)} core installed");
+                var mine = Sav3(saveName);
+                var before = File.ReadAllBytes(mine);
+                var play = ShinyForge.Services.Emulator.RetroArchService.PlayAsync(game, Rom3(romName), mine, m => Console.WriteLine("   " + m));
+                for (int i = 0; i < 40 && ShinyForge.Services.Emulator.RetroArchService.Running == null; i++) Thread.Sleep(250);
+                Thread.Sleep(20000);
+                try { ShinyForge.Services.Emulator.RetroArchService.Running?.CloseMainWindow(); } catch { }
+                if (!play.Wait(20000)) { try { ShinyForge.Services.Emulator.RetroArchService.Running?.Kill(); } catch { } play.Wait(10000); }
+                var srmX = Path.Combine(ShinyForge.Services.Emulator.RetroArchService.WorkDir, id, "saves", Path.GetFileNameWithoutExtension(romName) + ".srm");
+                var got = File.Exists(srmX) ? File.ReadAllBytes(srmX) : Array.Empty<byte>();
+                Console.WriteLine($"   result: {(play.IsCompleted ? play.Result.Message : "still running")}");
+                Check(got.Length == before.Length && got.SequenceEqual(before), $"emulator: {game.Title} played with the user's save loaded and written out unchanged ({got.Length} bytes)");
+                Check(play.IsCompleted && !play.Result.SaveChanged && File.ReadAllBytes(mine).SequenceEqual(before), $"emulator: {game.Title}'s save left as it was when the game wasn't saved");
+            }
+            AppSettings.Current.RaEmuUser = u3; AppSettings.Current.RaEmuToken = t3;
+        }
+    }
+    else Console.WriteLine("   no GBA / DS ROMs in Downloads - Gen 3-5 checks left out");
+}
+
+if (tests.Contains("achlive"))
+{
+    // A 3DS game read live and merged with the PC save - only the read (nothing stored, no pop-ups). Needs SF_3DS_IP and SF_SAVE.
+    var ip = Environment.GetEnvironmentVariable("SF_3DS_IP") ?? "";
+    var savePath = Environment.GetEnvironmentVariable("SF_SAVE") ?? "";
+    var game = GameCatalog.Get(Environment.GetEnvironmentVariable("SF_GAME") ?? "3ds_sun");
+    var set = ShinyForge.Services.Achievements.AchievementSets.ForGame(game.Id)!;
+    AppSettings.Current.ThreeDSIP = ip;
+    AppSettings.Current.For(game.Id).SaveFilePath = savePath;
+    var read = typeof(ShinyForge.Services.Achievements.AchievementTracker).GetMethod("ReadState", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    var readArgs = new object?[] { game, set, true, null };
+    var st = (ShinyForge.Services.Achievements.GameState?)read.Invoke(null, readArgs);
+    var fromSave = ShinyForge.Services.Achievements.AchievementTracker.FromSave(set, PKHeX.Core.SaveUtil.TryGetSaveFile(savePath, out var sv) ? sv! : throw new Exception("save"), savePath);
+    Console.WriteLine($"   source: {st?.Source}");
+    Console.WriteLine($"   live+save: {st?.Mons.Count} Pokémon, {st?.Mons.Count(m => m.Pk.IsShiny)} shiny, dex {st?.Dex}, badges {st?.Badges}, money {st?.Money}");
+    Console.WriteLine($"   save only: {fromSave.Mons.Count} Pokémon, {fromSave.Mons.Count(m => m.Pk.IsShiny)} shiny, dex {fromSave.Dex}");
+    var newer = st == null ? new List<string>() : st.Mons.Select(m => (m.Pk.Species, m.Pk.Form)).Except(fromSave.Mons.Select(m => (m.Pk.Species, m.Pk.Form)))
+        .Select(x => PKHeX.Core.GameInfo.Strings.Species[x.Species] + (x.Form > 0 ? $"-{x.Form}" : "")).ToList();
+    Console.WriteLine($"   on the 3DS but not in the PC save: {(newer.Count == 0 ? "nothing" : string.Join(", ", newer))}");
+    Console.WriteLine($"   Alolan Geodude (74-1): live {st?.Mons.Any(m => m.Pk.Species == 74 && m.Pk.Form == 1)}, save {fromSave.Mons.Any(m => m.Pk.Species == 74 && m.Pk.Form == 1)}");
+    Check(st != null && st.Source.StartsWith("the live game on the 3DS"), "achievements: the running 3DS game is read live and merged with the save");
 }
 
 Console.WriteLine(failures == 0 ? "ALL CHECKS PASSED" : $"{failures} CHECK(S) FAILED");

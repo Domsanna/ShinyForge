@@ -60,6 +60,16 @@ public sealed class SettingsPage : UserControl
             "PNG console pictures with see-through screens, drawn around recordings. Blank = Desktop/Console Frames.", folder: true);
         Text("Checkpoint folder", () => s.CheckpointFolder, v => s.CheckpointFolder = v,
             "A copy of the SD card (or its Checkpoint / saves folder) on this computer. Blank = search the SD card.", folder: true);
+        const string keysHelp = "The keys dumped from your own Switch (Lockpick_RCM). The trade bot and pokeldn's wireless trades use them for the local " +
+                                "wireless encryption. Only the path is remembered - the file is never copied or uploaded. ";
+        TextBlock? keysLine = null;
+        keysLine = Text("Switch prod.keys", () => s.ProdKeysPath, v =>
+            {
+                s.ProdKeysPath = v;
+                // pokeldn's own app reads its settings.json - keep it pointing at the same file
+                if (v.Length > 0 && File.Exists(v)) try { PokeldnService.SetKeysPath(v); } catch { }
+                if (keysLine != null) keysLine.Text = keysHelp + KeysNote(v);
+            }, keysHelp + KeysNote(s.ProdKeysPath), file: true);
         Text("Backup Tools folder", () => AppPaths.BackupToolsDir, _ => { }, "Programs not found on this computer are looked for here (open it from Tools & Updates).", readOnly: true);
 
         Section(Skin.GlyphTools, "Programs");
@@ -210,6 +220,20 @@ public sealed class SettingsPage : UserControl
         _sections.Add((new NavItem(glyph, name), _body));
     }
 
+    /// <summary>The prod.keys line's status: the file in use and whether it holds the keys pokeldn needs.</summary>
+    private static string KeysNote(string chosen)
+    {
+        try
+        {
+            if (chosen.Length > 0 && !File.Exists(chosen)) return "That file doesn't exist any more - choose it again.";
+            if (PokeldnService.FindKeys() is not { } keys) return "Not chosen yet.";
+            var missing = PokeldnService.MissingKeys(keys);
+            var where = chosen.Length > 0 ? "" : $"Blank = the one pokeldn already knows: {keys}. ";
+            return where + (missing.Count == 0 ? "It holds every key pokeldn needs." : $"It lacks {string.Join(", ", missing)}.");
+        }
+        catch { return ""; }
+    }
+
     private static TextBlock Note(string text)
     {
         var t = Skin.MutedText(text);
@@ -218,17 +242,19 @@ public sealed class SettingsPage : UserControl
     }
 
     /// <summary>One setting: its name on the left, the box (and a line about it) on the right.</summary>
-    private void Field(string label, Control input, string? help = null)
+    private TextBlock? Field(string label, Control input, string? help = null)
     {
+        TextBlock? h = null;
         var name = Skin.T(label, 13, Skin.Text, wrap: true);
         name.Width = 210;
         name.Margin = new Thickness(0, 7, 18, 0);
         name.VerticalAlignment = VerticalAlignment.Top;
         if (input is not Grid) input.HorizontalAlignment = HorizontalAlignment.Left;   // a box made with Skin.Field narrows with the window
         var right = new StackPanel { Spacing = 5, Children = { input } };
-        if (help != null) { var h = Skin.Small(help); h.MaxWidth = 560; h.HorizontalAlignment = HorizontalAlignment.Left; right.Children.Add(h); }
+        if (help != null) { h = Skin.Small(help); h.MaxWidth = 560; h.HorizontalAlignment = HorizontalAlignment.Left; right.Children.Add(h); }
         DockPanel.SetDock(name, Dock.Left);
         _body.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 16), Children = { name, right } });
+        return h;
     }
 
     private void Actions(params Control[] buttons)
@@ -238,7 +264,7 @@ public sealed class SettingsPage : UserControl
         _body.Children.Add(row);
     }
 
-    private void Text(string label, Func<string> get, Action<string> set, string? help = null, bool folder = false, bool file = false, bool readOnly = false)
+    private TextBlock? Text(string label, Func<string> get, Action<string> set, string? help = null, bool folder = false, bool file = false, bool readOnly = false)
     {
         var box = Skin.Input(get(), 420);
         box.IsReadOnly = readOnly;
@@ -269,7 +295,7 @@ public sealed class SettingsPage : UserControl
                 };
             }
         }
-        Field(label, browse == null ? Skin.Field(null, box) : Skin.Field(null, box, browse), help);
+        return Field(label, browse == null ? Skin.Field(null, box) : Skin.Field(null, box, browse), help);
     }
 
     private void Number(string label, Func<int> get, Action<int> set, int min, int max, string? help = null)
