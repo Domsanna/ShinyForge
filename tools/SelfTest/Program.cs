@@ -6234,6 +6234,16 @@ if (tests.Contains("soshunt"))
         Check(ShinyForge.Services.ThreeDS.SosChain7.OwnHp(F("sos-sun-menuparalysis_top.png")) is > 0.5 and < 0.7
               && ShinyForge.Services.ThreeDS.SosChain7.StatusOnBox(F("sos-sun-menuparalysis_top.png")) == "paralysis",
               "SOS on Sun: at the battle menu the HP box and its paralysis badge are read (real Sun: missed during the turns for 4 minutes)");
+    // after an item the bot waits for the turn to start: the cloud screen counts as the turn, the Bag (with its Pokémon list)
+    // and the battle menu don't (a real Sun showed the menu for a moment after the Bag, and the next Orb was tried mid-turn)
+    {
+        ShinyForge.Services.ThreeDS.Frame Bt(string n) => ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", n), 320, 240);
+        var uSim = new SosSim(new ShinyForge.Services.ThreeDS.SosLayout());
+        var sunB = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions(), ShinyForge.Services.ThreeDS.Games3DS.All.First(g => g.ShinyForgeId == "3ds_sun"), uSim, uSim);
+        bool InTurn(string n) => sunB.CursorRow(Bt(n)) == null && !ShinyForge.Services.ThreeDS.SosChain7.PartyListShown(Bt(n));
+        Check(InTurn("sos-sun-turnclouds_bot.png") && !InTurn("sos-sun-bagparty_bot.png") && !InTurn("sos-sunbag-items_bot.png"),
+              "SOS on Sun: after an item, the turn is seen to start on the cloud screen - not on the Bag or its Pokémon list");
+    }
     // Moon is played exactly like Sun, and Ultra Sun exactly like Ultra Moon: everything learned on a real Sun / Ultra Moon
     // (memory map, Bag layout and tabs, Bag in memory, Max Potion / Elixir / Full Restore pockets, the planner's move lists,
     // the 3DS game data) must come out the same for its partner game

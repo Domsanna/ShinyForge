@@ -2,10 +2,13 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.1.2
 
 ### Added
 - **Where to find it.** A new **Where to find it** button on every game's Hunt tab (and next to the Pokémon box in **Hunt options / Stop targets**) opens a window with two drop-downs: the Pokémon this game has, then every place to get it in **that game / version** - wild areas (grass, surfing, each rod, Rock Smash, SOS calls, alphas, outbreaks, weather), fixed encounters, gifts, raids, in-game trades and breeding, with levels. When only a pre-evolution lives there it says "catch Poltchageist and evolve it". It comes from PKHeX's encounter data; events are left out because you can't walk to them. Your first stop target is shown first.
+
+### Fixed
+- **The SOS bot kept False Swiping instead of using Adrenaline Orbs.** On Sun the battle menu shows for a moment after an item is used, before the turn plays out. The bot took it for the next turn and tapped BAG mid-turn, which did nothing, and that one miss turned the Orbs off for the rest of the run. Now the bot waits for the turn to start after using an item. False Swipe is now only used on a caller that isn't at 1 HP: when it has healed, which the bot sees on its HP bar every turn. A missed Orb is tried again instead. If the Bag is searched 3 times in a row without finding an Orb (and the Bag in memory shows none), the chain stops and tells you you're out of Orbs. It also stops if the Bag won't open 6 times in a row.
 
 ## 3.1.1
 

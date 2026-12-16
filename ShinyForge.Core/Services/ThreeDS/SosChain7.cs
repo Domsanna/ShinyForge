@@ -661,6 +661,13 @@ public sealed class SosChain7
     /// <summary>A status condition seen on the badge of the Pokémon in battle (null = none seen since the last cure).</summary>
     private string? _status;
     private int _turnNo, _ppRetryAt;
+    // an item was just used: the turn must be seen to start before the next battle menu counts (on a real Sun the menu showed
+    // for a moment between the Bag and the turn, so the next item was tried mid-turn - the BAG tap did nothing, and one such
+    // miss turned the Adrenaline Orbs off for the rest of the run)
+    private bool _itemJustUsed;
+    // the Bag opened (false = the BAG tap did nothing - not a sign the item is missing); Orb searches in a row that found none
+    private bool _bagOpened;
+    private int _orbMisses;
     /// <summary>The last HP bar reading of the Pokémon in battle during this turn: on Sun / Moon the "What will ... do?" box
     /// covers the HP box at the battle menu, so it's read while the turn plays out.</summary>
     private double? _turnHp;
@@ -698,6 +705,7 @@ public sealed class SosChain7
     {
         why = "";
         _turnHp = null;
+        if (_itemJustUsed) WaitForTurnToStart(token);
         var end = Environment.TickCount64 + _o.TurnTimeoutMs;
         var since = Environment.TickCount64;
         int overworld = 0, menu = 0;
@@ -715,6 +723,33 @@ public sealed class SosChain7
         }
         why = token.IsCancellationRequested ? "stopped" : $"the battle menu didn't come back within {_o.TurnTimeoutMs / 1000} s";
         return false;
+    }
+
+    /// <summary>After an item: until the turn has started - neither the battle menu nor the Bag (or its Pokémon list) on the
+    /// bottom screen for a moment. At most 10 s (the next WaitForMenu then goes on as before).</summary>
+    private void WaitForTurnToStart(CancellationToken token)
+    {
+        _itemJustUsed = false;
+        if (_o.Bottom == null) return;
+        int away = 0;
+        for (var until = Environment.TickCount64 + 10_000; Environment.TickCount64 < until && !token.IsCancellationRequested; Thread.Sleep(80))
+        {
+            Frame? f = null;
+            try { f = _o.Bottom(); } catch { }
+            bool inTurn = f != null && Look().State != ScreenState.BattleMenu && CursorRow(f) == null && !PartyListShown(f);
+            if (!inTurn) { away = 0; continue; }
+            if (++away >= 3) return;
+        }
+    }
+
+    /// <summary>The Bag's "which Pokémon" list on the left of the bottom screen (Sun: white boxes with HP bars at x 0-145).</summary>
+    public static bool PartyListShown(Frame f)
+    {
+        if (f.Width != 320 || f.Height != 240) return false;
+        int white = 0, n = 0;
+        for (int y = 30; y < 200; y += 4)
+            for (int x = 30; x < 120; x += 4) { var (r, g, b) = f.At(x, y); n++; if (r > 225 && g > 225 && b > 225) white++; }
+        return white > n * 0.35;
     }
 
     // ------------------------------------------------------------------ actions
@@ -1189,6 +1224,7 @@ public sealed class SosChain7
         // screen to 8 s of scrolling)
         // (the Bag fades in after the menu fades out - a still moment in between isn't the Bag yet: wait for its pointer)
         bool open = false;
+        _bagOpened = false;
         for (int attempt = 0; attempt < 3 && !open; attempt++)
         {
             if (attempt > 0) { Say("   (the Bag didn't open - tapping BAG again)"); if (Look().State == ScreenState.BattleMenu) Tap("bag-retry", l.BagButton); }
@@ -1202,6 +1238,7 @@ public sealed class SosChain7
             for (int k = 0; k < 4 && Look().State != ScreenState.BattleMenu; k++) { _pad!.Press(N3DSButton.B); Thread.Sleep(400); }
             return null;
         }
+        _bagOpened = true;
         int pocket = _lastTab;
         if (QuickItem() is { } first) return first;
         // the pocket where one of these was found before, then the one it belongs in, then every other pocket in turn: the
@@ -1254,6 +1291,7 @@ public sealed class SosChain7
                     WaitStill();
                     Tap("use", l.ItemUse);
                     if (onPokemon) { WaitStill(); Tap("on-pokemon", l.BagPokemonInBattle); }
+                    _itemJustUsed = true;
                     return item;
                 }
             }
@@ -1294,6 +1332,7 @@ public sealed class SosChain7
                     WaitStill();
                     Tap("use", l.ItemUse);
                     if (onPokemon) { WaitStill(); Tap("on-pokemon", l.BagPokemonInBattle); }
+                    _itemJustUsed = true;
                     return item;
                 }
             return null;
@@ -1575,9 +1614,35 @@ public sealed class SosChain7
                 {
                     Say(OrbActive() ? "No helper - using an Adrenaline Orb for the turn (no effect, but it costs no PP and isn't used up)."
                                     : "No helper and no Adrenaline Orb active - using an Adrenaline Orb.");
-                    if (UseBagItem(BattleItemsTab, new[] { "Adrenaline Orb" }, onPokemon: false) is { } orb) { Used(orb, quiet: true); continue; }
-                    Warn("Couldn't use an Adrenaline Orb (none in the Bag?) - False Swipe on the caller instead from now on.");
-                    _o.UseOrb = false;
+                    if (UseBagItem(BattleItemsTab, new[] { "Adrenaline Orb" }, onPokemon: false) is { } orb) { _orbMisses = 0; Used(orb, quiet: true); continue; }
+                    // the caller is at 1 HP: False Swipe is only for a caller that has healed (its HP bar is read every turn), so a
+                    // missed Orb is simply tried again - the BAG tap may have come at a bad moment. A Bag that opened and was
+                    // searched without finding one, 3 times in a row with the Bag in memory not showing any, means they've run
+                    // out; a Bag that won't open 6 times in a row means something is wrong on screen: both stop the chain
+                    if (_o.Bottom == null || !TextRecognition.Available)
+                    {
+                        Warn("The Bag can't be read on this computer - False Swipe passes the turns without a helper instead of an Adrenaline Orb.");
+                        _o.UseOrb = false;
+                    }
+                    else
+                    {
+                    bool orbsInBag = BagCounts?.GetValueOrDefault(Bag7.AdrenalineOrb) > 0;
+                    ++_orbMisses;
+                    if (_bagOpened && !orbsInBag && _orbMisses >= 3)
+                    {
+                        Warn("Out of Adrenaline Orbs (none found in the Bag 3 times in a row) - stopping the chain. Add Orbs and start again.");
+                        LowItem?.Invoke("Out of Adrenaline Orbs - the SOS chain stopped.");
+                        return false;
+                    }
+                    if (_orbMisses >= 6)
+                    {
+                        Warn("The Bag wouldn't open for an Adrenaline Orb 6 times in a row - stopping the chain so nothing goes wrong. Check the 3DS and start again.");
+                        return false;
+                    }
+                    Say("   No Adrenaline Orb used - trying again (the caller is at 1 HP, so no False Swipe).");
+                    Thread.Sleep(600);
+                    continue;
+                    }
                 }
                 if (_helperOut)
                 {
