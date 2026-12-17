@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
+using System.Collections.Generic;
 using System;
 using PKHeX.Core;
 using static ShinyForge.EncounterBot.SwitchButton;
@@ -37,6 +38,8 @@ namespace ShinyForge.EncounterBot
             Log($"Ending {nameof(EncounterBotLair)} loop.");
             await HardStop().ConfigureAwait(false);
         }
+
+        public override bool CountsItself => true;
 
         private int completedAdventures;
         private const uint standardDemage = 0x7900E808;
@@ -99,6 +102,7 @@ namespace ShinyForge.EncounterBot
                 Log("Select Solo...");
                 await Click(DDOWN, 1_800, token).ConfigureAwait(false);
                 await Click(A, 1_000, token).ConfigureAwait(false);
+                OnCounted();   // one adventure = one encounter of the hunt
 
                 //MAIN LOOP
                 var raidCount = 1;
@@ -175,7 +179,7 @@ namespace ShinyForge.EncounterBot
                 if (!lost)
                 {
                     //Check for shinies, check all the StopConditions for the Legendary
-                    (var selection, var legendary_defeated, var stopConditions_match) = await IsAdventureHuntFound(token).ConfigureAwait(false);
+                    (var selection, var legendary_defeated, var stopConditions_match, var kept) = await IsAdventureHuntFound(token).ConfigureAwait(false);
 
                     completedAdventures++;
                     if (raidCount < 5)
@@ -207,8 +211,15 @@ namespace ShinyForge.EncounterBot
                         }
                         else
                         {
-                            if(pk != null)
+                            if (pk != null)
                                 Log($"Found shiny in result n. {selection}: {(Species)pk.Species}");
+                            if (pk != null && kept && pk.IsShiny)
+                            {
+                                // caught (the catch screen is showing it): ShinyForge's clip and alert, but the hunt for the
+                                // legendary goes on
+                                Log($"Kept the shiny {(Species)pk.Species} - going on until the legendary is shiny.");
+                                OnKept(pk);
+                            }
 
                             await Task.Delay(1_500, token).ConfigureAwait(false);
                             await Click(B, 1_500, token).ConfigureAwait(false);
@@ -229,32 +240,56 @@ namespace ShinyForge.EncounterBot
             }
         }
 
-        private async Task<(int, bool, bool)> IsAdventureHuntFound(CancellationToken token)
+        /// <summary>
+        /// Reads the 4 results: which to take (1-4, 0 = none), whether the legendary (the 4th) was beaten, whether the one to
+        /// take matches the stop conditions (stops the bot), and whether it's a shiny kept on the way (the bot goes on).
+        /// Only the legendary stops the bot - unless the stop conditions name a species, which then stops it wherever it is.
+        /// Any other shiny is taken when "Keep shinies" is on (the legendary wins when both are there: one Pokémon can be taken).
+        /// </summary>
+        private async Task<(int, bool, bool, bool)> IsAdventureHuntFound(CancellationToken token)
         {
-            var selection = 0;
-            var legendary_defeated = false;
-            var stopConditions_match = false;
-            int i = 0;
-
-            while (i < 4)
+            var results = new (PK8? Pk, bool Matches)[4];
+            for (int i = 0; i < 4; i++)
             {
                 var pkm = await ReadLairResult(i, token).ConfigureAwait(false);
-                if (pkm != null)
-                {
-                    if (i == 3)
-                        legendary_defeated = true;
-
-                    if(await HandleEncounter(pkm, token, true).ConfigureAwait(false))
-					{
-                        selection = i + 1;
-                        stopConditions_match = true;
-                    }
-                    else if (pkm.IsShiny && Hub.Config.SWSH_Encounter.MaxLairSettings.KeepShinies && !stopConditions_match)
-                        selection = i + 1;
-                }
-                i++;
+                var canStop = pkm != null && CanStop(i, pkm, Hub.Config.StopConditions.StopOnSpecies != Species.None);
+                results[i] = (pkm, pkm != null && await HandleEncounter(pkm, token, true, canStop).ConfigureAwait(false));
             }
-            return (selection, legendary_defeated, stopConditions_match);
+            var (selection, match, kept) = Pick(results, Hub.Config.SWSH_Encounter.MaxLairSettings.KeepShinies, Hub.Config.StopConditions.StopOnSpecies != Species.None);
+            return (selection, results[3].Pk != null, match, kept);
+        }
+
+        /// <summary>Only the legendary (the 4th result) stops the bot - or any result when the stop conditions name a species.</summary>
+        internal static bool CanStop(int slot, PKM pk, bool namedTarget) =>
+            namedTarget || slot == 3 || SpeciesCategory.IsLegendary(pk.Species) || SpeciesCategory.IsSubLegendary(pk.Species);
+
+        /// <summary>
+        /// Which of the 4 results to take (1-4, 0 = none), whether it's the match that stops the bot, and whether it's a shiny
+        /// kept on the way (the bot goes on). A match that can stop the bot wins; else, with "Keep shinies", the last shiny.
+        /// Only one Pokémon can be taken per adventure.
+        /// </summary>
+        internal static (int Selection, bool Match, bool Kept) Pick(IReadOnlyList<(PK8? Pk, bool Matches)> results, bool keepShinies, bool namedTarget)
+        {
+            var selection = 0;
+            var match = false;
+            var kept = false;
+            for (int i = 0; i < results.Count; i++)
+            {
+                var (pk, matches) = results[i];
+                if (pk == null) continue;
+                if (matches && CanStop(i, pk, namedTarget))
+                {
+                    selection = i + 1;
+                    match = true;
+                    kept = false;
+                }
+                else if (pk.IsShiny && keepShinies && !match)
+                {
+                    selection = i + 1;
+                    kept = true;
+                }
+            }
+            return (selection, match, kept);
         }
 
         private async Task<PK8?> ReadLairResult(int slot, CancellationToken token)

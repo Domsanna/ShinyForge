@@ -261,6 +261,7 @@ public sealed partial class GamePage
         try
         {
             _clips.Stop(); // the recording has everything; a cheap card can't be opened twice anyway
+            await Task.Run(() => RecordingService.CheckCard(spec.Source, 60));
             _recorder.Start(spec, _recFolder.Text!, _gs.SegmentMinutes);   // RecordingFolder is blank for the game's own folder
             _recButton.Text = "Stop recording";
             _ = ConfirmRecording();

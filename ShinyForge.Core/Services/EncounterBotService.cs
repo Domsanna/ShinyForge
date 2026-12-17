@@ -144,6 +144,8 @@ public static class EncounterBotService
     public static event Action<string>? Logged;
     /// <summary>The bot found what it was looking for (any thread): the Pokémon (if it knows it) and a short description.</summary>
     public static event Action<Game, PKM?, string>? Found;
+    /// <summary>The bot kept a shiny that isn't its target and goes on (any thread): clip it, the hunt isn't finished.</summary>
+    public static event Action<Game, PKM>? Kept;
     /// <summary>Each encounter the bot read (any thread).</summary>
     public static event Action<Game, PKM>? Encountered;
     /// <summary>The bot stopped (any thread): null = it ended normally or was stopped, else the error.</summary>
@@ -221,15 +223,35 @@ public static class EncounterBotService
         Say($"Starting {Describe(type)} for Pokémon {game.Title}.");
         _ = Task.Run(async () =>
         {
-            // a bot that keeps pressing but gets nowhere for minutes has a dead virtual controller (see BotConnection.Reattach)
+            // a bot that keeps pressing but gets nowhere for minutes has a dead virtual controller (see BotConnection.Reattach);
+            // when attaching it again doesn't help either, the game or the Switch has frozen (a crash of a system module such
+            // as bcat leaves the game on screen, unanswering): the bot stops and says so instead of pressing for hours
+            _frozen = null;
+            var stalls = 0;
+            var ownLine = DateTime.MinValue;
             try
             {
                 while (true)
                 {
                     await Task.Delay(StallTime / 6, token).ConfigureAwait(false);
                     var now = DateTime.Now;
+                    if (_lastSaid != ownLine) stalls = 0;   // the bot logged something since: it got somewhere
                     if (now - _lastSaid < StallTime || now - conn.LastInput > TimeSpan.FromSeconds(30)) continue;
+                    if (++stalls > FrozenAfterReattaches)
+                    {
+                        var minutes = StallTime.TotalMinutes * stalls;
+                        _frozen = $"No progress for {minutes:0.#} minutes, even with the virtual controller attached again {FrozenAfterReattaches} times - " +
+                                  $"Pokémon {game.Title} or the Switch seems to have frozen or crashed (check the Switch's screen; Atmosphère keeps " +
+                                  "a crash report in atmosphere/crash_reports on the SD card). The bot stopped; restart the game, then the bot.";
+                        Say(_frozen);
+                        AppPaths.Log("Encounter bot: " + _frozen);
+                        if (AppSettings.Current.NotifyShiny)
+                            NotifyService.Send("⚠ Encounter bot stopped: the Switch seems frozen", _frozen, important: true);
+                        _cts?.Cancel();
+                        break;
+                    }
                     Say($"No progress for {StallTime.TotalMinutes:0.#} minutes while pressing buttons - attaching the Switch's virtual controller again.");
+                    ownLine = _lastSaid;
                     conn.Reattach();
                 }
             }
@@ -274,12 +296,19 @@ public static class EncounterBotService
             {
                 // the bots let go of the controller themselves; this also releases anything still held
                 try { conn.Dispose(); } catch { }
-                Say(token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
+                Say(_frozen != null ? "Bot stopped (the game seems frozen)." : token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
                 RunningGame = null;
+                if (_frozen != null && failure == null) failure = new TimeoutException(_frozen);
                 Stopped?.Invoke(game, failure);
             }
         });
     }
+
+    /// <summary>Stalls after this many re-attaches (each <see cref="StallTime"/>) mean the game froze: the bot stops.</summary>
+    internal const int FrozenAfterReattaches = 2;
+
+    /// <summary>Why the watchdog stopped the bot (the game seemed frozen), or null.</summary>
+    private static string? _frozen;
 
     /// <summary>A bot that presses buttons this long without logging anything gets its virtual controller attached again.</summary>
     internal static TimeSpan StallTime { get; set; } = TimeSpan.FromMinutes(3);
@@ -307,7 +336,21 @@ public static class EncounterBotService
                     ". The bot stopped.", important: true);
             Found?.Invoke(game, pk, name);
         };
-        bot.Encountered += pk => Encountered?.Invoke(game, pk);
+        bot.Encountered += pk =>
+        {
+            if (!bot.CountsItself) BotEncounterTally.Add(game);
+            Encountered?.Invoke(game, pk);
+        };
+        bot.Counted += () => BotEncounterTally.Add(game);
+        bot.Kept += pk =>
+        {
+            var name = SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English);
+            if (AppSettings.Current.NotifyShiny)
+                NotifyService.Send($"✨ Kept a shiny {name} (encounter bot)",
+                    $"Pokémon {game.Title}: {Describe(type)} caught a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
+                    " and goes on hunting the legendary.", important: true);
+            Kept?.Invoke(game, pk);
+        };
         return (conn, bot);
     }
 

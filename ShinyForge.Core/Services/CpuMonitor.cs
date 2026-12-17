@@ -92,8 +92,10 @@ public static class CpuMonitor
         {
             var me = Environment.ProcessId;
             double Cpu(Process p) { try { return p.TotalProcessorTime.TotalMilliseconds; } catch { return -1; } }
-            var before = Process.GetProcesses().Where(p => p.Id != me && p.Id != 0 && !p.ProcessName.Equals("ffmpeg", StringComparison.OrdinalIgnoreCase)
-                                                           && p.ProcessName != "Idle").ToDictionary(p => p.Id, p => (p.ProcessName, Cpu(p)));
+            var all = Process.GetProcesses();
+            var before = all.Where(p => p.Id != me && p.Id != 0 && !p.ProcessName.Equals("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                                        && p.ProcessName != "Idle").ToDictionary(p => p.Id, p => (p.ProcessName, Cpu(p)));
+            foreach (var p in all) p.Dispose();   // each holds a handle until the garbage collector gets to it
             Thread.Sleep(1000);
             var cores = Environment.ProcessorCount;
             var use = new List<(string Name, double Pct)>();

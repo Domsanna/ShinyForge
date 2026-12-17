@@ -69,6 +69,7 @@ public static class PaRuns
         if (!OsInfo.IsWindows) yield break;
         foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
         {
+            using var owned = proc;   // let go of its handle right away
             string? exe;
             try { exe = proc.MainModule?.FileName; } catch { continue; }
             if (exe != null && LogFor(exe) is { } log) yield return log;

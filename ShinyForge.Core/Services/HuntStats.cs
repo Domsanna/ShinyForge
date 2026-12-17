@@ -85,7 +85,26 @@ public static class HuntStats
     public static Source? Active() => Sources().OrderByDescending(s => s.ExtraCsv is { } x && File.GetLastWriteTime(x) > File.GetLastWriteTime(s.CsvPath)
                                                                           ? File.GetLastWriteTime(x) : File.GetLastWriteTime(s.CsvPath)).FirstOrDefault();
 
-    private static List<string> ReadGames(string path)
+    // ------------------------------------------------------------------ logs read once per change
+    // The hunt timer, Running now and every open page ask for the same logs every few seconds; a log is only read again when
+    // its size or time changed (the SOS chain log grows all day).
+    private static readonly Dictionary<string, (long Len, DateTime Time, object Value)> Cache = new();
+
+    private static T Cached<T>(string key, string path, Func<T> read)
+    {
+        long len; DateTime time;
+        try { var fi = new FileInfo(path); fi.Refresh(); len = fi.Exists ? fi.Length : -1; time = fi.Exists ? fi.LastWriteTimeUtc : default; }
+        catch { return read(); }
+        lock (Cache)
+            if (Cache.TryGetValue(key, out var c) && c.Len == len && c.Time == time) return (T)c.Value;
+        var value = read();
+        lock (Cache) Cache[key] = (len, time, value!);
+        return value;
+    }
+
+    private static List<string> ReadGames(string path) => new(Cached("games|" + path, path, () => ReadGamesNow(path)));
+
+    private static List<string> ReadGamesNow(string path)
     {
         var lines = ReadAllLinesShared(path);
         if (lines.Length == 0) return new();
@@ -103,6 +122,17 @@ public static class HuntStats
 
     /// <summary>Reads a log (either bot's format - columns are found by name). Consecutive duplicates (stuck resets) are skipped.</summary>
     public static List<EncounterRow> ReadRows(string path, string? gameFilter, out int duplicatesSkipped)
+    {
+        var (rows, dups) = Cached("rows|" + gameFilter + "|" + path, path, () =>
+        {
+            var r = ReadRowsNow(path, gameFilter, out var d);
+            return (r, d);
+        });
+        duplicatesSkipped = dups;
+        return new List<EncounterRow>(rows);   // a copy: callers add to and filter the list
+    }
+
+    private static List<EncounterRow> ReadRowsNow(string path, string? gameFilter, out int duplicatesSkipped)
     {
         duplicatesSkipped = 0;
         var rows = new List<EncounterRow>();

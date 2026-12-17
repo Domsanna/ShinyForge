@@ -27,11 +27,16 @@
 | | |
 |---|---|
 | ✨ **Automatic shiny hunting** | Soft resets, wild encounters and fishing on the Switch (FireRed/LeafGreen hunter, built-in encounter bot for Let's Go, Sword/Shield, BD/SP, ported from Sys-EncounterBot.NET) and the 3DS (X/Y, ORAS, Sun/Moon, USUM, plus the Red/Blue/Yellow/Gold/Silver/Crystal Virtual Console games, over Luma3DS). Stops the moment a shiny appears. No custom firmware? Switch games can still be hunted on an unmodded Switch or Switch 2 through [Pokémon Automation](https://pokemonautomation.github.io/), which ShinyForge starts for you, with an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1). |
+| 🔗 **SOS chaining & gift resets** | A Gen 7 SOS chain bot for Sun/Moon and Ultra Sun/Ultra Moon (False Swipe, Adrenaline Orbs, Harvest + Leppa Berry for endless PP, helpers knocked out), and a Partner Cap Pikachu soft-reset hunt for the Ultra Sun/Ultra Moon QR gift. |
+| 🧵 **Several hunts at once** | Hunt different games at the same time, a 3DS, a Switch with ShinyForge's own bot and a Switch with Pokémon Automation, each with its own clip buffer. **Running now** on Home lists them all, and Pokémon Automation's programs are followed from its log (counts, hatched species, shinies). Your PC's controller can be kept away from the 3DS while you play the emulator. |
 | 🎯 **Stop rules** | Also stop on chosen species, natures or IVs. |
+| 🔍 **Encounter viewer & Where to find** | A live window with everything about the wild Pokémon in front of you (Switch games), and every place to get a Pokémon in your game, from PKHeX's encounter data. |
 | 🧪 **Optional extras** | Auto-catch and shiny RNG manipulation (FRLG). Both are **off by default** and only run when you turn them on. |
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
 | 📋 **Collection tracker** | Marks every Pokémon in your save in DexTracker (National, Shiny, Form and the game's own Pokédex), and in your Excel Pokédex spreadsheet if you already have one. |
 | 📦 **HOME Box Sorter** | Sorts your Pokémon HOME boxes (or only your shinies) and builds a living dex on an unmodded Switch or Switch 2, through an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) with Pokémon Automation's firmware and your capture card. Names empty boxes too. |
+| 🔎 **Pokémon inspector** | Trade a Pokémon to ShinyForge and get PKHeX's report on it (legal or not, the encounter it matches, form, size and more), then get it back unchanged. |
+| 🕹️ **Play tab** | Play the Game Boy, Game Boy Advance and DS games in ShinyForge (RetroArch with Gambatte, mGBA and melonDS DS, set up for you), with your saves found and your RetroAchievements signed in. |
 | 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **[ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1)**, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, and asks for your `prod.keys`. |
 | 🗂️ **Checkpoint saves** | Finds your Checkpoint backups on the SD card by title ID, or reads them over WiFi from the SD card inside the Switch / 3DS (Checkpoint's FTP server or ftpd; on the Switch ShinyForge starts the FTP app itself through sys-botbase, then finds your game on the HOME menu / All Software by its icon, opens it and starts the hunt). Lets you pick a backup and copies it to the PC before using it. |
 | 💾 **Saves & Game Info** | Reads saves from Red/Blue to Legends: Z-A and exports every Pokémon into a Pokémon HOME-ready folder. Also writes a readable Game Info report. |
@@ -41,6 +46,7 @@
 | 🏆 **Achievements** | Bronze, Silver, Gold and Platinum achievements (50+ per game) for every 3DS and Switch game, tracked from your saves and hunts, with Steam-style pop-ups in ShinyForge and on your Streamlabs stream. Your RetroAchievements progress for the Game Boy to DS games. |
 | 📈 **Hunt statistics** | Odds, the chance you'd have found a shiny by now, encounters per hour, ETA and a 24-hour chart, per log or per hunt profile. |
 | 🔔 **Alerts, overlay & remote** | Discord / ntfy phone alerts, a stream overlay for OBS / Streamlabs, and a PIN-protected phone remote. |
+| ⚡ **Performance** | Shiny clips and recordings are encoded on the graphics card when yours can (tested once on your PC), capture cards that send RGB are asked for a cheaper video format, and Home warns when your processor gets busy. Settings > Performance has it all. |
 | 🛡️ **Safety** | A system check every minute, a same-Pokémon guard, IP-change detection, keep-awake, automatic backups, and automatic updates from this page. |
 
 <p align="center">

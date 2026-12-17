@@ -31,7 +31,15 @@ namespace ShinyForge.EncounterBot
         public event Action<PKM?, string?>? Found;
         /// <summary>Raised with each encounter the bot reads.</summary>
         public event Action<PKM>? Encountered;
+        /// <summary>Raised when the bot kept a shiny that isn't its target and goes on (Max Lair: a shiny caught on the way).</summary>
+        public event Action<PKM>? Kept;
         protected void OnFound(PKM? pk, string? what) => Found?.Invoke(pk, what);
+        protected void OnKept(PKM pk) => Kept?.Invoke(pk);
+        /// <summary>Raised for one encounter of the hunt when that isn't one Pokémon read (Max Lair: one adventure started).</summary>
+        public event Action? Counted;
+        /// <summary>True: <see cref="Counted"/> is the hunt's encounters, not each Pokémon read.</summary>
+        public virtual bool CountsItself => false;
+        protected void OnCounted() => Counted?.Invoke();
         protected void OnEncountered(PKM pk) => Encountered?.Invoke(pk);
 
         public void Log(string message) => Config.Log(message);

@@ -547,12 +547,21 @@ public sealed partial class GamePage
         return b;
     }
 
-    private void StartClipBuffer()
+    private bool _checkingCard;
+
+    private async void StartClipBuffer()
     {
-        if (!AppSettings.Current.ShinyClips || _recorder.IsRecording || _clips.Running) return;
+        if (!AppSettings.Current.ShinyClips || _recorder.IsRecording || _clips.Running || _checkingCard) return;
         var source = Sel(_source) ?? _gs.VideoSource;
         if (string.IsNullOrWhiteSpace(source) || source.StartsWith("(")) return;
-        _clips.Start(CaptureSpec(source), _game.Id, ShinyClipsFolder);
+        // a capture card is asked once which cheap picture format it gives (a second or two, off the window's thread)
+        _checkingCard = true;
+        try { await Task.Run(() => RecordingService.CheckCard(source, 30)); }
+        catch (Exception e) { AppPaths.Log("Capture card check: " + e.Message); }
+        finally { _checkingCard = false; }
+        if (!AppSettings.Current.ShinyClips || _recorder.IsRecording || _clips.Running) return;
+        try { _clips.Start(CaptureSpec(source), _game.Id, ShinyClipsFolder); }
+        catch (Exception e) { AppPaths.Log("Shiny clip buffer: " + e.Message); return; }
         if (_clips.Running) Status("Shiny clip buffer running - the last " + AppSettings.Current.ShinyClipSeconds + " s are saved when a shiny appears.");
     }
 
@@ -564,10 +573,13 @@ public sealed partial class GamePage
         if (_clips.Running)
             _ = Task.Run(async () =>
             {
-                var clip = await _clips.SaveClipAsync((shiny ? "Shiny_" : "Found_") + species); // a non-shiny stop target isn't called "Shiny"
+                // a non-shiny stop target isn't called "Shiny"; a name that already says "Shiny ..." doesn't get it twice
+                var name = species.StartsWith("Shiny ", StringComparison.Ordinal) ? species[6..] : species;
+                var clip = await _clips.SaveClipAsync((shiny ? "Shiny_" : "Found_") + name);
                 if (clip == null) return;
                 Dialogs.Ui(() => Status("Clip saved: " + clip));
-                if (AppSettings.Current.NotifyShiny) NotifyService.Send("Clip saved", $"{species}: {Path.GetFileName(clip)}");
+                if (AppSettings.Current.NotifyShiny)
+                    NotifyService.Send($"🎬 Clip: {(shiny ? "shiny " : "")}{name}", Path.GetFileName(clip), videoPath: clip);
             });
         else if (AppSettings.Current.ShinyClips && !_recorder.IsRecording)
         {

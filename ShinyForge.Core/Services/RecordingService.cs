@@ -154,6 +154,69 @@ public sealed class RecordingService
             ? new[] { "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "" }
             : new[] { "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy" }, 15000).Errors;
 
+    // ------------------------------------------------------------------ what a capture card is asked for
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> DshowChecked = new();
+
+    /// <summary>
+    /// The picture format a capture card was found to give (see <see cref="CheckCard"/>): "-pixel_format nv12 -framerate 30 " or
+    /// "" when it wasn't checked or gives none of them. Without it the card sends its default - often 60 pictures a second in RGB,
+    /// which FFmpeg then halves and converts: about twice the processor time of asking for 30 in the card's own video format.
+    /// </summary>
+    public static string DshowOptions(string source, int fps) =>
+        DshowChecked.TryGetValue(CardKey(source, fps), out var o) ? o : "";
+
+    private static string CardKey(string source, int fps) => (source.StartsWith(DevicePrefix) ? source[DevicePrefix.Length..] : source) + "|" + fps;
+
+    /// <summary>
+    /// Asks a capture card (once a session, before the clip buffer or a recording opens it) which cheap picture format it gives at
+    /// this frame rate. A card that's busy is asked again next time; one that gives none of them is used as before.
+    /// </summary>
+    public static void CheckCard(string source, int fps)
+    {
+        if (!OsInfo.IsWindows || source.StartsWith(WindowPrefix) || string.IsNullOrWhiteSpace(source) || source.StartsWith("(")) return;
+        var key = CardKey(source, fps);
+        if (DshowChecked.ContainsKey(key) || FindFfmpeg() is not { } ff) return;
+        var dev = key[..key.LastIndexOf('|')];
+        // what the card sends by default: a video format (YUY2, NV12...) is already cheap - only an RGB default is worth changing
+        // (measured on an Elgato 4K60 Pro MK.2: its default YUY2 at 60 costs the same as anything it can be asked for)
+        try
+        {
+            var probe = ProcessRunner.Run(ff, new[] { "-hide_banner", "-f", "dshow", "-i", "video=" + dev, "-frames:v", "1", "-f", "null", "-" }, 10000);
+            var m = System.Text.RegularExpressions.Regex.Match(probe.Errors, @"Video: rawvideo[^,]*, (\w+)");
+            if (probe.ExitCode != 0 || !m.Success) return;   // busy or gone: ask again next time
+            var pix = m.Groups[1].Value;
+            if (!pix.Contains("rgb") && !pix.Contains("bgr"))
+            {
+                DshowChecked[key] = "";
+                AppPaths.Log($"Capture card \"{dev}\": sends {pix} - used as it is");
+                return;
+            }
+        }
+        catch { return; }
+        foreach (var fmt in new[] { "nv12", "yuv420p", "yuyv422", "" })
+        {
+            var opts = (fmt.Length > 0 ? $"-pixel_format {fmt} " : "") + $"-framerate {fps} ";
+            var args = new List<string> { "-hide_banner", "-loglevel", "error", "-f", "dshow" };
+            if (fmt.Length > 0) args.AddRange(new[] { "-pixel_format", fmt });
+            args.AddRange(new[] { "-framerate", fps.ToString(), "-i", "video=" + dev, "-frames:v", "2", "-f", "null", "-" });
+            try
+            {
+                var r = ProcessRunner.Run(ff, args.ToArray(), 10000);
+                if (r.ExitCode == 0)
+                {
+                    DshowChecked[key] = opts;
+                    AppPaths.Log($"Capture card \"{dev}\": {(fmt.Length > 0 ? fmt : "its own format")} at {fps} pictures a second");
+                    return;
+                }
+                if (!r.Errors.Contains("Could not set video options", StringComparison.OrdinalIgnoreCase) &&
+                    !r.Errors.Contains("Could not find", StringComparison.OrdinalIgnoreCase)) return;   // busy or gone: ask again next time
+            }
+            catch { return; }
+        }
+        DshowChecked[key] = "";
+        AppPaths.Log($"Capture card \"{dev}\": its default picture format is used");
+    }
+
     /// <summary>Linux: the X11 screen as a "device" (ffmpeg x11grab).</summary>
     public const string LinuxScreen = "Screen (X11)";
 
@@ -257,7 +320,7 @@ public sealed class RecordingService
                     ? grabbers.Add(WindowTitle(v[WindowPrefix.Length..]))
                     : v.StartsWith(WindowPrefix)
                     ? $"-f gdigrab -framerate 30 -draw_mouse 0 {InputQueue(512)}-i title=\"{WindowTitle(v[WindowPrefix.Length..])}\""
-                    : $"-f dshow -rtbufsize {(bigBuffers ? "512M" : "256M")} -i video=\"{(v.StartsWith(DevicePrefix) ? v[DevicePrefix.Length..] : v)}\"");
+                    : $"-f dshow -rtbufsize {(bigBuffers ? "512M" : "256M")} {DshowOptions(v, bigBuffers ? 60 : 30)}-i video=\"{(v.StartsWith(DevicePrefix) ? v[DevicePrefix.Length..] : v)}\"");
                 videos.Add((count++, v));
             }
             if (s.Audio == AppAudio3DS)

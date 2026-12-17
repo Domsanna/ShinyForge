@@ -111,6 +111,7 @@ public static class PokemonAutomation
     {
         foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
         {
+            using var owned = proc;   // let go of its handle right away
             string? exe;
             try { exe = proc.MainModule?.FileName; } catch { continue; }
             if (exe == null) continue;
@@ -156,6 +157,7 @@ public static class PokemonAutomation
         {
             foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
             {
+                using var owned = proc;   // let go of its handle right away
                 string? exe;
                 try { exe = proc.MainModule?.FileName; } catch { continue; }
                 if (exe == null) continue;

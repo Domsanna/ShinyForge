@@ -104,12 +104,15 @@ public sealed partial class GamePage
         Action<Game, Exception?> stopped = (g, _) => Dialogs.Ui(() => { Buttons(); if (g.Id == _game.Id) _clips.Stop(); });
         EncounterBotService.Logged += logged;
         EncounterBotService.Found += found;
+        Action<Game, PKM> kept = (g, pk) => { if (g.Id == _game.Id) OnFound(SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English), true); };
+        EncounterBotService.Kept += kept;
         EncounterBotService.Stopped += stopped;
         _poll.Tick += (_, _) => Buttons();
         _botUnsubscribe = () =>
         {
             EncounterBotService.Logged -= logged;
             EncounterBotService.Found -= found;
+            EncounterBotService.Kept -= kept;
             EncounterBotService.Stopped -= stopped;
         };
         Buttons();

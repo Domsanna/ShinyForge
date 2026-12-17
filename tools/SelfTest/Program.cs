@@ -16,6 +16,11 @@ void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} 
 // Dev test files (test saves, trackers, Python bot): SHINYFORGE_FILES, else D:\ShinyForge Files, else the Desktop.
 var devFiles = Environment.GetEnvironmentVariable("SHINYFORGE_FILES") is { Length: > 0 } sfEnv ? sfEnv
     : Directory.Exists(@"D:\ShinyForge Files") ? @"D:\ShinyForge Files" : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+// the PKHeX 26.10.18 folder with the sample saves (Gen 1/2 backups, a Shield save): in the dev files, or kept in the portable
+// copy's Backup Tools since PKHeX was updated
+var oldPkhex = new[] { Path.Combine(devFiles, "PKHeX (26.10.18)"),
+                       Path.Combine(devFiles, "Updated app", "ShinyForge", "ShinyForge Portable", "Backup Tools", "PKHeX (26.10.18)") }
+    .FirstOrDefault(Directory.Exists) ?? Path.Combine(devFiles, "PKHeX (26.10.18)");
 var uiReady = false;
 void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiReady = true; } // WinForms: once per process
 
@@ -185,7 +190,7 @@ if (tests.Contains("achoverlay"))
 if (tests.Contains("achreal"))
 {
     // the achievements on real saves (read-only): RoCs' living dex collections and the user's own saves in the PKHeX folder
-    var roots = new[] { Path.Combine(devFiles, "RoCs-PC-master"), Path.Combine(devFiles, "PKHeX (26.10.18)") };
+    var roots = new[] { Path.Combine(devFiles, "RoCs-PC-master"), oldPkhex };
     var seen = 0;
     foreach (var file in roots.Where(Directory.Exists).SelectMany(r => Directory.EnumerateFiles(r, "*", SearchOption.AllDirectories))
                  .Where(f => (Path.GetFileName(f) is "main" or "SaveData.bin") && new FileInfo(f).Length < 8_000_000))
@@ -254,7 +259,7 @@ if (tests.Contains("realsaves"))
 {
     var desk = devFiles;
     var roc = Path.Combine(desk, @"RoCs-PC-master\RoCs-PC-master");
-    var pk = Path.Combine(desk, "PKHeX (26.10.18)");
+    var pk = oldPkhex;
     var cases = new (string Game, string Src)[]
     {
         ("gbc_crystal", $@"{roc}\03 - Gen II - GSC Collection\Save Data\Pokemon Crystal.sav"),
@@ -434,8 +439,10 @@ if (tests.Contains("frames"))
         foreach (var pattern in new[] { "color=c=red", "testsrc2=rate=30" })
         {
             var cmd = RecordingService.BuildCapture(new RecordingService.CaptureSpec(source, RecordingService.NoAudio, p, overlay), false);
-            var args2 = System.Text.RegularExpressions.Regex.Replace(cmd.Args, "-f gdigrab .*?-i title=\"3DS Capture - (Top|Bottom)\"",
-                m => $"-f lavfi -i {pattern}:s={(m.Groups[1].Value == "Top" ? "400x240" : "320x240")}:r=30");
+            // the 3DS windows: by any title (an open 3DS Capture gives its real one), or the stacked case's two grabbers (top, then bottom)
+            var screen = 0;
+            var args2 = System.Text.RegularExpressions.Regex.Replace(cmd.Args, "-f gdigrab .*?-i title=\"3DS Capture[^\"]*\"|-f nut -i tcp://127\\.0\\.0\\.1:\\d+",
+                m => $"-f lavfi -i {pattern}:s={(m.Value.Contains("Bottom") || (m.Value.Contains("tcp:") && screen++ > 0) ? "320x240" : "400x240")}:r=30");
             args2 = System.Text.RegularExpressions.Regex.Replace(args2, "-f dshow .*?-i video=\"[^\"]+\"", $"-f lavfi -i {pattern}:s=1920x1080:r=30");
             var frameOf = ConsoleFrames.Pick(overlay, p, source);
             var name = $"{p}_{(overlay == "" ? "blank" : overlay)}_{source.Split(' ').Last()}_{(pattern.StartsWith("color") ? "red" : "pattern")}.png";
@@ -1931,10 +1938,15 @@ if (tests.Contains("3dsvc"))
           ShinyForge.Services.ThreeDS.VirtualConsoleGb.Make(2, 249, 40, 0xFA, 0xAA) is { IsShiny: true },
         "Gen 2 DV rule: Attack 9 not shiny, Attack 15 shiny (Def/Spe/Spc 10)");
     // the transfer rule agrees with PKHeX for every Pokémon in real Gen 1 / Gen 2 saves (copies are only read)
-    var bakDir = Path.Combine(devFiles, "PKHeX (26.10.18)", "bak");
+    var bakDir = Path.Combine(oldPkhex, "bak");
     int checkedMons = 0, disagree = 0;
-    foreach (var f in Directory.Exists(bakDir) ? Directory.GetFiles(bakDir) : Array.Empty<string>())
-        if (SaveUtil.TryGetSaveFile(f, out var gbSav) && gbSav is { Generation: <= 2 })
+    // PKHeX's backups, and the Game Boy games' saves in the dev games folder (read only)
+    var gbGamesRoot = Path.Combine(devFiles, "ShinyForge Games");
+    var gbFiles = (Directory.Exists(bakDir) ? Directory.GetFiles(bakDir) : Array.Empty<string>())
+        .Concat(new[] { "Red", "Blue", "Yellow", "Gold", "Silver", "Crystal" }
+            .Select(g => Path.Combine(gbGamesRoot, "Pokemon " + g, "Save files", $"Pokemon {g}.sav")).Where(File.Exists));
+    foreach (var f in gbFiles)
+        if (SaveUtil.TryGetSaveFile(File.ReadAllBytes(f), out var gbSav, f) && gbSav is { Generation: <= 2 })
             foreach (var pk in gbSav.BoxData.Concat(gbSav.PartyData).Where(p => p.Species != 0))
             {
                 checkedMons++;
@@ -2186,7 +2198,7 @@ if (tests.Contains("checkpoint"))
     var roc = Path.Combine(desk, @"RoCs-PC-master\RoCs-PC-master");
     var usSave = Path.Combine(roc, @"25 - Gen VII - USUM Collection\Save Data\20180228134249 - Ultra Sun\00001b50\main");
     var xSave = Path.Combine(roc, @"19 - Gen VI - XY Collection\Save Data\20180219163039 - X\0000055d\main");
-    var shSave = Path.Combine(desk, @"PKHeX (26.10.18)\shield\20210420-120931 Dom\main");
+    var shSave = Path.Combine(oldPkhex, @"shield\20210420-120931 Dom\main");
     void Put(string folder, string source, DateTime when)
     {
         Directory.CreateDirectory(folder);
@@ -2242,7 +2254,7 @@ if (tests.Contains("checkpoint"))
     {
         var real = Path.Combine(work, "checkpoint_sd");
         if (Directory.Exists(real)) Directory.Delete(real, true);
-        var pk = Path.Combine(desk, "PKHeX (26.10.18)");
+        var pk = oldPkhex;
         var bak = Path.Combine(pk, "bak");
         string Bak(string start) => Directory.EnumerateFiles(bak).First(f => Path.GetFileName(f).StartsWith(start));
         void CopyDir(string from, string to)
@@ -2356,6 +2368,151 @@ if (tests.Contains("checkpoint"))
     {
         var wb = SpreadsheetService.FindWorkbook(GameCatalog.All.First(x => x.Id == id));
         Check(wb != null, $"{id}: tracker {(wb == null ? "NOT found" : Path.GetFileName(wb))}");
+    }
+}
+
+if (tests.Contains("crashreports"))
+{
+    // REAL HARDWARE, read only: Atmosphère's crash / fatal / error reports from the Switch's SD card (FTP app started if needed).
+    // SWITCH_IP overrides the saved IP.
+    var ip = Environment.GetEnvironmentVariable("SWITCH_IP") is { Length: > 0 } e ? e : AppSettings.Current.SwitchIP;
+    var port = ConsoleSdService.FindPort(ip);
+    if (port == null && ConsoleFtpLauncher.RunningGame(ip, 6000) == null)
+        port = ConsoleFtpLauncher.StartFtpApp(ip, 6000, m => Console.WriteLine("   " + m));
+    Check(port != null, $"FTP server on the Switch {ip}: port {port}");
+    if (port != null)
+    {
+        using var ftp = ConsoleFtp.Connect(ip, port.Value);
+        var outDir = Path.Combine(work, "crash_reports");
+        Directory.CreateDirectory(outDir);
+        foreach (var folder in new[] { "/atmosphere/crash_reports", "/atmosphere/fatal_reports", "/atmosphere/erpt_reports", "/atmosphere/fatal_errors" })
+        {
+            List<FtpEntry> list;
+            try { list = ftp.List(folder); } catch (Exception ex) { Console.WriteLine($"   {folder}: {ex.Message}"); continue; }
+            Console.WriteLine($"   {folder}: {list.Count} entries");
+            foreach (var f in list.OrderByDescending(x => x.Name).Take(12))
+            {
+                Console.WriteLine($"      {f.Name}");
+                try { ftp.Download(folder + "/" + f.Name, Path.Combine(outDir, folder.Split('/').Last() + "__" + f.Name)); } catch (Exception ex) { Console.WriteLine("         " + ex.Message); }
+            }
+        }
+    }
+}
+
+if (tests.Contains("lairkeep"))
+{
+    // Max Lair results: only the legendary stops the bot; other shinies are kept and the bot goes on
+    PK8 Mon(ushort species, bool shiny) { var pk = new PK8 { Species = species, PID = 0x12345678, TID16 = 1, SID16 = 2 }; if (shiny) pk.SetShiny(); else pk.SetUnshiny(); return pk; }
+    var frosmoth = Mon((ushort)Species.Frosmoth, true); var zygarde = Mon((ushort)Species.Zygarde, true);
+    var plain = Mon((ushort)Species.Hitmonlee, false); var plainLeg = Mon((ushort)Species.Zygarde, false);
+    var pick = ShinyForge.EncounterBot.EncounterBotLair.Pick(new (PK8?, bool)[] { (plain, false), (frosmoth, true), (plain, false), (plainLeg, false) }, true, false);
+    Check(pick == (2, false, true), $"Max Lair: a shiny Frosmoth (matches \"any shiny\") is kept and the bot goes on {pick}");
+    pick = ShinyForge.EncounterBot.EncounterBotLair.Pick(new (PK8?, bool)[] { (plain, false), (frosmoth, true), (plain, false), (zygarde, true) }, true, false);
+    Check(pick == (4, true, false), $"Max Lair: a shiny Zygarde wins over a shiny Frosmoth and stops the bot {pick}");
+    pick = ShinyForge.EncounterBot.EncounterBotLair.Pick(new (PK8?, bool)[] { (frosmoth, true), (plain, false), (plain, false), (plainLeg, false) }, false, false);
+    Check(pick == (0, false, false), $"Max Lair: with Keep shinies off, a shiny Frosmoth isn't taken and doesn't stop the bot {pick}");
+    pick = ShinyForge.EncounterBot.EncounterBotLair.Pick(new (PK8?, bool)[] { (frosmoth, true), (plain, false), (plain, false), (plainLeg, false) }, true, true);
+    Check(pick == (1, true, false), $"Max Lair: stop conditions naming Frosmoth stop the bot on it {pick}");
+    pick = ShinyForge.EncounterBot.EncounterBotLair.Pick(new (PK8?, bool)[] { (plain, false), (plain, false), (plain, false), (null, false) }, true, false);
+    Check(pick == (0, false, false), $"Max Lair: no shiny, nothing taken {pick}");
+
+    // Discord: a clip over 10 MB is made smaller (end kept) and uploaded as a file
+    var src = Environment.GetEnvironmentVariable("CLIP") ?? "";
+    if (File.Exists(src))
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var (small, note) = ShinyForge.Services.NotifyService.DiscordVideo(src);
+        Console.WriteLine($"   {new FileInfo(src).Length / 1e6:0.0} MB -> {(small != null ? new FileInfo(small).Length / 1e6 : 0):0.0} MB in {sw.Elapsed.TotalSeconds:0.0} s {note.Trim()}");
+        Check(small != null && new FileInfo(small).Length <= ShinyForge.Services.NotifyService.DiscordFileLimit, "a 30 MB clip is made small enough for Discord");
+        if (small != null && small != src) { File.Copy(small, Path.Combine(work, "discord-clip.mp4"), true); File.Delete(small); }
+        // a fake Discord webhook receives it
+        var http = new System.Net.HttpListener(); http.Prefixes.Add("http://127.0.0.1:8799/hook/"); http.Start();
+        long got = 0; string body = "";
+        var server = Task.Run(async () =>
+        {
+            var ctx = await http.GetContextAsync();
+            using var ms = new MemoryStream(); await ctx.Request.InputStream.CopyToAsync(ms); got = ms.Length;
+            body = System.Text.Encoding.UTF8.GetString(ms.ToArray(), 0, (int)Math.Min(ms.Length, 2000));
+            ctx.Response.StatusCode = 200; ctx.Response.Close();
+        });
+        var s = AppSettings.Current; var (hook, topic) = (s.DiscordWebhookUrl, s.NtfyTopic);
+        s.DiscordWebhookUrl = "http://127.0.0.1:8799/hook/"; s.NtfyTopic = "";
+        var result = ShinyForge.Services.NotifyService.SendAsync("🎬 Clip: shiny Tsareena", "test clip", videoPath: src).Result;
+        s.DiscordWebhookUrl = hook; s.NtfyTopic = topic;
+        server.Wait(10000); http.Stop();
+        Check(result.Contains("Discord: sent") && got > 1_000_000 && got <= ShinyForge.Services.NotifyService.DiscordFileLimit + 100_000 && body.Contains("filename=") && body.Contains("payload_json"),
+              $"the clip is uploaded to the Discord webhook as a file ({got / 1e6:0.0} MB, {result})");
+        Check(Directory.GetFiles(Path.GetTempPath(), "ShinyForge-discord-*.mp4").Length == 0, "the smaller copy is deleted after uploading");
+    }
+}
+
+if (tests.Contains("lairtally"))
+{
+    // Max Lair: one adventure = one encounter of the hunt; other modes: each Pokémon; taken over from the log
+    var log = new[]
+    {
+        "2026-12-16 09:00:00  Encounter bot: Starting Max Lair (Zygarde) for Pokémon Sword.",
+        "2026-12-16 09:00:05  Encounter bot: Talking to lair lady...",
+        "2026-12-16 09:00:19  Encounter bot: Select Solo...",
+        "2026-12-16 09:04:00  Encounter bot: Encounter: 1 | Hitmonlee (M)",
+        "2026-12-16 09:04:00  Encounter bot: Encounter: 2 | Zygarde",
+        "2026-12-16 09:05:00  Encounter bot: Select Solo...",
+        "2026-12-16 10:00:00  Encounter bot: Starting Encounter bot: Regigigas for Pokémon Shield.",
+        "2026-12-16 10:00:30  Encounter bot: Encounter: 1 | Regigigas",
+        "2026-12-16 10:01:30  Encounter bot: Encounter: 2 | Regigigas",
+        "2026-12-16 10:02:30  Something else: Select Solo...",
+    };
+    var got = ShinyForge.Services.BotEncounterTally.ImportLog(log);
+    Check(got.SequenceEqual(new[] { "2026-12-16 09:00:19,sw_sword", "2026-12-16 09:05:00,sw_sword", "2026-12-16 10:00:30,sw_shield", "2026-12-16 10:01:30,sw_shield" }),
+          "the log's Max Lair adventures and other encounters are taken over per game: " + string.Join(" ; ", got));
+    var real = Environment.GetEnvironmentVariable("REALLOG") ?? "";
+    if (File.Exists(real))
+    {
+        var rows = ShinyForge.Services.BotEncounterTally.ImportLog(File.ReadLines(real));
+        foreach (var g in rows.GroupBy(r => r[..10] + " " + r[20..])) Console.WriteLine($"   {g.Key}: {g.Count()}");
+    }
+}
+
+if (tests.Contains("ldnswap"))
+{
+    // REAL HARDWARE, writes to the SD card: backs up the Switch's ldn_mitm and puts the build named by LDN_BUILD in its place
+    // (a folder of Assets/Switch/ldn_mitm, e.g. 1.12.3-sbnet; LDN_BACKUP = backup folder). Takes effect after a restart.
+    var ip = Environment.GetEnvironmentVariable("SWITCH_IP") is { Length: > 0 } e ? e : AppSettings.Current.SwitchIP;
+    var src = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "ShinyForge", "Assets", "Switch", "ldn_mitm",
+                           Environment.GetEnvironmentVariable("LDN_BUILD") ?? "1.12.3-sbnet");
+    var backup = Environment.GetEnvironmentVariable("LDN_BACKUP") ?? Path.Combine(work, "ldn_backup");
+    Check(File.Exists(Path.Combine(src, "exefs.nsp")), "the new build is there: " + Path.GetFullPath(src));
+    var port = ConsoleSdService.FindPort(ip);
+    if (port == null && ConsoleFtpLauncher.RunningGame(ip, 6000) == null)
+        port = ConsoleFtpLauncher.StartFtpApp(ip, 6000, m => Console.WriteLine("   " + m));
+    Check(port != null, $"FTP server on the Switch {ip}: port {port}");
+    if (port != null && File.Exists(Path.Combine(src, "exefs.nsp")))
+    {
+        using var ftp = ConsoleFtp.Connect(ip, port.Value);
+        var map = new (string local, string remote)[]
+        {
+            ("exefs.nsp", "/atmosphere/contents/4200000000000010/exefs.nsp"),
+            ("toolbox.json", "/atmosphere/contents/4200000000000010/toolbox.json"),
+            ("ldnmitm_config.ovl", "/switch/.overlays/ldnmitm_config.ovl"),
+            ("ldnmitm_config.nro", "/switch/ldnmitm_config/ldnmitm_config.nro"),
+        };
+        Directory.CreateDirectory(backup);
+        var backedUp = true;
+        foreach (var (local, remote) in map)
+            try { ftp.Download(remote, Path.Combine(backup, local)); Console.WriteLine($"   backed up {remote} ({new FileInfo(Path.Combine(backup, local)).Length} bytes)"); }
+            catch (Exception ex) { Console.WriteLine($"   {remote}: {ex.Message}"); if (local == "exefs.nsp") backedUp = false; }
+        Check(backedUp, "the current ldn_mitm is backed up to " + backup);
+        if (backedUp)
+        {
+            foreach (var (local, remote) in map)
+            {
+                ftp.Upload(Path.Combine(src, local), remote);
+                var dir = remote[..remote.LastIndexOf('/')];
+                var size = ftp.List(dir).FirstOrDefault(x => x.Name == remote[(dir.Length + 1)..])?.Size;
+                Check(size == new FileInfo(Path.Combine(src, local)).Length, $"{remote} written ({size} bytes)");
+            }
+            Check(ftp.List("/atmosphere/contents/4200000000000010/flags").Any(x => x.Name == "boot2.flag"), "boot2.flag is there (starts at boot)");
+        }
     }
 }
 
@@ -2765,6 +2922,26 @@ if (tests.Contains("encbot"))
     EncounterBotService.Stop(wait: true);
     Check(!EncounterBotService.IsRunning && lines.Any(l => l == "Bot stopped."), "the bot stops when asked");
     Check(log.Any(l => l == "detachController"), "the bot lets go of the controller when it stops");
+    // the game freezes (a system module crashed on the Switch): re-attaching doesn't help, so the bot stops and says why
+    {
+        Exception? stoppedWith = null;
+        var stoppedSeen = false;
+        Action<Game, Exception?> onStop = (_, e) => { stoppedWith = e; stoppedSeen = true; };
+        EncounterBotService.Stopped += onStop;
+        var reattachesBefore = lines.Count(l => l.Contains("attaching the Switch's virtual controller again"));
+        EncounterBotService.StallTime = TimeSpan.FromSeconds(4);
+        Put(main, ShinyForge.EncounterBot.PokeDataOffsets.LairWait, new byte[] { 1 });
+        EncounterBotService.Start(sh, ShinyForge.EncounterBot.PokeRoutineType.SWSH_EncounterBot, "127.0.0.1", port);
+        Check(Wait(() => stoppedSeen, 60000) && !EncounterBotService.IsRunning,
+              "a game that stays frozen after the controller was attached again stops the bot");
+        Check(stoppedWith is TimeoutException t && t.Message.Contains("frozen") && lines.Any(l => l.Contains("seems to have frozen")),
+              $"... and the bot says the game seems frozen ({stoppedWith?.Message[..Math.Min(80, stoppedWith?.Message.Length ?? 0)]})");
+        Check(lines.Count(l => l.Contains("attaching the Switch's virtual controller again")) - reattachesBefore == EncounterBotService.FrozenAfterReattaches,
+              "... only after attaching the controller again first");
+        EncounterBotService.Stopped -= onStop;
+        Put(main, ShinyForge.EncounterBot.PokeDataOffsets.LairWait, new byte[] { 0 });
+        EncounterBotService.StallTime = TimeSpan.FromMinutes(3);
+    }
     // put the real settings back
     var restored = System.Text.Json.JsonSerializer.Deserialize<ShinyForge.EncounterBot.PokeBotHubConfig>(saved, json)!;
     c.SWSH_Encounter = restored.SWSH_Encounter; c.ScreenDetection = restored.ScreenDetection; c.ConsoleLanguage = restored.ConsoleLanguage;
@@ -3490,7 +3667,7 @@ if (tests.Contains("dextracker"))
             Check(File.Exists(saveFile + ".bak") && Directory.GetFiles(DexTrackerService.BackupDir).Length > 0, "backups kept (.bak + daily copy)");
         }
         else Console.WriteLine("   (FireRed test save not found - mark test skipped)");
-        var swSave = Path.Combine(devFiles, @"PKHeX (26.10.18)\shield\20210420-120931 Dom\main");
+        var swSave = Path.Combine(oldPkhex, @"shield\20210420-120931 Dom\main");
         if (File.Exists(swSave) && SaveUtil.TryGetSaveFile(swSave, out var sws) && sws != null)
         {
             var r = DexTrackerService.MarkCollection(Collection.FromSave(sws, swSave), GameCatalog.Get("sw_shield"), s => Console.WriteLine("   " + s));
@@ -3557,7 +3734,7 @@ if (tests.Contains("dexserve"))
         if (File.Exists(Path.Combine(work, "mark.flag")))
         {
             File.Delete(Path.Combine(work, "mark.flag"));
-            var swSave = Path.Combine(devFiles, @"PKHeX (26.10.18)\shield\20210420-120931 Dom\main");
+            var swSave = Path.Combine(oldPkhex, @"shield\20210420-120931 Dom\main");
             if (SaveUtil.TryGetSaveFile(swSave, out var sws) && sws != null)
                 DexTrackerService.MarkCollection(Collection.FromSave(sws, swSave), GameCatalog.Get("sw_shield"), s => Console.WriteLine("   " + s));
         }
@@ -3805,6 +3982,18 @@ if (tests.Contains("multitask"))
         Check(PaRuns.LogFor(Path.Combine(bin, "SerialPrograms.exe")) == Path.Combine(bin, "SerialPrograms.log"),
               "PA: ... and the newer one next to the exe when PA was started from Binaries64");
         Directory.Delete(rel, true);
+    }
+    // hunt logs are cached: read again when they grow, and a caller changing its list doesn't change the cache
+    {
+        var csv = Path.Combine(work, "cache-test.csv");
+        File.WriteAllText(csv, "time,species,shiny,pid\n2026-12-17 10:00:00,Geodude,False,1\n2026-12-17 10:00:05,Geodude,False,2\n");
+        var firstRead = HuntStats.ReadRows(csv, null, out _);
+        firstRead.Clear();
+        var again = HuntStats.ReadRows(csv, null, out _);
+        File.AppendAllText(csv, "2026-12-17 10:00:10,Geodude,True,3\n");
+        var grown = HuntStats.ReadRows(csv, null, out _);
+        Check(again.Count == 2 && grown.Count == 3 && grown[^1].Shiny, $"hunt log cache: kept apart from callers ({again.Count}) and read again when it grows ({grown.Count})");
+        File.Delete(csv);
     }
     // a run for hours: its "Starting Program" line is far back, out of the piece of the log read for the shiny / the running program
     {

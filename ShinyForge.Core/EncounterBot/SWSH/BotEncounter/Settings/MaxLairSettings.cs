@@ -13,7 +13,7 @@ namespace ShinyForge.EncounterBot
         [Category(SWSH_MaxLair), Description("Inject 1HKO cheat to rush the enemies. It is unlikely to be able to complete an adventure without this cheat enabled.")]
         public bool InstantKill { get; set; } = true;
 
-        [Category(SWSH_MaxLair), Description("Only keep Shiny Legendaries if set to False. Keep all random shiny found during the adventure otherwise.")]
+        [Category(SWSH_MaxLair), Description("Keep (catch) any other shiny found during an adventure and go on hunting the legendary. Off: only the shiny legendary is taken. Only the legendary stops the bot, unless the stop conditions name a species.")]
         public bool KeepShinies { get; set; } = true;
     }
 }

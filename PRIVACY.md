@@ -17,14 +17,16 @@ Below is everything ShinyForge connects to, and why.
 | Error reports | GitHub, in your web browser | Only when you click to report a problem. The report opens as a new GitHub issue that you can read and edit before you send it. Your user name, PC name, folders, IP and e-mail addresses are removed from it first. |
 | Installing tools ShinyForge needs | The tool's official download page (for example FFmpeg, Python, PKHeX, sys-botbase, 3DS Capture, Streamlabs) | A normal download request. Only when you click to install that tool. |
 | RetroAchievements (Achievements → RetroAchievements) | [retroachievements.org](https://retroachievements.org) | Your RetroAchievements user name and Web API key, to read your progress. Only after you link your account; the key is kept in your settings on this PC. |
-| Pokémon pictures and data | GitHub (PokeAPI sprites), NuGet (PKHeX.Core) | A normal download request, when you open a feature that needs them. |
+| Pokémon pictures and data | GitHub (PokeAPI sprites, ShinyForge's console frame pictures), NuGet (PKHeX.Core) | A normal download request, when you open a feature that needs them. |
+| The Play tab's emulator (Game Boy to DS games) | [libretro's build server](https://buildbot.libretro.com) | A normal download of RetroArch and its cores, when you set up the Play tab. |
 | Asking the User Guide a question (its search box) | [jsDelivr](https://www.jsdelivr.com) and [Hugging Face](https://huggingface.co), from your web browser | A normal download of the small language model (about 25 MB, once; your browser keeps it). What you type is matched on your PC and never sent anywhere. Without the internet the search still works by matching words. |
 
 ## Automatic
 
 | What | Connects to | What is sent |
 | --- | --- | --- |
-| Update check (at start and about once an hour) | GitHub (ShinyForge's releases and those of the tools it uses), NuGet, and Windows Package Manager (winget) for installed tools | Normal requests for the latest versions. No personal data. Updates are only installed when you agree. Turn it off in Settings → Updates → "Check for updates at start and every hour". |
+| Update check (at start and about once an hour) | GitHub (ShinyForge's releases and those of the tools it uses), NuGet, and Windows Package Manager (winget) for installed tools | Normal requests for the latest versions. No personal data. ShinyForge and the tools are only updated when you agree. Turn it off in Settings → Updates → "Check for updates at start and every hour". |
+| Updated without asking, by the same check | NuGet / GitHub (the PKHeX.Core library, or its nightly build if you chose that in Settings), GitHub (Project Pokémon's [Event Gallery](https://github.com/projectpokemon/EventsGallery), for the trade bot's event files) | Normal download requests. A new PKHeX library is tested on your saves first and only used if it reads them the same; the event files only replace files ShinyForge put there itself. |
 
 DexTracker runs on a server on your own PC (`127.0.0.1`) and is not reachable from other computers.
 

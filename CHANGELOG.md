@@ -2,6 +2,25 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.3
+
+### New
+- **Max Lair keeps other shinies and goes on.** With "Keep shinies" on (the default), a shiny that isn't the legendary - a shiny Frosmoth on the way to Zygarde - is caught, gets its clip and an alert, and the bot starts the next adventure. Only the legendary stops the bot and finishes the hunt (or, when the stop conditions name a species, that species). Before, "any shiny" stopped the bot on the first shiny of any kind.
+- **Encounter-bot hunts count their encounters.** A hunt run by ShinyForge's Switch encounter bot showed 0 encounters. Now every Pokémon the bot reads counts, and in Max Lair every adventure (talking to the lair lady) counts as one, until the shiny is found. Hunts from before are counted from ShinyForge's log.
+- **Shiny clips are posted to Discord.** The clip itself is uploaded to your Discord channel with the alert. A clip over Discord's 10 MB limit is made smaller first (540p-720p; an 80-second Max Lair clip fits whole), and the original stays on the PC.
+
+### Fixed
+- **The encounter bot stops when the game freezes.** When a Switch system module crashed during a Dynamax Adventure (Nintendo's bcat service), the game stayed on screen without answering and the bot kept pressing buttons for 48 minutes, attaching its controller again every 3. Now, when attaching the controller again twice hasn't helped (about 9 minutes without progress), the bot stops, says the game or Switch seems frozen and where Atmosphère keeps its crash report, and sends an important notification.
+- Clip files were named "Shiny_Shiny Zygarde..."; now "Shiny_Zygarde...".
+
+### Faster
+- **Capture cards that send RGB are asked for a video format.** A card whose default picture is RGB (which FFmpeg then has to convert, about twice the work) is asked once for 30 pictures a second in NV12 / YUV instead. Cards that already send a video format (an Elgato 4K60 Pro sends YUY2) are left as they are - measured on the card, asking for anything else saves nothing.
+- **Hunt logs are read only when they change.** The hunt timer, Running now and the game pages asked for the same 3DS / SOS chain logs every few seconds and each time read them from the start (twice); now a log is read again only when it grew.
+- Handles of other programs looked at every few seconds (Pokémon Automation, the busy-processor check) are let go right away.
+
+### Changed
+- README, user guide and privacy page brought up to date: the SOS chain bot, Partner Cap Pikachu hunt, several hunts at once, the Play tab, the encounter viewer, the Pokémon inspector and the performance settings are listed; the hunt rule (one active hunt per game, shared by its two versions) and what updates without asking (the PKHeX library, Project Pokémon's event files) are described correctly.
+
 ## 3.3.2
 
 ### Fixed

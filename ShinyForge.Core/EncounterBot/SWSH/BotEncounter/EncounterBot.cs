@@ -67,7 +67,8 @@ namespace ShinyForge.EncounterBot
         protected abstract Task EncounterLoop(SAV8SWSH sav, CancellationToken token);
 
         // return true if breaking loop
-        protected async Task<bool> HandleEncounter(PK8? pk, CancellationToken token, bool isLair = false)
+        /// <param name="canStop">false: only say whether it matches (a Max Lair result that isn't the legendary never stops the bot).</param>
+        protected async Task<bool> HandleEncounter(PK8? pk, CancellationToken token, bool isLair = false, bool canStop = true)
         {
             if (pk == null)
                 return false;
@@ -90,6 +91,8 @@ namespace ShinyForge.EncounterBot
 
             if (!StopConditionSettings.EncounterFound(pk, DesiredMinIVs, DesiredMaxIVs, Hub.Config.StopConditions, WantedNatures, UnwantedMarks))
                 return false;
+            if (!canStop)
+                return true;
 
             if (Hub.Config.StopConditions.CaptureVideoClip && !isLair)
             {

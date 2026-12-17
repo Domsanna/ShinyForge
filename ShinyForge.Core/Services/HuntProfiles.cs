@@ -478,6 +478,10 @@ public static class HuntProfiles
             }
             catch (Exception e) { AppPaths.Log("Hunt profile encounters: " + e.Message); }
         }
+        // a Switch game hunted by ShinyForge's encounter bot: its encounters (Max Lair: its adventures)
+        if (p.Game is { IsSwitch: true } bot)
+            try { n += BotEncounterTally.Count(bot.Id, p.Covers); }
+            catch (Exception e) { AppPaths.Log("Hunt profile encounters (encounter bot): " + e.Message); }
         // a Switch game hunted by Pokémon Automation: its programs' own counters (encounters, resets, eggs...)
         if (p.Game is { IsSwitch: true } sw)
             try { n += (int)Math.Min(int.MaxValue, PaCount(sw, p.Covers)); }
