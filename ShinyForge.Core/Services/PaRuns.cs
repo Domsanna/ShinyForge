@@ -13,6 +13,8 @@ public sealed class PaRun
     public DateTime? Ended { get; set; }
     /// <summary>The program's own counters from its last "Current Stats:" line, in its order ("Encounters" → 1234).</summary>
     public List<(string Name, long Value)> Stats { get; set; } = new();
+    /// <summary>The Pokémon the program says it's hatching ("Hatched species: Gible"), or "" when it doesn't say.</summary>
+    public string Species { get; set; } = "";
 
     public Game? Game => PokemonAutomation.GameFor(Program);
     /// <summary>"EggHatcher" → "Egg Hatcher".</summary>
@@ -20,7 +22,7 @@ public sealed class PaRun
 
     /// <summary>The number that counts tries (encounters, resets, eggs...), or 0 when the program reports none.</summary>
     public long Count => PaRuns.CountOf(Stats);
-    public string StatsText => string.Join(", ", Stats.Where(s => s.Value > 0 || s.Name == PaRuns.CountName(Stats)).Select(s => $"{s.Name} {s.Value:N0}"));
+    public string StatsText => (Species.Length > 0 ? Species + ": " : "") + string.Join(", ", Stats.Where(s => s.Value > 0 || s.Name == PaRuns.CountName(Stats)).Select(s => $"{s.Name} {s.Value:N0}"));
 }
 
 /// <summary>
@@ -69,8 +71,19 @@ public static class PaRuns
         {
             string? exe;
             try { exe = proc.MainModule?.FileName; } catch { continue; }
-            if (exe != null) yield return Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
+            if (exe != null && LogFor(exe) is { } log) yield return log;
         }
+    }
+
+    /// <summary>
+    /// The log of a running SerialPrograms.exe: PA writes it in its current folder - the release folder when started from there
+    /// (its usual shortcut), Binaries64 (next to the exe) when started from that folder. The newer of the two is the live one.
+    /// </summary>
+    public static string? LogFor(string exe)
+    {
+        var dir = Path.GetDirectoryName(exe)!;
+        return new[] { Path.Combine(dir, "SerialPrograms.log"), Path.Combine(Path.GetDirectoryName(dir) ?? dir, "SerialPrograms.log") }
+            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
     }
 
     /// <summary>Every program run seen in the followed logs (newest last).</summary>
@@ -137,6 +150,14 @@ public static class PaRuns
                 if (StatPair.Match(part) is { Success: true } p && long.TryParse(p.Groups["v"].Value.Replace(",", ""), out var v))
                     stats.Add((p.Groups["n"].Value.Trim(), v));
             if (stats.Count > 0) open.Stats = stats;
+        }
+        else if (open != null && (i = line.IndexOf("Hatched species: ", StringComparison.Ordinal)) >= 0)
+        {
+            // ShinyForge's Shiny Egg Loop: "Hatched species: Gible (gible)"
+            var name = line[(i + 17)..];
+            var paren = name.IndexOf(" (", StringComparison.Ordinal);
+            name = (paren < 0 ? name : name[..paren]).Trim();
+            if (name.Length > 0) open.Species = name;
         }
         else if (open != null && line.Contains("Program State: STOPPED", StringComparison.Ordinal))
             open.Ended = at;

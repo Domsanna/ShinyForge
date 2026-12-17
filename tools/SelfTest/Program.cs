@@ -3792,6 +3792,29 @@ if (tests.Contains("multitask"))
     var bdId = runs[1].Game!.Id;
     Check(PaRuns.CountFor(runs[1].Game!, t => t >= new DateTime(2026, 12, 16, 9, 0, 0)) == 1244, $"PA: a hunt counts its runs' tries ({PaRuns.CountFor(runs[1].Game!, _ => true)})");
     Check(PaRuns.CountFor(runs[1].Game!, t => t >= new DateTime(2026, 12, 16, 10, 4, 0)) == 4, "PA: ... only the runs in the hunt's time");
+    // PA's log: in its current folder (the release folder, or Binaries64 next to the exe) - the newer one is live
+    {
+        var rel = Path.Combine(Path.GetTempPath(), "sf-pa-logdir");
+        var bin = Path.Combine(rel, "Binaries64");
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(rel, "SerialPrograms.log"), "release");
+        Check(PaRuns.LogFor(Path.Combine(bin, "SerialPrograms.exe")) == Path.Combine(rel, "SerialPrograms.log"),
+              "PA: the log in the release folder is found (PA started from there)");
+        Thread.Sleep(50);
+        File.WriteAllText(Path.Combine(bin, "SerialPrograms.log"), "bin");
+        Check(PaRuns.LogFor(Path.Combine(bin, "SerialPrograms.exe")) == Path.Combine(bin, "SerialPrograms.log"),
+              "PA: ... and the newer one next to the exe when PA was started from Binaries64");
+        Directory.Delete(rel, true);
+    }
+    // the Shiny Egg Loop names what it hatches
+    Thread.Sleep(3100);
+    File.AppendAllText(paLog,
+        "I2026-12-16 10:20:00.000000 - [Program]: <b>Starting Program: PokemonBDSP:ShinyEggLoop</b>\n" +
+        "I2026-12-16 10:20:00.100000 - [Program]: Current Stats: Rounds: 1 - Fetch Attempts: 9 - Eggs Fetched: 7 - Eggs Hatched: 2 - Released: 0 - Shinies: 0\n" +
+        "I2026-12-16 10:21:00.000000 - [Program]: Hatched species: Gible (gible)\n");
+    var eggLoop = PaRuns.Running().SingleOrDefault();
+    Check(eggLoop is { Species: "Gible", Count: 2 } && eggLoop.StatsText.StartsWith("Gible: "),
+          $"PA: the Shiny Egg Loop's hatched species and egg count are read ({eggLoop?.Species}, {eggLoop?.Count}, {eggLoop?.StatsText})");
     // a new log (PA restarted): read from the start again
     File.WriteAllText(paLog, "2026-12-16 11:00:00.000000 - [Program]: <b>Starting Program: PokemonSV:ShinyHuntAreaZeroPlatform</b>\n");
     Thread.Sleep(3100);
@@ -3837,6 +3860,21 @@ if (tests.Contains("huntprofiles"))
               "making a FireRed hunt active pauses the LeafGreen one (same Python hunter)");
         var c = HuntProfiles.Create("Shiny Pikachu", GameCatalog.Get("3ds_x"), "", activate: true);
         Check(HuntProfiles.Get(b.Id)!.State == HuntState.Active, "a hunt on another console doesn't pause it");
+        {
+            var keepSpecies = HuntProfiles.PaSpecies;
+            var sp = GameCatalog.Get("sw_sp");
+            var eggs = HuntProfiles.Create("Shiny hunt (Shining Pearl)", sp, "", activate: true);
+            HuntProfiles.PaSpecies = () => new[] { (GameCatalog.Get("sw_bd"), DateTime.Now, "Gible") };
+            HuntProfiles.CheckPaSpecies();
+            var named = HuntProfiles.Get(eggs.Id)!;
+            Check(named.Target == "Gible" && named.Name.StartsWith("Gible hunt"),
+                  $"PA: the species the Shiny Egg Loop names becomes the hunt's target ({named.Target}, {named.Name})");
+            HuntProfiles.PaSpecies = () => new[] { (GameCatalog.Get("sw_bd"), DateTime.Now, "Riolu") };
+            HuntProfiles.CheckPaSpecies();
+            Check(HuntProfiles.Get(eggs.Id)!.Target == "Gible", "PA: ... a target already set isn't changed");
+            HuntProfiles.PaSpecies = keepSpecies;
+            HuntProfiles.Delete(eggs.Id);
+        }
         HuntProfiles.Tick(_ => true);
         Thread.Sleep(1500);
         HuntProfiles.Tick(g => g.Id == fr.Id);

@@ -160,6 +160,18 @@ namespace ShinyForge.EncounterBot
                         await SwitchConnection.WriteBytesMainAsync(BitConverter.GetBytes(standardDemage), demageOutputOffset, token).ConfigureAwait(false);
                 }
 
+                if (!lost && raidCount == 1)
+                {
+                    // no raid was fought this time: the result list on screen is the last adventure's (the bot was started
+                    // again on it) - reading it again would report the same Pokémon twice
+                    Log("The results on screen are from an earlier adventure - not counted again. Leaving them...");
+                    await Click(B, 1_000, token).ConfigureAwait(false);
+                    while (!await IsOnOverworld(Hub.Config, token).ConfigureAwait(false))
+                        await Click(A, 1_000, token).ConfigureAwait(false);
+                    Log("Back to overworld. Restarting the routine...");
+                    continue;
+                }
+
                 if (!lost)
                 {
                     //Check for shinies, check all the StopConditions for the Legendary
@@ -188,6 +200,8 @@ namespace ShinyForge.EncounterBot
 
                         if (pk != null && stopConditions_match)
                         {
+                            // now the catch screen has shown it: ShinyForge's clip, notification and hunt
+                            OnFound(pk, null);
                             Log($"Found match in result n. {selection}: {(Species)pk.Species}");
                             return;
                         }

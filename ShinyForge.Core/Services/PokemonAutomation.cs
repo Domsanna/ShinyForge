@@ -114,7 +114,7 @@ public static class PokemonAutomation
             string? exe;
             try { exe = proc.MainModule?.FileName; } catch { continue; }
             if (exe == null) continue;
-            var log = Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
+            if (PaRuns.LogFor(exe) is not { } log) continue;
             if (ProgramRunning(log) is { } program && GameFor(program) is { } g) return g;
         }
         return null;
@@ -156,8 +156,7 @@ public static class PokemonAutomation
                 string? exe;
                 try { exe = proc.MainModule?.FileName; } catch { continue; }
                 if (exe == null) continue;
-                var log = Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
-                if (!File.Exists(log)) continue;
+                if (PaRuns.LogFor(exe) is not { } log) continue;
                 string tail;
                 using (var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {

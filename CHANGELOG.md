@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.1
+
+### Added
+- **The Pokémon an egg hunt hatches is recognised.** Pokémon Automation's Shiny Egg Loop (the copy ShinyForge sets up) writes the name of what hatches into its log; ShinyForge names the Brilliant Diamond / Shining Pearl hunt after it when the hunt has no target yet, shows it in Running now and records it when the hunt finishes with a shiny.
+
+### Fixed
+- **Dynamax Adventure shiny clips show the shiny.** The encounter bot reads an adventure's results before the game shows them, so the clip was saved about 20 seconds too early. The shiny is now announced (clip, notification, hunt finished) once the catch screen shows it.
+- **No second "find" when the Dynamax Adventure bot is started again** on an adventure's result list: those results were counted again (a second clip and a hunt finished after 50 seconds). They're left alone now.
+- Pokémon Automation's log is found when PA is started from its Binaries64 folder too (its counts, shinies and Running now).
+
 ## 3.3.0
 
 ### Added

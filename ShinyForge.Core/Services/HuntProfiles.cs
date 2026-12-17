@@ -339,6 +339,25 @@ public static class HuntProfiles
     /// <summary>Tries Pokémon Automation counted for a game in a hunt's time - replaceable for the self-test.</summary>
     public static Func<Game, Func<DateTime, bool>, long> PaCount = PaRuns.CountFor;
     private static DateTime _paShinySeen;
+    /// <summary>The Pokémon a running Pokémon Automation program names (its game, the species) - replaceable for the self-test.</summary>
+    public static Func<IEnumerable<(Game Game, DateTime Started, string Species)>> PaSpecies = () =>
+        PaRuns.Running().Where(r => r.Game != null && r.Species.Length > 0).Select(r => (r.Game!, r.Started, r.Species));
+
+    /// <summary>A Pokémon Automation program named what it hatches: the game's active hunt without a target gets it.</summary>
+    public static void CheckPaSpecies()
+    {
+        foreach (var (game, started, species) in PaSpecies().ToList())
+        {
+            if (ActiveFor(game) is not { } p || p.Target.Length > 0) continue;
+            Change(l =>
+            {
+                if (l.FirstOrDefault(x => x.Id == p.Id) is not { } x) return;
+                x.Target = species;
+                if (x.Name.StartsWith("Shiny hunt (", StringComparison.Ordinal)) x.Name = $"{species} hunt ({x.Game?.Title ?? x.GameId})";
+            });
+            AppPaths.Log($"Hunt '{p.Name}' now hunts {species} (Pokémon Automation's log names it)");
+        }
+    }
 
     /// <summary>Pokémon Automation just reported a shiny (its game and the event, "Shiny Hatch"...).</summary>
     public static event Action<Game, string>? PaShinyFound;
@@ -360,8 +379,9 @@ public static class HuntProfiles
         if (!first || (DateTime.Now - shiny.At).TotalMinutes < 1) PaShinyFound?.Invoke(shiny.Game, shiny.What);
         var p = ActiveFor(shiny.Game);
         if (p == null || p.Started is { } st && shiny.At < st) return null;
-        // the program doesn't name the Pokémon: it's the hunt's target (or "a shiny")
-        Finish(p.Id, p.Target.Length > 0 ? p.Target : "Shiny");
+        // most programs don't name the Pokémon: it's the hunt's target, or what the Shiny Egg Loop said it hatches (or "a shiny")
+        var named = PaSpecies().Where(x => BotGroup(x.Game) == BotGroup(shiny.Game)).Select(x => x.Species).LastOrDefault();
+        Finish(p.Id, p.Target.Length > 0 ? p.Target : named ?? "Shiny");
         AppPaths.Log($"Hunt '{p.Name}' finished: Pokémon Automation reported \"{shiny.What}\" at {shiny.At:HH:mm:ss} after {Format(p.Time)}");
         var done = Get(p.Id);
         if (done != null) AutoFinished?.Invoke(done);
@@ -371,7 +391,10 @@ public static class HuntProfiles
     public static void Tick(Func<Game, bool> isHunting, Func<IEnumerable<Game>>? autoDetect = null)
     {
         if (autoDetect != null)
+        {
+            try { CheckPaSpecies(); } catch (Exception e) { AppPaths.Log("Hunt profile (Pokémon Automation species): " + e.Message); }
             try { CheckPaShiny(); } catch (Exception e) { AppPaths.Log("Hunt profile (Pokémon Automation shiny): " + e.Message); }
+        }
         if (autoDetect != null)
             foreach (var g in autoDetect().ToList())
                 if (AutoStart(g) is { } started) AutoStarted?.Invoke(started);

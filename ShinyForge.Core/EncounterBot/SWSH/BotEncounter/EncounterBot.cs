@@ -97,7 +97,10 @@ namespace ShinyForge.EncounterBot
                 await PressAndHold(CAPTURE, 2_000, 0, token).ConfigureAwait(false);
             }
 
-            OnFound(pk, null);
+            // a Dynamax Adventure reads its results before the game shows them: the lair bot says it's found
+            // once the catch screen shows the Pokémon, so the shiny clip has it in
+            if (!isLair)
+                OnFound(pk, null);
 
             var msg = $"Result found!\n{print}\nStopping routine execution; restart the bot to search again.";
 
