@@ -131,9 +131,12 @@ public static class PokemonAutomation
             tail = new StreamReader(fs).ReadToEnd();
         }
         var state = tail.LastIndexOf("Program State: ", StringComparison.Ordinal);
-        if (state < 0 || !tail.AsSpan(state + 15).StartsWith("RUNNING")) return null;
+        // a long run (an egg loop for hours) wrote its state and start far back: the run tracker that follows the whole log knows it
+        if (state < 0) return ProgramAt(DateTime.Now);
+        if (!tail.AsSpan(state + 15).StartsWith("RUNNING")) return null;
         var start = tail.LastIndexOf("Starting Program: ", StringComparison.Ordinal);
-        if (start < 0) return null;
+        // a long run (an egg loop for hours) has its start far back: the run tracker that follows the whole log knows it
+        if (start < 0) return ProgramAt(DateTime.Now);
         var end = tail.IndexOfAny(new[] { '<', '\r', '\n' }, start + 18);
         return tail[(start + 18)..(end < 0 ? tail.Length : end)].Trim();
     }
@@ -163,7 +166,7 @@ public static class PokemonAutomation
                     fs.Seek(Math.Max(0, fs.Length - 512 * 1024), SeekOrigin.Begin);
                     tail = new StreamReader(fs).ReadToEnd();
                 }
-                if (ShinyIn(tail) is { } s && GameFor(s.Program) is { } g && (found == null || s.At > found.Value.Item1)) found = (s.At, g, s.What);
+                if (ShinyIn(tail, ProgramAt) is { } s && GameFor(s.Program) is { } g && (found == null || s.At > found.Value.Item1)) found = (s.At, g, s.What);
             }
         }
         catch { }
@@ -178,7 +181,7 @@ public static class PokemonAutomation
         System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>The last shiny notification event in a piece of a Pokémon Automation log: when, its label and the program.</summary>
-    public static (DateTime At, string What, string Program)? ShinyIn(string log)
+    public static (DateTime At, string What, string Program)? ShinyIn(string log, Func<DateTime, string?>? programAt = null)
     {
         (DateTime, string, string)? last = null;
         foreach (System.Text.RegularExpressions.Match m in ShinyLine.Matches(log))
@@ -189,12 +192,21 @@ public static class PokemonAutomation
             if (flat.Contains("nonshiny", StringComparison.OrdinalIgnoreCase) || flat.Contains("notshiny", StringComparison.OrdinalIgnoreCase)) continue;
             if (!DateTime.TryParse(m.Groups["t"].Value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)) continue;
             var start = log.LastIndexOf("Starting Program: ", m.Index, StringComparison.Ordinal);
-            if (start < 0) continue;
+            if (start < 0)
+            {
+                // the run started before this piece of the log: the run tracker says which program it was
+                if (programAt?.Invoke(at) is { } program) last = (at, label, program);
+                continue;
+            }
             var end = log.IndexOfAny(new[] { '<', '\r', '\n' }, start + 18);
             last = (at, label, log[(start + 18)..(end < 0 ? log.Length : end)].Trim());
         }
         return last;
     }
+
+    /// <summary>The program Pokémon Automation was running at a time (from the run tracker, which reads the whole log), or null.</summary>
+    public static string? ProgramAt(DateTime at) =>
+        PaRuns.All().LastOrDefault(r => r.Started <= at && (r.Ended == null || r.Ended >= at))?.Program;
 
     /// <summary>The ShinyForge game a program is for ("PokemonSV:..." → Scarlet or Violet), or null (HOME, Switch system programs...).</summary>
     public static Game? GameFor(string program)

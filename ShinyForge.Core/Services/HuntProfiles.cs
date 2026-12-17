@@ -97,8 +97,22 @@ public static class HuntProfiles
         Changed?.Invoke();
     }
 
-    /// <summary>Which bot a game's hunt runs on: one active hunt per bot (FireRed and LeafGreen share the Python hunter).</summary>
+    /// <summary>
+    /// Which hunts can't run at the same time: one active hunt per group. A pair of versions shares one (FireRed and LeafGreen share
+    /// the Python hunter; Sword/Shield, Brilliant Diamond/Shining Pearl, Let's Go Pikachu/Eevee are one game each). Different games
+    /// are hunted side by side (Sword on one Switch with the encounter bot, Brilliant Diamond on another with Pokémon Automation).
+    /// </summary>
     public static string BotGroup(Game? g) => g == null ? "" : g.Bot switch
+    {
+        BotKind.FrlgSwitch => "python",
+        BotKind.SysBotLGPE => "lgpe",
+        BotKind.SysBotSWSH => "swsh",
+        BotKind.SysBotBDSP => "bdsp",
+        _ => g.Id,
+    };
+
+    /// <summary>The bot program a game is hunted with ("python", "sysbot" - SysBot.exe), the key of LastHuntGames.</summary>
+    public static string BotKey(Game? g) => g == null ? "" : g.Bot switch
     {
         BotKind.FrlgSwitch => "python",
         BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => "sysbot",
@@ -243,7 +257,7 @@ public static class HuntProfiles
     public static void NoteHuntStarted(Game game)
     {
         var s = AppSettings.Current;
-        s.LastHuntGames[BotGroup(game)] = game.Id;
+        s.LastHuntGames[BotKey(game)] = game.Id;
         s.Save();
     }
 

@@ -114,9 +114,28 @@ public static class PaRuns
     private static void Follow(string log)
     {
         if (!File.Exists(log)) return;
-        if (!Logs.TryGetValue(log, out var st)) Logs[log] = st = new LogState();
+        if (!Logs.TryGetValue(log, out var st))
+        {
+            Logs[log] = st = new LogState();
+            ReadEarlierLogs(log, st);
+        }
         using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        if (fs.Length < st.Position) { st.Position = 0; st.Partial = ""; st.Runs.Clear(); }   // a new log (PA restarted)
+        if (fs.Length < st.Position)
+        {
+            // PA starts a new log every ~50 MB and renames the full one SerialPrograms-<date>-<time>.log: the program keeps running,
+            // so the rest of the old file is read and the runs are kept. Any other smaller log is PA started again.
+            if (RolledOver(log, st.Position) is { } old)
+            {
+                using (var ofs = new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    ofs.Seek(st.Position, SeekOrigin.Begin);
+                    foreach (var raw in (st.Partial + new StreamReader(ofs).ReadToEnd()).Split('\n'))
+                        Read(st, raw.TrimEnd('\r'));
+                }
+                st.Position = 0; st.Partial = "";
+            }
+            else { st.Position = 0; st.Partial = ""; st.Runs.Clear(); }   // a new log (PA restarted)
+        }
         if (fs.Length == st.Position) return;
         fs.Seek(st.Position, SeekOrigin.Begin);
         var text = st.Partial + new StreamReader(fs).ReadToEnd();
@@ -126,6 +145,60 @@ public static class PaRuns
         if (lastBreak < 0) return;
         foreach (var raw in text[..lastBreak].Split('\n'))
             Read(st, raw.TrimEnd('\r'));
+    }
+
+    /// <summary>
+    /// Started after PA began a new log (it does every ~50 MB): the program running may have started in an earlier, renamed one
+    /// (SerialPrograms-&lt;date&gt;-&lt;time&gt;.log). Those are read back to the last "Starting Program" so the run is known.
+    /// </summary>
+    private static void ReadEarlierLogs(string log, LogState st)
+    {
+        try
+        {
+            if (FileHas(log, "Starting Program: ")) return;
+            var dir = Path.GetDirectoryName(log)!;
+            var chain = new List<string>();
+            var after = File.GetCreationTimeUtc(log);
+            foreach (var f in Directory.GetFiles(dir, Path.GetFileNameWithoutExtension(log) + "-*.log").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal))
+            {
+                var info = new FileInfo(f);
+                if ((after - info.LastWriteTimeUtc).TotalMinutes > 10 || chain.Count >= 30) break;   // not right before the next one: PA wasn't running across it
+                chain.Add(f);
+                if (FileHas(f, "Starting Program: ")) break;
+                after = info.CreationTimeUtc < info.LastWriteTimeUtc ? info.CreationTimeUtc : info.LastWriteTimeUtc.AddHours(-12);
+            }
+            if (chain.Count == 0 || !FileHas(chain[^1], "Starting Program: ")) return;
+            chain.Reverse();
+            foreach (var f in chain)
+            {
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var r = new StreamReader(fs);
+                while (r.ReadLine() is { } line) Read(st, line);
+            }
+        }
+        catch (Exception e) { AppPaths.Log("Pokémon Automation log (earlier files): " + e.Message); }
+    }
+
+    private static bool FileHas(string file, string text)
+    {
+        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var r = new StreamReader(fs);
+        while (r.ReadLine() is { } line) if (line.Contains(text, StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>The full log PA just renamed when it started a new one (same folder, written lately, at least as long as was read), or null.</summary>
+    private static string? RolledOver(string log, long read)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(log)!;
+            return Directory.GetFiles(dir, Path.GetFileNameWithoutExtension(log) + "-*.log")
+                .Select(f => new FileInfo(f))
+                .Where(f => f.Length >= read && (DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes < 30)
+                .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
+        }
+        catch { return null; }
     }
 
     /// <summary>One log line.</summary>

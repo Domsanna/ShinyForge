@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.2
+
+### Fixed
+- **Hunts of different games no longer get mixed up.** Sword/Shield, Brilliant Diamond/Shining Pearl and Let's Go were one "bot" for hunt profiles, so only one of their hunts could be active: a Sword hunt (encounter bot) and a Brilliant Diamond hunt (Pokémon Automation on another Switch) kept pausing each other, a shiny from Sword could finish the Brilliant Diamond hunt, and Pokémon Automation's hatched species could name the Sword hunt. Each game pair now has its own active hunt.
+- **Long Pokémon Automation runs are followed to the end.** ShinyForge read only the last 512 KB of PA's log to see which program runs and which game a shiny is from; a run of a few hours (an egg loop) writes more than that, so the run looked stopped and a shiny would have been missed (no clip, no notification, the hunt not finished). The whole run is known now - also across the new log file PA starts every ~50 MB (it was taken for PA starting again, so the run was forgotten), and when ShinyForge is opened after one.
+
 ## 3.3.1
 
 ### Added

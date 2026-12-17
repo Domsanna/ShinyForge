@@ -3806,6 +3806,49 @@ if (tests.Contains("multitask"))
               "PA: ... and the newer one next to the exe when PA was started from Binaries64");
         Directory.Delete(rel, true);
     }
+    // a run for hours: its "Starting Program" line is far back, out of the piece of the log read for the shiny / the running program
+    {
+        var longLog = Path.Combine(Path.GetTempPath(), "sf-pa-long.log");
+        var sb = new System.Text.StringBuilder("I2026-12-17 09:46:05.339336 - [Program]: <b>Starting Program: PokemonBDSP:ShinyEggLoop</b>\n");
+        for (var i = 0; i < 20000; i++) sb.Append("I2026-12-17 09:47:00.000000 - [Console 0]: issue_left_joystick(): (-1.000,1.000), delay = 40ms, hold = 40ms\n");
+        sb.Append("I2026-12-17 20:00:00.000000 - [Program]: EventNotification(Shiny Hatch): Sending notification.\n");
+        // (no "Program State" line near the end either: it's written once, when the run starts)
+        File.WriteAllText(longLog, sb.ToString());
+        var keepLogs2 = PaRuns.LogFiles;
+        PaRuns.LogFiles = () => new[] { longLog };
+        PaRuns.Reset();
+        var tail = File.ReadAllText(longLog)[^(512 * 1024)..];
+        var hatch = PokemonAutomation.ShinyIn(tail, PokemonAutomation.ProgramAt);
+        Check(hatch is { What: "Shiny Hatch", Program: "PokemonBDSP:ShinyEggLoop" },
+              $"PA: a shiny hours into a run is still seen, its program from the run tracker ({hatch?.Program})");
+        Check(PokemonAutomation.ProgramRunning(longLog) == "PokemonBDSP:ShinyEggLoop", "PA: ... and the program is still known to be running");
+        File.AppendAllText(longLog, "I2026-12-17 20:05:00.000000 - [Program]: Program State: STOPPED\n");
+        Thread.Sleep(3100);
+        Check(PokemonAutomation.ProgramRunning(longLog) == null, "PA: ... and seen stopped when it stops");
+        // PA starts a new log at ~50 MB and renames the full one: the run goes on in the new file
+        PaRuns.Reset();
+        File.WriteAllText(longLog, "I2026-12-17 09:46:05.339336 - [Program]: <b>Starting Program: PokemonBDSP:ShinyEggLoop</b>\nI2026-12-17 09:46:05.4 - [Program]: Program State: RUNNING\n" +
+                                   new string('x', 2000) + "\n");
+        Check(PaRuns.Running().FirstOrDefault()?.Program == "PokemonBDSP:ShinyEggLoop", "PA rollover: the run is followed");
+        var rolled = Path.Combine(Path.GetDirectoryName(longLog)!, "sf-pa-long-20261217-112439060477.log");
+        File.Move(longLog, rolled, true);
+        File.AppendAllText(rolled, "I2026-12-17 11:24:38.000000 - [Program]: Round 1 - fetching eggs.\n");
+        File.WriteAllText(longLog, "I2026-12-17 11:24:39.059885 - [Console 0]: issue_left_joystick(): (0.000,-1.000), delay = 40ms\n");
+        Thread.Sleep(3100);
+        Check(PaRuns.Running().FirstOrDefault()?.Program == "PokemonBDSP:ShinyEggLoop" && PokemonAutomation.ProgramRunning(longLog) == "PokemonBDSP:ShinyEggLoop",
+              "PA rollover: a new log file (the old one renamed) doesn't end the run");
+        // ShinyForge started after the rollover: the run's start is in the renamed log
+        PaRuns.Reset();
+        Thread.Sleep(10);
+        Check(PaRuns.Running().FirstOrDefault()?.Program == "PokemonBDSP:ShinyEggLoop", "PA rollover: started after it, the run is found in the renamed log");
+        File.Delete(rolled);
+        File.WriteAllText(longLog, "I2026-12-17 12:00:00.000000 - [Global]: PA started\n");
+        Thread.Sleep(3100);
+        Check(PaRuns.Running().Count == 0, "PA rollover: ... but PA started again (no renamed log) does");
+        PaRuns.LogFiles = keepLogs2;
+        PaRuns.Reset();
+        File.Delete(longLog);
+    }
     // the Shiny Egg Loop names what it hatches
     Thread.Sleep(3100);
     File.AppendAllText(paLog,
@@ -3860,6 +3903,27 @@ if (tests.Contains("huntprofiles"))
               "making a FireRed hunt active pauses the LeafGreen one (same Python hunter)");
         var c = HuntProfiles.Create("Shiny Pikachu", GameCatalog.Get("3ds_x"), "", activate: true);
         Check(HuntProfiles.Get(b.Id)!.State == HuntState.Active, "a hunt on another console doesn't pause it");
+        {
+            // Sword (encounter bot on one Switch) and Brilliant Diamond (Pokémon Automation on another) run side by side
+            var sword = HuntProfiles.Create("Shiny hunt (Sword)", GameCatalog.Get("sw_sword"), "", activate: true);
+            var bdHunt = HuntProfiles.Create("Shiny hunt (Brilliant Diamond)", GameCatalog.Get("sw_bd"), "", activate: true);
+            Check(HuntProfiles.Get(sword.Id)!.State == HuntState.Active && HuntProfiles.Get(bdHunt.Id)!.State == HuntState.Active,
+                  "a Brilliant Diamond hunt doesn't pause a Sword hunt (different games, side by side)");
+            var shield = HuntProfiles.Create("Shiny hunt (Shield)", GameCatalog.Get("sw_shield"), "", activate: true);
+            Check(HuntProfiles.Get(sword.Id)!.State == HuntState.Paused, "... but a Shield hunt pauses the Sword one (one game pair)");
+            HuntProfiles.Activate(sword.Id);
+            var found = HuntProfiles.OnFound(HuntProfiles.BotGroup(GameCatalog.Get("sw_sword")), "Tsareena", true);
+            Check(found?.Id == sword.Id && HuntProfiles.Get(bdHunt.Id)!.State == HuntState.Active,
+                  $"a Sword shiny finishes the Sword hunt, not the Brilliant Diamond one ({found?.Name})");
+            var keepSpecies = HuntProfiles.PaSpecies;
+            HuntProfiles.PaSpecies = () => new[] { (GameCatalog.Get("sw_bd"), DateTime.Now, "Bulbasaur") };
+            var sword2 = HuntProfiles.Create("Shiny hunt (Sword)", GameCatalog.Get("sw_sword"), "", activate: true);
+            HuntProfiles.CheckPaSpecies();
+            Check(HuntProfiles.Get(bdHunt.Id)!.Target == "Bulbasaur" && HuntProfiles.Get(sword2.Id)!.Target == "",
+                  "PA's Brilliant Diamond species names the Brilliant Diamond hunt, not the Sword one");
+            HuntProfiles.PaSpecies = keepSpecies;
+            foreach (var x in new[] { sword, bdHunt, shield, sword2 }) HuntProfiles.Delete(x.Id);
+        }
         {
             var keepSpecies = HuntProfiles.PaSpecies;
             var sp = GameCatalog.Get("sw_sp");
