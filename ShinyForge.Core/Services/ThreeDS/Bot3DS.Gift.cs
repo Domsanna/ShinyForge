@@ -136,6 +136,8 @@ public sealed partial class Bot3DS
             tries++;
             _lastKey = Key(pk);
             _seen.Add(_lastKey);
+            // a shiny: open its summary first, so the shiny clip (saved when the find is reported) shows it's shiny
+            if (pk.IsShiny && Game!.ShinyForgeId is "3ds_usun" or "3ds_umoon") ShowGiftSummary(pk, token);
             if (HandleEncounter(pk))
             {
                 _input!.ReleaseAll();
@@ -148,6 +150,34 @@ public sealed partial class Bot3DS
             Thread.Sleep(_o.ResetWaitMs);
         }
         _input?.ReleaseAll();
+    }
+
+    // party screen (bottom screen, 320 x 240): slots 1 3 5 on the left, 2 4 6 on the right, a little lower
+    private static readonly (int X, int Y)[] PartySlots = [(85, 40), (245, 55), (85, 100), (245, 110), (85, 158), (245, 172)];
+
+    /// <summary>
+    /// Ultra Sun / Ultra Moon: from the end of the delivery talk to the gift's summary page, where the Pokémon shows in its
+    /// shiny colours with the shiny star. Worked out on a real Ultra Moon: B finishes the talk, X opens the menu on the page
+    /// used last; Left three times always ends on the first page (Left from page 2's left column turns back to page 1;
+    /// on page 1 it only moves the cursor), where POKÉMON is tapped (the page arrows don't answer touch). Tapping the
+    /// Pokémon opens its options with the cursor on Summary. Nothing here saves; the game is left on the summary.
+    /// </summary>
+    public void ShowGiftSummary(PKM gift, CancellationToken token)
+    {
+        try
+        {
+            Say("Shiny! Opening its summary so the shiny clip shows it...");
+            for (int i = 0; i < 7 && !token.IsCancellationRequested; i++) _input!.Press(N3DSButton.B, 120, 300);  // the rest of the talk
+            Thread.Sleep(3000);                                                                                       // the deliveryman walks off
+            _input!.Press(N3DSButton.X, 250, 1500);
+            for (int i = 0; i < 3; i++) _input.Press(N3DSButton.Left, 120, 400);
+            _input.Touch(90, 52); Thread.Sleep(2500);                                                                 // POKÉMON
+            var slot = Math.Max(0, ReadLiveParty().FindIndex(p => Key(p) == Key(gift)));
+            _input.Touch(PartySlots[Math.Min(slot, 5)].X, PartySlots[Math.Min(slot, 5)].Y); Thread.Sleep(1500);
+            _input.Press(N3DSButton.A, 120, 2500);                                                                   // Summary
+            Thread.Sleep(3000);
+        }
+        catch (IOException e) when (Refused(e)) { }
     }
 
     /// <summary>Presses A (through the title screen after a reset, then the deliveryman's talk) until a new gift Pokémon is in

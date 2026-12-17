@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.2.2
+
+### Changed
+- **A shiny Partner Cap Pikachu is shown in its summary before the shiny clip is saved.** When the gift is shiny, the bot finishes the deliveryman's talk, opens the menu, POKÉMON and the Pikachu's summary page, so the clip shows it in its shiny colours with the star (it used to end on "You received Pikachu!"). Nothing is saved; save the game yourself as before.
+
 ## 3.2.1
 
 ### Added
