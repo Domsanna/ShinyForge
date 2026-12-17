@@ -175,7 +175,7 @@ public static class PokemonAutomation
     private static (DateTime At, (DateTime, Game, string)? Found) _shiny;
 
     private static readonly System.Text.RegularExpressions.Regex ShinyLine = new(
-        @"^\w(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\S* - \[[^\]]*\]: EventNotification\((?<l>[^)]*)\)",
+        @"^[A-Z]?(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\S* - \[[^\]]*\]: EventNotification\((?<l>[^)]*)\)",   // 0.71.6 lines start with the date, others with a level letter
         System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>The last shiny notification event in a piece of a Pokémon Automation log: when, its label and the program.</summary>

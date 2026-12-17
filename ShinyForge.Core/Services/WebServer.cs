@@ -25,6 +25,14 @@ public static class WebServer
     /// <summary>Remote actions the open game page/hunt registers ("start", "pause", "resume", "stop" + a status line).</summary>
     public static Func<string, string>? RemoteAction { get; set; }
     public static Func<string>? RemoteStatus { get; set; }
+
+    /// <summary>A hunt ended: its remote actions go - unless another hunt has taken the remote since (several hunts run at once).</summary>
+    public static void ReleaseRemote(Func<string, string> action)
+    {
+        if (RemoteAction != action) return;
+        RemoteAction = null;
+        RemoteStatus = null;
+    }
     /// <summary>A running SOS chain (the SOS hunt window sets it): its numbers for the overlay and the phone remote, or null.</summary>
     public static Func<SosLiveInfo?>? SosLive { get; set; }
 
@@ -188,6 +196,23 @@ public static class WebServer
                     if (jpg != null) await Send(stream, "image/jpeg", jpg);
                     else await Send(stream, "text/plain", "no screenshot (Switch not reachable)", 503);
                     break;
+                case "/api/running" when s.RemoteEnabled && PinOk():
+                    await Send(stream, "application/json", RunningJson()); break;
+                case "/api/stoppart" when s.RemoteEnabled && PinOk():
+                {
+                    // the part is named, not numbered: the list may have changed since the phone showed it
+                    var name = q["name"] ?? "";
+                    var part = RunningParts.Find().FirstOrDefault(p => p.Name == name);
+                    string answer;
+                    if (part == null) answer = "That isn't running any more.";
+                    else
+                    {
+                        Task.Run(() => { try { part.Stop(); } catch (Exception e) { AppPaths.Log($"Remote stop of {name}: {e.Message}"); } });
+                        answer = "Stopping " + part.Name + ".";
+                    }
+                    AppPaths.Log($"Remote stop '{name}' from {remote}: {answer}");
+                    await Send(stream, "application/json", JsonSerializer.Serialize(new { result = answer })); break;
+                }
                 case "/api/action" when s.RemoteEnabled && PinOk():
                     var what = q["do"] ?? "";
                     var result = RemoteAction?.Invoke(what) ?? HuntService.RemoteAction(what);
@@ -222,6 +247,19 @@ public static class WebServer
             sprite,
             phaseTime = st.PhaseStart is { } ps ? $"{(int)(DateTime.Now - ps).TotalHours}h {(DateTime.Now - ps).Minutes:00}m" : "",
         });
+    }
+
+    /// <summary>Everything running, for the phone remote's list: ShinyForge's own parts (stoppable) and Pokémon Automation runs.</summary>
+    private static string RunningJson()
+    {
+        var parts = RunningParts.Find().Select(p => new { name = p.Name, stop = true }).ToList();
+        try
+        {
+            foreach (var r in PaRuns.Running())
+                parts.Add(new { name = "Pokémon Automation: " + r.Name + (r.Game is { } g ? $" (Pokémon {g.Title})" : "") + (r.StatsText.Length > 0 ? " - " + r.StatsText : ""), stop = false });
+        }
+        catch { }
+        return JsonSerializer.Serialize(new { parts });
     }
 
     private static string SpriteFor(string species)
@@ -350,6 +388,7 @@ tick();setInterval(tick,2000);
 <div class="card"><div class="big" id="c">-</div><div id="l1" class="m"></div><div id="l2" class="y"></div><div id="st" class="g"></div></div>
 <div class="card"><button class="go" onclick="act('start')">Start</button> <button class="pa" onclick="act('pause')">Pause</button>
 <button class="pa" onclick="act('resume')">Resume</button> <button class="st" onclick="act('stop')">Stop</button><div id="res" class="m"></div></div>
+<div class="card"><b>Running now</b><div id="run" class="m">-</div></div>
 <div class="card"><img id="scr" alt="Switch screen"><button class="pa" style="width:100%" onclick="shot()">Refresh screenshot</button></div>
 <script>
 const pin='__PIN__';
@@ -366,7 +405,13 @@ async function tick(){try{const d=await (await fetch('/api/stats?pin='+pin)).jso
 async function act(w){if(w=='stop'&&!confirm('Stop the hunt?'))return;
  const r=await (await fetch('/api/action?pin='+pin+'&do='+w)).json();document.getElementById('res').textContent=r.result;tick();}
 function shot(){document.getElementById('scr').src='/api/screen?pin='+pin+'&t='+Date.now();}
-tick();setInterval(tick,4000);shot();
+async function runs(){try{const d=await (await fetch('/api/running?pin='+pin)).json();const el=document.getElementById('run');el.innerHTML='';
+ if(!d.parts.length){el.textContent='Nothing is running.';return;}
+ for(const p of d.parts){const row=document.createElement('div');row.style.margin='8px 0';const t=document.createElement('div');t.textContent='● '+p.name;row.appendChild(t);
+  if(p.stop){const b=document.createElement('button');b.className='st';b.textContent='Stop';b.onclick=async()=>{if(!confirm('Stop '+p.name+'?'))return;
+   const r=await (await fetch('/api/stoppart?pin='+pin+'&name='+encodeURIComponent(p.name))).json();document.getElementById('res').textContent=r.result;runs();};row.appendChild(b);}
+  el.appendChild(row);}}catch(e){}}
+tick();setInterval(tick,4000);shot();runs();setInterval(runs,5000);
 </script></body></html>
 """;
 }

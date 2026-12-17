@@ -9,14 +9,15 @@ namespace ShinyForge.Services;
 /// </summary>
 public static class RunningParts
 {
-    public sealed record Part(string Name, Action Stop);
+    /// <summary>Something running; <paramref name="Game"/> = the game it belongs to, when there is one (the Running now list opens it).</summary>
+    public sealed record Part(string Name, Action Stop, Game? Game = null);
 
-    private static readonly List<(object Owner, Func<string?> Describe, Action Stop)> Others = new();
+    private static readonly List<(object Owner, Func<string?> Describe, Action Stop, Game? Game)> Others = new();
 
     /// <summary>A part that lives in a page (the 3DS bot): <paramref name="describe"/> returns its name while it runs, else null.</summary>
-    public static void Register(object owner, Func<string?> describe, Action stop)
+    public static void Register(object owner, Func<string?> describe, Action stop, Game? game = null)
     {
-        lock (Others) Others.Add((owner, describe, stop));
+        lock (Others) Others.Add((owner, describe, stop, game));
     }
 
     public static void Unregister(object owner)
@@ -33,11 +34,12 @@ public static class RunningParts
             if (HuntService.IsPythonHuntRunning())
             {
                 var held = HuntService.HeldFind;
-                parts.Add(new Part("The shiny hunter (Python bot)" + (held != null ? $" - {held} is waiting for your answer" : ""),
-                    () => HuntService.StopPythonHunt(wait: true)));
+                var pyGame = AppSettings.Current.LastHuntGames.TryGetValue("python", out var py) ? GameCatalog.All.FirstOrDefault(g => g.Id == py) : null;
+                parts.Add(new Part("The shiny hunter (Python bot)" + (pyGame != null ? $" - Pokémon {pyGame.Title}" : "") + (held != null ? $" - {held} is waiting for your answer" : ""),
+                    () => HuntService.StopPythonHunt(wait: true), pyGame));
             }
             if (EncounterBotService.RunningGame is { } eb)
-                parts.Add(new Part($"The encounter bot (Pokémon {eb.Title})", () => EncounterBotService.Stop(wait: true)));
+                parts.Add(new Part($"The encounter bot (Pokémon {eb.Title})", () => EncounterBotService.Stop(wait: true), eb));
             foreach (var p in HuntService.SysBotProcesses())
                 parts.Add(new Part("The SysBot.exe hunting bot", () => HuntService.StopSysBot(p, wait: true)));
         }
@@ -45,8 +47,8 @@ public static class RunningParts
         foreach (var r in RecordingService.Running())
             parts.Add(new Part("A gameplay recording" + (r.Name.Length > 0 ? $" ({r.Name})" : ""), r.Stop));
         lock (Others)
-            foreach (var (_, describe, stop) in Others)
-                if (describe() is { } name) parts.Add(new Part(name, stop));
+            foreach (var (_, describe, stop, game) in Others)
+                if (describe() is { } name) parts.Add(new Part(name, stop, game));
         return parts;
     }
 

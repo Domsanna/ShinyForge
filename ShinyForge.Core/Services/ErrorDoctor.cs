@@ -36,7 +36,8 @@ public static class ErrorDoctor
     {
         var f = i.Feature;
         if (f.StartsWith("Python hunter") || f.StartsWith("3DS hunt") || f == "Keep awake"
-            || f == "Program files" || f == "Settings / data folder") return true;
+            || f == "Program files" || f == "Settings / data folder"
+            || f == CpuMonitor.FeatureRising || f == CpuMonitor.FeatureHigh) return true;
         if (f == "Disk space" || f == "Program") return i.State == HealthState.Error;
         if (f.StartsWith("Recording") || f.StartsWith("Shiny clips") || f.StartsWith("Collection tracker")
             || f == "Overlay / remote" || f == "Backups") return false;

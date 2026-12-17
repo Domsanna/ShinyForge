@@ -147,7 +147,7 @@ public sealed class ThreeDSControllerWindow : Window
         Place(release, 560, 250);
         _status.Width = 740;
         Place(_status, 14, 380);
-        var usePad = Skin.Check("Play with my PC controller (works while 3DS Capture is in front)", AppSettings.Current.ThreeDSGamepad);
+        var usePad = _usePad = Skin.Check("Play with my PC controller (works while 3DS Capture is in front)", AppSettings.Current.ThreeDSGamepad);
         usePad.IsCheckedChanged += (_, _) =>
         {
             AppSettings.Current.ThreeDSGamepad = usePad.IsChecked == true;
@@ -158,6 +158,8 @@ public sealed class ThreeDSControllerWindow : Window
         _padInfo.Width = 740;
         Place(_padInfo, 14, 458);
     }
+
+    private CheckBox? _usePad;
 
     // ---------------------------------------------------------------- PC controller
     /// <summary>
@@ -186,7 +188,8 @@ public sealed class ThreeDSControllerWindow : Window
                     await Task.Delay(8, cts.Token);
                     var on = AppSettings.Current.ThreeDSGamepad;
                     var pad = on ? XInputPad.First() : null;
-                    var emulator = RetroArchService.Running is { HasExited: false };
+                    var emulator = RetroArchService.IsPlaying();
+                    if (_usePad is { } box && (box.IsChecked == true) != on) Dialogs.Ui(() => box.IsChecked = on);   // switched on Home
                     if (!on) { Show("PC controller: off.", Skin.Muted); wasActive = false; continue; }
                     if (pad is not { } p)
                     {

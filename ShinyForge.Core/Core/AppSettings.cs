@@ -192,6 +192,20 @@ public sealed class AppSettings
     // ---- shiny clips (rolling buffer while hunting)
     public bool ShinyClips { get; set; } = true;
     public int ShinyClipSeconds { get; set; } = 60;
+    /// <summary>Recordings and shiny clips are encoded by the graphics card when it can (NVENC / Quick Sync / AMF) - far less processor use.</summary>
+    public bool GpuEncoding { get; set; } = true;
+    /// <summary>Warn when the PC's processor stays busy (75% or more over a minute).</summary>
+    public bool WarnHighCpu { get; set; } = true;
+    /// <summary>The version that last asked "can ShinyForge check whether your PC can be optimized?" (every new version asks once).</summary>
+    public string OptimizeAskedVersion { get; set; } = "";
+    /// <summary>The answer: the graphics card's encoder is only tested and used after a yes.</summary>
+    public bool OptimizeAllowed { get; set; }
+    /// <summary>How many of the optimization checks (<c>PcOptimizer.ChecksVersion</c>) this PC has done; done checks aren't run again.</summary>
+    public int OptimizeChecksDone { get; set; }
+    /// <summary>What the check found: the graphics card encoder that works (h264_nvenc...), "none", or "" (not checked yet).</summary>
+    public string GpuEncoderFound { get; set; } = "";
+    /// <summary>The numbers the encoder test measured (shown in Settings > Performance).</summary>
+    public string GpuTestResult { get; set; } = "";
 
     /// <summary>Folder with the console frame PNGs for recordings (blank = Desktop\Console Frames).</summary>
     public string ConsoleFramesFolder { get; set; } = "";

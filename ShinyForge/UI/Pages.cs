@@ -8,21 +8,29 @@ using ShinyForge.Services;
 namespace ShinyForge.UI;
 
 /// <summary>What runs right now: hunters, bots and recordings, and the hunts whose timer is counting.</summary>
-public sealed record RunningNow(List<string> Parts, List<(HuntProfile Hunt, int Encounters)> Hunts)
+public sealed record RunningNow(List<RunningParts.Part> Parts, List<(HuntProfile Hunt, int Encounters)> Hunts, List<PaRun> Pa)
 {
-    public static readonly RunningNow Nothing = new(new(), new());
+    public static readonly RunningNow Nothing = new(new(), new(), new());
 
     /// <summary>Looks everything up (process scans, the hunt logs) - call it off the window's thread.</summary>
     public static RunningNow Find()
     {
-        var parts = RunningParts.Find().Select(p => p.Name).ToList();
+        var parts = RunningParts.Find();
         var hunts = HuntProfiles.All
             .Where(p => p.State == HuntState.Active && (p.TimerRunning || (p.Game is { } g && HuntProfiles.IsHunting(g))))
             .Select(p => (p, HuntProfiles.Encounters(p, out _))).ToList();
-        return new RunningNow(parts, hunts);
+        List<PaRun> pa;
+        try { pa = PaRuns.Running(); } catch (Exception e) { AppPaths.Log("Running now (Pokémon Automation): " + e.Message); pa = new(); }
+        return new RunningNow(parts, hunts, pa);
     }
 
-    public bool Any => Parts.Count > 0 || Hunts.Count > 0;
+    public bool Any => Parts.Count > 0 || Hunts.Count > 0 || Pa.Count > 0;
+
+    /// <summary>One line each, for the sidebar box.</summary>
+    public List<string> Lines() =>
+        Hunts.Select(h => $"● {h.Hunt.GameTitle}  •  {h.Encounters:N0}")
+            .Concat(Pa.Select(r => $"● PA: {r.Name}" + (r.Count > 0 ? $"  •  {r.Count:N0}" : "")))
+            .Concat(Parts.Select(p => "● " + p.Name)).ToList();
 }
 
 /// <summary>The start page: what's running, the games opened last, and whether everything is OK.</summary>
@@ -41,6 +49,11 @@ public sealed class HomePage : UserControl, IDisposable
 
         root.Children.Add(Skin.Section("Running now"));
         root.Children.Add(_running);
+        // the PC controller and the 3DS: off here = the 3DS controller window leaves the controller alone (for the emulator)
+        var pad = Skin.Check("My PC controller also controls the 3DS (in the 3DS controller window). It pauses by itself while ShinyForge's emulator is open.",
+                             AppSettings.Current.ThreeDSGamepad);
+        pad.IsCheckedChanged += (_, _) => { AppSettings.Current.ThreeDSGamepad = pad.IsChecked == true; AppSettings.Current.Save(); };
+        root.Children.Add(pad);
 
         root.Children.Add(Skin.Section("Your games"));
         var recent = AppSettings.Current.RecentGames.Select(Find).OfType<Game>().Take(4).ToList();
@@ -102,8 +115,39 @@ public sealed class HomePage : UserControl, IDisposable
             _running.Children.Add(Skin.ListRow(Skin.GlyphSparkle, Skin.Gold, $"Hunt \"{hunt.Name}\"  •  Pokémon {hunt.GameTitle}",
                 $"{HuntProfiles.Format(hunt.Time)} of hunting  •  {encounters:N0} encounter{(encounters == 1 ? "" : "s")}", open));
         }
+        foreach (var run in now.Pa)
+        {
+            FancyButton? open = null;
+            if (run.Game is { } g)
+            {
+                open = new FancyButton("Open game", Skin.GlyphGame, Skin.PanelHi);
+                open.Click += (_, _) => _main.OpenGame(g);
+            }
+            var minutes = (int)(DateTime.Now - run.Started).TotalMinutes;
+            _running.Children.Add(Skin.ListRow(Skin.GlyphPlay, Skin.Good,
+                $"Pokémon Automation: {run.Name}" + (run.Game is { } pg ? $"  •  Pokémon {pg.Title}" : ""),
+                $"Running for {minutes / 60}h {minutes % 60:00}m" + (run.StatsText.Length > 0 ? "  •  " + run.StatsText : "") +
+                "  •  stop it in Pokémon Automation", open));
+        }
         foreach (var part in now.Parts)
-            _running.Children.Add(Skin.ListRow(Skin.GlyphPlay, Skin.Good, part, null, null));
+        {
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            if (part.Game is { } g)
+            {
+                var open = new FancyButton("Open game", Skin.GlyphGame, Skin.PanelHi);
+                open.Click += (_, _) => _main.OpenGame(g);
+                buttons.Children.Add(open);
+            }
+            var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed);
+            stop.Click += async (_, _) =>
+            {
+                if (!await Dialogs.YesNo(_main, $"Stop {part.Name}?")) return;
+                stop.IsEnabled = false;
+                await Task.Run(() => { try { part.Stop(); } catch (Exception e) { AppPaths.Log($"Stopping {part.Name}: {e.Message}"); } });
+            };
+            buttons.Children.Add(stop);
+            _running.Children.Add(Skin.ListRow(Skin.GlyphPlay, Skin.Good, part.Name, null, buttons));
+        }
     }
 
     private void StatusChanged() => Dialogs.Ui(ShowStatus);

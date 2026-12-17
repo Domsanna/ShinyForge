@@ -231,8 +231,13 @@ public sealed class RecordingService
         return $"crop=trunc(iw*{400 - l - r}/800)*2:trunc(ih*{240 - t - b}/480)*2:iw*{l}/400:ih*{t}/240";
     }
 
+    /// <summary>
+    /// <paramref name="bigBuffers"/> = a full recording. Otherwise (a shiny-clip buffer, which runs for hours) the picture is
+    /// made the cheap way: 30 pictures a second and bilinear scaling (full recordings keep 60 and lanczos).
+    /// </summary>
     public static CaptureCommand BuildCapture(CaptureSpec s, bool bigBuffers)
     {
+        bool light = !bigBuffers;
         var inputs = new List<string>();   // ffmpeg input arguments, in order
         int count = 0;                      // number of ffmpeg inputs so far (one string can hold two on macOS/Linux)
         var videos = new List<(int Index, string Source)>();
@@ -289,13 +294,15 @@ public sealed class RecordingService
         string graph, what;
         if (frame != null && ConsoleFrames.Exists(frame))
         {
-            inputs.Add($"-loop 1 -framerate 30 -i \"{ConsoleFrames.PathOf(frame)}\"");
+            // the frame picture is read ONCE and repeated by the overlay (eof_action=repeat); "-loop 1" re-read and decoded the
+            // PNG 30 times a second, which used most of the processor time of a clip buffer
+            inputs.Add($"-i \"{ConsoleFrames.PathOf(frame)}\"");
             int frameIdx = nextIndex;
             // fit the console into 1920x1080 (even size for H.264), then put each screen exactly into its hole, frame on top
             double scale = Math.Min(1.0, Math.Min(1920.0 / frame.Width, 1080.0 / frame.Height));
             int cw = Even(frame.Width * scale), ch = Even(frame.Height * scale);
             double sx = (double)cw / frame.Width, sy = (double)ch / frame.Height;
-            var parts = new List<string> { $"color=c=black:s={cw}x{ch}:r={(isDevice ? 60 : 30)}[bg]" };
+            var parts = new List<string> { $"color=c=black:s={cw}x{ch}:r={(isDevice && !light ? 60 : 30)}[bg]" };
             string last = "bg";
             for (int k = 0; k < videos.Count && k < frame.Screens.Length; k++)
             {
@@ -303,12 +310,12 @@ public sealed class RecordingService
                 // cover the hole completely: round outwards (the frame's opaque edge hides the extra pixel)
                 int x0 = (int)Math.Floor(r.X * sx), y0 = (int)Math.Floor(r.Y * sy);
                 int x1 = (int)Math.Ceiling((r.X + r.Width) * sx), y1 = (int)Math.Ceiling((r.Y + r.Height) * sy);
-                parts.Add($"{Prep(k)}scale={x1 - x0}:{y1 - y0}:flags=lanczos,setsar=1[s{k}]");
+                parts.Add($"{Prep(k)}{(light && isDevice ? "fps=30," : "")}scale={x1 - x0}:{y1 - y0}:flags={(light ? "bilinear" : "lanczos")},setsar=1[s{k}]");
                 parts.Add($"[{last}][s{k}]overlay={x0}:{y0}:shortest=1[c{k}]");
                 last = $"c{k}";
             }
             parts.Add($"[{frameIdx}:v]scale={cw}:{ch},format=rgba[fr]");
-            parts.Add($"[{last}][fr]overlay=0:0:shortest=1,format=yuv420p[v]");
+            parts.Add($"[{last}][fr]overlay=0:0:eof_action=repeat,format=yuv420p[v]");
             graph = string.Join(";", parts);
             what = $"{frame.Label} frame, {cw}x{ch}";
         }
@@ -324,7 +331,7 @@ public sealed class RecordingService
         }
         else
         {
-            graph = $"{Prep(0)}scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[v]";
+            graph = $"{Prep(0)}{(light && isDevice ? "fps=30," : "")}scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p[v]";
             what = "one screen";
         }
         if (frame != null && !ConsoleFrames.Exists(frame))
@@ -428,7 +435,7 @@ public sealed class RecordingService
         _grabbers?.Start(ff);
         var output = Path.Combine(folder, "Recording_%04d.mp4");
         var args = $"-hide_banner -y {cmd.Args} " +
-                   "-c:v libx264 -preset veryfast -crf 21 " +
+                   VideoEncoder.Args(21) + " " +
                    (cmd.HasAudio ? "-c:a aac -b:a 192k " : "") +
                    $"-f segment -segment_time {segmentSeconds} -reset_timestamps 1 -segment_start_number {start} " +
                    $"-segment_format mp4 -strftime 0 \"{output}\"";
@@ -445,6 +452,7 @@ public sealed class RecordingService
         _ffmpeg.ErrorDataReceived += (_, e) =>
         {
             if (string.IsNullOrEmpty(e.Data)) return;
+            if (VideoEncoder.IsEncoderError(e.Data)) VideoEncoder.Broken(e.Data);   // the next restart uses x264
             if (e.Data.Contains("Opening '"))
                 Status?.Invoke("Writing " + Path.GetFileName(Regex.Match(e.Data, "'([^']+)'").Groups[1].Value));
             else if (e.Data.Contains("Error", StringComparison.OrdinalIgnoreCase) || e.Data.Contains("Could not", StringComparison.OrdinalIgnoreCase))

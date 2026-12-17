@@ -3663,6 +3663,163 @@ if (tests.Contains("huntsfound"))
     }
 }
 
+if (tests.Contains("optimize"))
+{
+    // 3.3.0: lower processor use - the clip buffer's cheaper picture, the graphics card encoder (asked once, remembered), the CPU warning
+    var s = AppSettings.Current;
+    var keep = (s.GpuEncoding, s.OptimizeAllowed, s.OptimizeAskedVersion, s.OptimizeChecksDone, s.GpuEncoderFound, s.WarnHighCpu);
+    var keepFrames = s.ConsoleFramesFolder;
+    if (Directory.Exists(@"D:\ShinyForge Files\Console Frames")) s.ConsoleFramesFolder = @"D:\ShinyForge Files\Console Frames";
+    var card = RecordingService.DevicePrefix + "Game Capture 4K60 Pro MK.2";
+    var spec = new RecordingService.CaptureSpec(card, RecordingService.NoAudio, Platform.Switch);
+    var buf = RecordingService.BuildCapture(spec, bigBuffers: false).Args;
+    var rec = RecordingService.BuildCapture(spec, bigBuffers: true).Args;
+    Check(!buf.Contains("-loop 1") && buf.Contains("eof_action=repeat") && buf.Contains("fps=30,") && buf.Contains("bilinear"),
+          "clip buffer: the console frame is read once, 30 pictures a second, bilinear scaling");
+    Check(!rec.Contains("-loop 1") && rec.Contains("lanczos") && !rec.Contains("fps=30,"), "full recording: frame read once, keeps 60 pictures a second and lanczos");
+
+    // nothing is tested before the user says yes; then once, remembered
+    s.OptimizeAllowed = false; s.OptimizeAskedVersion = ""; s.OptimizeChecksDone = 0; s.GpuEncoderFound = ""; s.GpuEncoding = true;
+    VideoEncoder.Reload();
+    Check(PcOptimizer.ShouldAsk && VideoEncoder.Hardware == null && s.GpuEncoderFound == "", "optimize: asked first, and nothing is tested before a yes");
+    PcOptimizer.Answer(false);
+    Check(!PcOptimizer.ShouldAsk && VideoEncoder.Args(23).Contains("libx264"), "optimize: after a no, the processor (x264) encodes and this version doesn't ask again");
+    s.OptimizeAskedVersion = "0.0.1";
+    Check(PcOptimizer.ShouldAsk, "optimize: ... a new version asks again after a no");
+    PcOptimizer.Answer(true);
+    var found = PcOptimizer.Run();
+    Console.WriteLine("   check found: " + string.Join(" / ", found));
+    Check(!PcOptimizer.ShouldAsk && s.OptimizeChecksDone == PcOptimizer.ChecksVersion && s.GpuEncoderFound != "",
+          $"optimize: the check ran once and its result is remembered ({s.GpuEncoderFound})");
+    s.OptimizeAskedVersion = "0.0.1";
+    Check(!PcOptimizer.ShouldAsk, "optimize: a new version with no new check doesn't ask again");
+    var calls = 0;
+    var keepCand = VideoEncoder.Candidates;
+    VideoEncoder.Candidates = () => { calls++; return keepCand(); };
+    VideoEncoder.Reload();
+    _ = VideoEncoder.Hardware;
+    Check(VideoEncoder.Hardware == (s.GpuEncoderFound == "none" ? null : s.GpuEncoderFound) && calls <= 1,
+          $"optimize: the next start uses the remembered encoder without a new test ({VideoEncoder.Describe()})");
+    VideoEncoder.Candidates = keepCand;
+    if (VideoEncoder.Hardware != null)
+    {
+        Check(VideoEncoder.IsEncoderError("[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory"), "optimize: an NVENC failure line is recognised");
+        var was = VideoEncoder.Hardware;
+        VideoEncoder.Broken("test");
+        Check(VideoEncoder.Hardware == null && VideoEncoder.Args(23).Contains("libx264"), "optimize: a failing graphics card encoder falls back to x264");
+        VideoEncoder.Reload();
+        Check(VideoEncoder.Hardware == was, "optimize: ... and the remembered one is used again after a restart");
+    }
+
+    // a real clip-buffer picture from the capture card: encoded by the card, the console frame on every picture, low processor use
+    var ff = RecordingService.FindFfmpeg();
+    if (ff != null && RecordingService.ListDevices().Video.Any(d => d.Contains("4K60")))
+    {
+        var outFile = Path.Combine(work, "optimize-buffer.mp4");
+        var ffArgs = $"-hide_banner -loglevel error -y {buf} {VideoEncoder.Args(23)} -g 60 -t 12 \"{outFile}\"";
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ff, ffArgs) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })!;
+        var errTask = p.StandardError.ReadToEndAsync();
+        Thread.Sleep(4000);
+        p.Refresh(); var t0 = p.TotalProcessorTime.TotalMilliseconds; var w0 = DateTime.Now;
+        Thread.Sleep(6000);
+        p.Refresh(); var cpu = (p.TotalProcessorTime.TotalMilliseconds - t0) / (DateTime.Now - w0).TotalMilliseconds * 100 / Environment.ProcessorCount;
+        p.WaitForExit(30000);
+        Check(p.ExitCode == 0 && File.Exists(outFile), $"clip buffer from the capture card encodes ({errTask.Result.Trim()})");
+        Check(cpu < 15, $"clip buffer uses {cpu:0.0}% of the whole processor (was about 49%)");
+        foreach (var at in new[] { 1, 10 })
+        {
+            var png = Path.Combine(work, $"optimize-frame-{at}s.png");
+            using var x = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ff, $"-hide_banner -loglevel error -y -ss {at} -i \"{outFile}\" -frames:v 1 \"{png}\"") { UseShellExecute = false, CreateNoWindow = true })!;
+            x.WaitForExit(20000);
+            Console.WriteLine($"   picture at {at}s: {png}");
+        }
+    }
+    else Console.WriteLine("   (capture card test skipped: no Game Capture 4K60 card)");
+
+    // the busy-processor warning
+    var level = 0.0;
+    CpuMonitor.Sampler = () => (level, 40);
+    CpuMonitor.Clear();
+    level = 50; for (int i = 0; i < 12; i++) CpuMonitor.Sample();
+    Check(!CpuMonitor.Check().Any(), "CPU: no warning at 50%");
+    level = 80; for (int i = 0; i < 12; i++) CpuMonitor.Sample();
+    var rising = CpuMonitor.Check().ToList();
+    Check(rising.Count == 1 && rising[0].Feature == CpuMonitor.FeatureRising && rising[0].AffectsGameplay && rising[0].Message.Contains("ShinyForge and its video encoders use 40%"),
+          $"CPU: 'getting busy' warning at 80% ({rising.FirstOrDefault()?.Message})");
+    level = 95; for (int i = 0; i < 12; i++) CpuMonitor.Sample();
+    Check(CpuMonitor.Check().Single().Feature == CpuMonitor.FeatureHigh, "CPU: 'very busy' warning at 95%");
+    s.WarnHighCpu = false;
+    Check(!CpuMonitor.Check().Any(), "CPU: no warning when it's turned off in Settings");
+    CpuMonitor.Sampler = null; CpuMonitor.Clear();
+
+    (s.GpuEncoding, s.OptimizeAllowed, s.OptimizeAskedVersion, s.OptimizeChecksDone, s.GpuEncoderFound, s.WarnHighCpu) = keep;
+    s.ConsoleFramesFolder = keepFrames;
+    VideoEncoder.Reload();
+}
+
+if (tests.Contains("multitask"))
+{
+    // 3.3.0: several hunts at once - Pokémon Automation's runs followed from its log, the Running now list, the phone remote
+    var paDir = Path.Combine(work, "pa-log");
+    Directory.CreateDirectory(paDir);
+    var paLog = Path.Combine(paDir, "SerialPrograms.log");
+    // real 0.71.6 lines: the date first (no level letter)
+    File.WriteAllText(paLog,
+        "2026-12-16 10:00:00.100000 - [Program]: Received Program Start Request\n" +
+        "2026-12-16 10:00:00.200000 - [Program]: <b>Starting Program: PokemonBDSP:ShinyHuntOverworld</b>\n" +
+        "2026-12-16 10:01:00.000000 - [Program]: Current Stats: Encounters: 12 - Shinies: 0 - Errors: 1\n" +
+        "2026-12-16 10:02:00.000000 - [Program]: Current Stats: Encounters: 1,240 - Shinies: 0 - Errors: 1\n" +
+        "2026-12-16 10:03:00.000000 - [Program]: Program State: STOPPED\n" +
+        "2026-12-16 10:05:00.000000 - [Program]: <b>Starting Program: PokemonBDSP:EggHatcher</b>\n" +
+        "2026-12-16 10:06:00.000000 - [Program]: Current Stats: Batches: 3\n");
+    var keepLogs = PaRuns.LogFiles;
+    PaRuns.LogFiles = () => new[] { paLog };
+    PaRuns.Reset();
+    var runs = PaRuns.All();
+    Check(runs.Count == 2 && runs[0].Ended != null && runs[0].Count == 1240 && runs[0].Name == "Shiny Hunt Overworld",
+          $"PA: a finished run and its encounters from the log ({string.Join(" | ", runs.Select(r => $"{r.Name} {r.Count} {(r.Ended == null ? "running" : "ended")}"))})");
+    Check(runs[1].Ended == null && runs[1].Count == 3 && runs[1].StatsText == "Batches 3" && runs[1].Game?.Id is "sw_bd" or "sw_sp",
+          $"PA: the running one, its numbers and its game ({runs[1].StatsText}, {runs[1].Game?.Title})");
+    Check(runs[0].StatsText == "Encounters 1,240, Errors 1", $"PA: numbers that are 0 are left out ({runs[0].StatsText})");
+    // the log grows: only the new part is read
+    Thread.Sleep(3100);
+    File.AppendAllText(paLog, "2026-12-16 10:07:00.000000 - [Program]: Current Stats: Batches: 4\n2026-12-16 10:07:30.000000 - [Program]: EventNotification(Shiny Hatch): Sending notification.\n");
+    Check(PaRuns.Running().SingleOrDefault()?.Count == 4, "PA: the log is followed as it grows");
+    var shiny = PokemonAutomation.ShinyIn(File.ReadAllText(paLog));
+    Check(shiny is { What: "Shiny Hatch", Program: "PokemonBDSP:EggHatcher" }, $"PA: a shiny line in a real (date-first) log is seen ({shiny?.What})");
+    var bd = GameCatalog.Get("sw_bd");
+    var counted = PaRuns.CountFor(bd, t => t >= new DateTime(2026, 12, 16, 9, 0, 0));
+    var bdId = runs[1].Game!.Id;
+    Check(PaRuns.CountFor(runs[1].Game!, t => t >= new DateTime(2026, 12, 16, 9, 0, 0)) == 1244, $"PA: a hunt counts its runs' tries ({PaRuns.CountFor(runs[1].Game!, _ => true)})");
+    Check(PaRuns.CountFor(runs[1].Game!, t => t >= new DateTime(2026, 12, 16, 10, 4, 0)) == 4, "PA: ... only the runs in the hunt's time");
+    // a new log (PA restarted): read from the start again
+    File.WriteAllText(paLog, "2026-12-16 11:00:00.000000 - [Program]: <b>Starting Program: PokemonSV:ShinyHuntAreaZeroPlatform</b>\n");
+    Thread.Sleep(3100);
+    Check(PaRuns.All().Count == 1 && PaRuns.All()[0].Game?.Id is "sw_scarlet" or "sw_violet", "PA: a restarted PA's new log replaces the old runs");
+    PaRuns.LogFiles = keepLogs;
+    PaRuns.Reset();
+    _ = counted; _ = bdId;
+
+    // the phone remote: a hunt that ends lets go only of its own remote actions
+    Func<string, string> first = _ => "first", second = _ => "second";
+    WebServer.RemoteAction = first;
+    WebServer.RemoteAction = second;    // a second hunt took the remote
+    WebServer.ReleaseRemote(first);     // the first one ends
+    Check(WebServer.RemoteAction == second, "phone remote: one hunt ending doesn't take the remote from another");
+    WebServer.ReleaseRemote(second);
+    Check(WebServer.RemoteAction == null, "phone remote: ... and the last one's end clears it");
+
+    // the Running now list: each part names its game (Open game) and can be stopped
+    var owner = new object();
+    bool stopped = false;
+    RunningParts.Register(owner, () => "The 3DS shiny hunt (Pokémon Ultra Moon) - 5 encounters", () => stopped = true, GameCatalog.Get("3ds_umoon"));
+    var part = RunningParts.Find().FirstOrDefault(p => p.Name.StartsWith("The 3DS shiny hunt"));
+    Check(part?.Game?.Id == "3ds_umoon", "Running now: a part knows its game");
+    part?.Stop();
+    Check(stopped, "Running now: its Stop button stops it");
+    RunningParts.Unregister(owner);
+}
+
 if (tests.Contains("huntprofiles"))
 {
     // Hunt profiles + timer on a copy: ShinyForge's hunt_profiles.json is backed up first and put back at the end.

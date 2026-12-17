@@ -121,6 +121,30 @@ public sealed class SettingsPage : UserControl
         backups.Click += async (_, _) => await new BackupsWindow().ShowDialog(Dialogs.Owner(this)!);
         Actions(backups);
 
+        Section(Skin.GlyphSync, "Performance");
+        {
+            // what encodes the videos and how busy the processor is, refreshed while the page is open
+            var now = Note(PcOptimizer.StatusLine());
+            _body.Children.Add(now);
+            var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            tick.Tick += (_, _) => now.Text = PcOptimizer.StatusLine();
+            AttachedToVisualTree += (_, _) => tick.Start();
+            DetachedFromVisualTree += (_, _) => tick.Stop();
+            var optimize = new FancyButton("Check my PC for optimizations", Skin.GlyphTools, Skin.PanelHi);
+            optimize.Click += async (_, _) =>
+            {
+                PcOptimizer.Answer(true);
+                await MainWindow.RunOptimizeCheck(this);
+                now.Text = PcOptimizer.StatusLine();
+            };
+            Actions(optimize);
+        }
+        Bool("Encode videos on the graphics card", () => s.GpuEncoding, v => { s.GpuEncoding = v; VideoEncoder.Reload(); },
+            "Shiny clips and recordings are encoded by the graphics card (NVIDIA, Intel or AMD) when it can, which takes far less processor time. " +
+            "Off, or when the card can't, the processor does it (x264). Clips and recordings started after the change use it.");
+        Bool("Warn me when the processor is busy", () => s.WarnHighCpu, v => s.WarnHighCpu = v,
+            "A warning on Home when your PC's processor stays at 75% or more for a minute (and a sound at 90%), with what uses it and how to lower it.");
+
         Section(Skin.GlyphRecord, "Shiny clips");
         Bool("Save a clip of every shiny", () => s.ShinyClips, v => s.ShinyClips = v,
             "While a hunt runs, the capture device chosen on the game's Record tab is recorded in a short rolling buffer; when a shiny appears it's saved as a video.");

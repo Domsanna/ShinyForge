@@ -395,6 +395,7 @@
     <li>Click the grey <b>touch screen</b> area to tap the 3DS's bottom screen at that spot, or drag across it to swipe.</li>
     <li>With <b>ShinyForge Link</b> running (see <a href="#hardware">setup</a>), the right side of the window has the 3DS tools: the 3DS's status (battery, Wi-Fi, running game, whether InputRedirection is on), reading and writing the game's memory, <b>Freeze</b> (the 3DS keeps re-writing a value), <b>Action Replay cheat codes</b> (apply once, or keep applying twice a second), the memory map and process list, the 3DS <b>clock</b> (set it to the PC's time or any time), <b>Restart the game</b> (reboots straight back into the running game), <b>Reboot</b>, <b>Power off</b>, and <b>keep the 3DS awake</b> while ShinyForge is connected, so closing the lid doesn't stop a hunt.</li>
     <li><b>Let go of everything</b> releases every button. Closing the window gives the 3DS its own buttons back.</li>
+    <li><b>Your PC controller and the emulator:</b> while ShinyForge's emulator (the <b>Play</b> tab) is open, the 3DS controller window leaves your PC controller alone, so playing a Game Boy, GBA or DS game never presses buttons on the 3DS. To keep the controller off the 3DS altogether, untick <b>My PC controller also controls the 3DS</b> on <b>Home</b> (the same setting as <b>Play with my PC controller</b> in the window).</li>
   </ul>
 
   <figure class="shot"><img src="Guide images/tab-console-tools-3ds.webp" alt="A 3DS game's Console tools tab" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's <b>Console tools</b> tab opens the <b>3DS controller</b> and the <b>Pokémon inspector</b>.</figcaption></figure>
@@ -803,6 +804,15 @@
   <figure class="shot"><img src="Guide images/hunt-statistics.webp" alt="The Hunt statistics window" width="980" height="640" loading="lazy"><figcaption><b>Statistics</b> of a 3DS hunt: encounters, odds, speed, best IVs and what the hunt has met.</figcaption></figure>
   <p>The window refreshes itself every 10 seconds. <b>Open log</b> opens the raw CSV file.</p>
 
+  <h3 id="multitask">Several hunts at once</h3>
+  <p>ShinyForge can run a hunt on your 3DS, a hunt on a Switch it controls and a hunt Pokémon Automation runs on another Switch, all at the same time, while you play a game in its emulator. Each hunt keeps its own count, timer and shiny clip.</p>
+  <ul>
+    <li><b>Hunts keep running when you leave their page.</b> Start a 3DS hunt, the Partner Cap Pikachu hunt or an SOS chain, then open another game: the hunt carries on in the background, with its clip buffer and recording. Go back to the game to see it again.</li>
+    <li><b>Running now</b> on <b>Home</b> lists everything that runs: each hunt with its game and count, Pokémon Automation's program and its numbers, recordings and the trade bot. <b>Open game</b> goes to its page, <b>Stop</b> stops it. The phone remote (<a href="#overlay">phone remote</a>) shows the same list with Stop buttons.</li>
+    <li><b>Pokémon Automation is followed from its log.</b> ShinyForge reads which program runs, for which game, and its numbers (encounters, resets, eggs hatched...). Those counts go into that game's active hunt profile. When Pokémon Automation finds a shiny you get ShinyForge's notification, the hunt finishes, and if shiny clips are on and the game has a capture source on its <b>Record</b> tab, the shiny clip is saved in that game's <b>Shiny clips</b> folder, even if you never opened the game's page.</li>
+    <li><b>Processor use.</b> Each shiny-clip buffer keeps encoding video while its hunt runs. ShinyForge asks once whether it may check your PC (<b>Check my PC for optimizations</b> in Settings &gt; Performance runs it again): with a graphics card that can encode video (NVIDIA, Intel or AMD), the clips and recordings are encoded there, which leaves the processor almost free. When your processor stays at 75% or more for a minute, Home shows a warning with what uses it and how to lower it.</li>
+    <li><b>What can't be shared:</b> one controller board or one sys-botbase connection per Switch, and one hunt per 3DS. A capture card can feed several programs (Elgato cards can), but some cheap USB cards can only be open in one program at a time; then give Pokémon Automation and ShinyForge's clip buffer different cards, or turn the clip off for that game.</li>
+  </ul>
 </section>
 
 <!-- ============================================================ achievements -->

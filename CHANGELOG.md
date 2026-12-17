@@ -2,6 +2,24 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.0
+
+### Added
+- **Several hunts at once.** A 3DS hunt, the Partner Cap Pikachu hunt and SOS chains keep running when you open another game, with their clip buffer and recording; go back to the game to see them. One 3DS, a Switch run by ShinyForge and a Switch run by Pokémon Automation can all hunt at the same time, each with its own count, timer and shiny clip.
+- **Running now on Home** lists every hunt with its game and count, Pokémon Automation's program and its numbers, recordings and the trade bot, with **Open game** and **Stop** buttons. The phone remote has the same list with Stop buttons.
+- **Pokémon Automation hunts are tracked.** ShinyForge follows Pokémon Automation's log: the program, its game and its numbers (encounters, resets, eggs hatched...) go into that game's hunt profile. A shiny it finds sends ShinyForge's notification, finishes the hunt and saves a shiny clip from the game's capture source, even when the game's page isn't open.
+- **My PC controller also controls the 3DS**, an on/off on Home for the 3DS controller window's PC controller.
+- **Optimization check.** ShinyForge asks once, before it runs anything, whether it may check how your PC can be optimized. With a yes it encodes the same 8 seconds of full-HD test video on your processor and on your graphics card (about half a minute, nothing saved) and uses the graphics card for shiny clips and recordings only if it keeps up with real time and needs at most half the processor time, then looks at how busy your processor is. Settings > Performance shows the numbers it measured. The result is remembered, so the test runs only once; ShinyForge asks again only when a new version adds a new check. Run it again any time with **Check my PC for optimizations** in Settings > Performance.
+- **A warning when your processor is busy.** When your PC's processor stays at 75% or more for a minute, Home shows a warning with ShinyForge's share, the busiest other programs and how to lower it (at 90% it also plays a sound). Turn it off with **Warn me when the processor is busy** in Settings > Performance.
+
+### Changed
+- **Shiny clips use far less processor.** A shiny-clip buffer used about half of a 12-core processor; it now uses about 6%. The console frame picture is read once instead of 30 times a second, the buffer records 30 pictures a second with faster scaling, and the graphics card encodes the video when it can (NVIDIA NVENC, Intel Quick Sync or AMD AMF; turn it off with **Encode videos on the graphics card**). Full recordings use the graphics card too and keep 60 pictures a second. If the graphics card's encoder fails, ShinyForge goes back to the processor by itself.
+- The 3DS controller window leaves your PC controller alone whenever ShinyForge's emulator is open (also one left open from before), so playing a Game Boy, GBA or DS game never presses buttons on the 3DS.
+- The phone remote's buttons stay with the hunt that is still running when another hunt ends.
+
+### Fixed
+- Pokémon Automation's shinies weren't seen in logs whose lines start with the date (Pokémon Automation 0.71.6 and newer).
+
 ## 3.2.2
 
 ### Changed

@@ -1,0 +1,144 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using ShinyForge.Core;
+
+namespace ShinyForge.Services;
+
+/// <summary>One run of a Pokémon Automation program, from its log: started, stopped (null while it runs), its last numbers.</summary>
+public sealed class PaRun
+{
+    public string Program { get; init; } = "";              // "PokemonBDSP:EggHatcher"
+    public DateTime Started { get; init; }
+    public DateTime? Ended { get; set; }
+    /// <summary>The program's own counters from its last "Current Stats:" line, in its order ("Encounters" → 1234).</summary>
+    public List<(string Name, long Value)> Stats { get; set; } = new();
+
+    public Game? Game => PokemonAutomation.GameFor(Program);
+    /// <summary>"EggHatcher" → "Egg Hatcher".</summary>
+    public string Name => Regex.Replace(Program.Split(':').Last(), "(?<=[a-z])(?=[A-Z])", " ");
+
+    /// <summary>The number that counts tries (encounters, resets, eggs...), or 0 when the program reports none.</summary>
+    public long Count => PaRuns.CountOf(Stats);
+    public string StatsText => string.Join(", ", Stats.Where(s => s.Value > 0 || s.Name == PaRuns.CountName(Stats)).Select(s => $"{s.Name} {s.Value:N0}"));
+}
+
+/// <summary>
+/// Follows Pokémon Automation's log (SerialPrograms.log next to the running SerialPrograms.exe) while it runs outside
+/// ShinyForge: "&lt;b&gt;Starting Program: PokemonBDSP:EggHatcher&lt;/b&gt;" starts a run, every "Current Stats: Encounters: 12 - Shinies: 0"
+/// line updates its numbers, "Program State: STOPPED" ends it. The log is read once from the start, then only what was added
+/// (it grows to megabytes). Checked at most every 3 s.
+/// </summary>
+public static class PaRuns
+{
+    private static readonly Regex LineTime = new(@"^[A-Z]?(?<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)", RegexOptions.Compiled);
+    private static readonly Regex StatPair = new(@"(?<n>[^:\-][^:]*?):\s*(?<v>[\d,]+)", RegexOptions.Compiled);
+
+    private sealed class LogState
+    {
+        public long Position;
+        public string Partial = "";
+        public readonly List<PaRun> Runs = new();
+    }
+
+    private static readonly Dictionary<string, LogState> Logs = new(StringComparer.OrdinalIgnoreCase);
+    private static DateTime _lastLook;
+    private static readonly object Gate = new();
+
+    /// <summary>The counters that count tries, most telling first.</summary>
+    private static readonly string[] CountNames =
+    [
+        "Encounters", "Wild Encounters", "Resets", "Soft Resets", "Attempts", "Eggs Hatched", "Hatched", "Eggs",
+        "Searches", "Fetches", "Pokemon", "Pokémon", "Batches", "Raids", "Matches", "Rounds",
+    ];
+
+    public static string? CountName(List<(string Name, long Value)> stats) =>
+        CountNames.FirstOrDefault(c => stats.Any(s => s.Name.Equals(c, StringComparison.OrdinalIgnoreCase)))
+        ?? stats.FirstOrDefault(s => !s.Name.Contains("Shin", StringComparison.OrdinalIgnoreCase) && !s.Name.Contains("Error", StringComparison.OrdinalIgnoreCase)).Name;
+
+    public static long CountOf(List<(string Name, long Value)> stats) =>
+        CountName(stats) is { } n ? stats.First(s => s.Name.Equals(n, StringComparison.OrdinalIgnoreCase)).Value : 0;
+
+    /// <summary>Test hook: the logs to follow (default: next to every running SerialPrograms.exe).</summary>
+    public static Func<IEnumerable<string>> LogFiles = RunningLogs;
+
+    private static IEnumerable<string> RunningLogs()
+    {
+        if (!OsInfo.IsWindows) yield break;
+        foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
+        {
+            string? exe;
+            try { exe = proc.MainModule?.FileName; } catch { continue; }
+            if (exe != null) yield return Path.Combine(Path.GetDirectoryName(exe)!, "SerialPrograms.log");
+        }
+    }
+
+    /// <summary>Every program run seen in the followed logs (newest last).</summary>
+    public static List<PaRun> All()
+    {
+        lock (Gate)
+        {
+            if ((DateTime.Now - _lastLook).TotalSeconds >= 3)
+            {
+                _lastLook = DateTime.Now;
+                foreach (var log in LogFiles().Distinct(StringComparer.OrdinalIgnoreCase))
+                    try { Follow(log); } catch (Exception e) { AppPaths.Log("Pokémon Automation log: " + e.Message); }
+            }
+            return Logs.Values.SelectMany(l => l.Runs).OrderBy(r => r.Started).ToList();
+        }
+    }
+
+    /// <summary>The runs going on now (a program that's running).</summary>
+    public static List<PaRun> Running() => All().Where(r => r.Ended == null).ToList();
+
+    /// <summary>Tries counted by Pokémon Automation for a game in a span of time (a hunt profile's own).</summary>
+    public static long CountFor(Game game, Func<DateTime, bool> covers) =>
+        All().Where(r => r.Game?.Id == game.Id && (covers(r.Started) || r.Ended == null && covers(DateTime.Now))).Sum(r => r.Count);
+
+    /// <summary>Forget what was read (self-test).</summary>
+    public static void Reset() { lock (Gate) { Logs.Clear(); _lastLook = DateTime.MinValue; } }
+
+    private static void Follow(string log)
+    {
+        if (!File.Exists(log)) return;
+        if (!Logs.TryGetValue(log, out var st)) Logs[log] = st = new LogState();
+        using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (fs.Length < st.Position) { st.Position = 0; st.Partial = ""; st.Runs.Clear(); }   // a new log (PA restarted)
+        if (fs.Length == st.Position) return;
+        fs.Seek(st.Position, SeekOrigin.Begin);
+        var text = st.Partial + new StreamReader(fs).ReadToEnd();
+        st.Position = fs.Length;
+        var lastBreak = text.LastIndexOf('\n');
+        st.Partial = lastBreak < 0 ? text : text[(lastBreak + 1)..];
+        if (lastBreak < 0) return;
+        foreach (var raw in text[..lastBreak].Split('\n'))
+            Read(st, raw.TrimEnd('\r'));
+    }
+
+    /// <summary>One log line.</summary>
+    private static void Read(LogState st, string line)
+    {
+        var m = LineTime.Match(line);
+        if (!m.Success || !DateTime.TryParse(m.Groups["t"].Value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)) return;
+        var open = st.Runs.Count > 0 && st.Runs[^1].Ended == null ? st.Runs[^1] : null;
+        int i;
+        if ((i = line.IndexOf("Starting Program: ", StringComparison.Ordinal)) >= 0)
+        {
+            if (open != null) open.Ended = at;
+            var name = line[(i + 18)..];
+            var end = name.IndexOf('<');
+            st.Runs.Add(new PaRun { Program = (end < 0 ? name : name[..end]).Trim(), Started = at });
+            if (st.Runs.Count > 500) st.Runs.RemoveAt(0);
+        }
+        else if (open != null && (i = line.IndexOf("Current Stats: ", StringComparison.Ordinal)) >= 0)
+        {
+            var stats = new List<(string, long)>();
+            foreach (var part in line[(i + 15)..].Split(" - "))
+                if (StatPair.Match(part) is { Success: true } p && long.TryParse(p.Groups["v"].Value.Replace(",", ""), out var v))
+                    stats.Add((p.Groups["n"].Value.Trim(), v));
+            if (stats.Count > 0) open.Stats = stats;
+        }
+        else if (open != null && line.Contains("Program State: STOPPED", StringComparison.Ordinal))
+            open.Ended = at;
+    }
+}

@@ -336,7 +336,12 @@ public static class HuntProfiles
 
     /// <summary>The newest shiny Pokémon Automation reported (its log) - replaceable for the self-test.</summary>
     public static Func<(DateTime At, Game Game, string What)?> PaShiny = () => PokemonAutomation.LastShiny();
+    /// <summary>Tries Pokémon Automation counted for a game in a hunt's time - replaceable for the self-test.</summary>
+    public static Func<Game, Func<DateTime, bool>, long> PaCount = PaRuns.CountFor;
     private static DateTime _paShinySeen;
+
+    /// <summary>Pokémon Automation just reported a shiny (its game and the event, "Shiny Hatch"...).</summary>
+    public static event Action<Game, string>? PaShinyFound;
 
     /// <summary>Raised when a bot's shiny finished a hunt by itself (for a status message).</summary>
     public static event Action<HuntProfile>? AutoFinished;
@@ -348,8 +353,11 @@ public static class HuntProfiles
     public static HuntProfile? CheckPaShiny()
     {
         if (PaShiny() is not { } shiny || shiny.At <= _paShinySeen) return null;
+        var first = _paShinySeen == default;
         _paShinySeen = shiny.At;
         if ((DateTime.Now - shiny.At).TotalMinutes > 15) return null;
+        // with or without a hunt profile: a shiny clip and a notification (not for one already in the log when ShinyForge started)
+        if (!first || (DateTime.Now - shiny.At).TotalMinutes < 1) PaShinyFound?.Invoke(shiny.Game, shiny.What);
         var p = ActiveFor(shiny.Game);
         if (p == null || p.Started is { } st && shiny.At < st) return null;
         // the program doesn't name the Pokémon: it's the hunt's target (or "a shiny")
@@ -433,6 +441,10 @@ public static class HuntProfiles
             }
             catch (Exception e) { AppPaths.Log("Hunt profile encounters: " + e.Message); }
         }
+        // a Switch game hunted by Pokémon Automation: its programs' own counters (encounters, resets, eggs...)
+        if (p.Game is { IsSwitch: true } sw)
+            try { n += (int)Math.Min(int.MaxValue, PaCount(sw, p.Covers)); }
+            catch (Exception e) { AppPaths.Log("Hunt profile encounters (Pokémon Automation): " + e.Message); }
         return n;
     }
 

@@ -39,6 +39,10 @@ public sealed partial class GamePage : UserControl, IDisposable
     public event Action<string>? StatusMessage;
     public bool IsRecording => _recorder.IsRecording;
     public bool Is3dsHunting => _hunt3ds != null;
+    public Game Game => _game;
+    /// <summary>Something on this page runs (a 3DS hunt, an SOS chain, a recording, a shiny-clip buffer): leaving the page
+    /// keeps it alive in the background (MainWindow keeps the page and shows it again when the game is opened).</summary>
+    public bool KeepAlive => !_disposed && (_hunt3ds != null || SosRunning || _recorder.IsRecording || _clips.Running || _paHunting);
 
     public GamePage(Game game)
     {
@@ -81,7 +85,11 @@ public sealed partial class GamePage : UserControl, IDisposable
             if (YouTubeTitles.Write(_game, session, ended) is { } titles)
                 Dialogs.Ui(() => _recStatus.Text = "Recording stopped. YouTube title ideas: " + Path.GetFileName(titles));
         };
-        RunningParts.Register(this, () => _hunt3ds != null ? $"The 3DS shiny hunt ({game.Title})" : null, Stop3DSHuntAndWait);
+        RunningParts.Register(this, () => _hunt3ds == null ? null
+            : _giftHunt ? $"Partner Cap Pikachu hunt (Pokémon {game.Title}) - {_giftTries:N0} tr{(_giftTries == 1 ? "y" : "ies")}"
+            : $"The 3DS shiny hunt (Pokémon {game.Title}) - {_bot3ds?.Encounters ?? 0:N0} encounter{(_bot3ds?.Encounters == 1 ? "" : "s")}",
+            Stop3DSHuntAndWait, game);
+        RunningParts.Register(this, () => SosRunning ? $"SOS chain (Pokémon {game.Title}) - chain {_sosBot?.Chain ?? 0:N0}" : null, () => StopSos(), game);
         _poll.Tick += (_, _) => RefreshHuntStatus();
         _poll.Start();
         if (_gs.AutoMonitor && App.ScreenshotDir == null) Dispatcher.UIThread.Post(() => _autoMonitor.IsChecked = true);

@@ -63,6 +63,9 @@ public sealed class App : Application
         AppPaths.EnsureBackupToolsDir();
         GameSaveFolders.EnsureAll();
         HealthMonitor.RegisterBuiltIns();
+        HealthMonitor.Register("cpu", CpuMonitor.Check);
+        CpuMonitor.Start();
+        if (PcOptimizer.Allowed && !PcOptimizer.ShouldAsk) VideoEncoder.Warm();   // the remembered result; a new check asks first (MainWindow)
         if (ScreenshotDir == null) HealthMonitor.Start();
         NotifyService.Attach();
         PowerGuard.BusyReason = () =>

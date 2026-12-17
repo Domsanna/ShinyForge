@@ -368,12 +368,13 @@ public sealed partial class GamePage
                         $"{_game.Title}: {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP + pk.IV_ATK + pk.IV_DEF + pk.IV_SPA + pk.IV_SPD + pk.IV_SPE}/186. " +
                         "The bot stopped - the game is waiting in the battle.", important: true);
             };
-            WebServer.RemoteAction = what =>
+            Func<string, string> remote = what =>
             {
                 if (what != "stop") return "The phone remote can only stop the 3DS bot.";
                 _hunt3ds?.Cancel();
                 return "Stopping the 3DS hunt.";
             };
+            WebServer.RemoteAction = remote;
             WebServer.RemoteStatus = () => $"3DS bot ({_game.Title}): " + (_hunt3ds != null ? "hunting" : "stopped");
             StartClipBuffer();
             _hunt3ds = new CancellationTokenSource();
@@ -394,8 +395,7 @@ public sealed partial class GamePage
                     _hunt3ds = null;
                     Interlocked.Decrement(ref _3dsHunts);
                     HuntProfiles.Set3DSHunting(_game.Id, false);
-                    WebServer.RemoteAction = null;
-                    WebServer.RemoteStatus = null;
+                    WebServer.ReleaseRemote(remote);
                     Dialogs.Ui(() => { start.IsEnabled = true; stop.IsEnabled = false; _clips.Stop(); });
                 }
                 // Lost the 3DS and it no longer answers at that IP: ask for its new address and restart.
@@ -464,8 +464,49 @@ public sealed partial class GamePage
         };
     }
 
+    /// <summary>Pokémon Automation runs a program for this game now (checked every 2 s): the page keeps the shiny-clip buffer
+    /// going from the game's capture source, and stays alive in the background while it does.</summary>
+    private volatile bool _paHunting;
+    private bool _paLooking;
+
+    private void WatchPokemonAutomation()
+    {
+        if (!_game.IsSwitch || _paLooking) return;
+        _paLooking = true;
+        _ = Task.Run(() =>
+        {
+            bool now;
+            try { now = PokemonAutomation.HuntingGame()?.Id == _game.Id; } catch { now = false; }
+            Dialogs.Ui(() =>
+            {
+                _paLooking = false;
+                if (_disposed) return;
+                var was = _paHunting;
+                _paHunting = now;
+                if (now && !_clips.Running) StartClipBuffer();
+                // stopped: a little later, so a clip being saved still gets its last seconds
+                if (was && !now)
+                    _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() =>
+                    {
+                        if (!_paHunting && _hunt3ds == null && !SosRunning && !HuntService.IsPythonHuntRunning()) _clips.Stop();
+                    }));
+            });
+        });
+    }
+
+    /// <summary>Pokémon Automation reported a shiny in this game: save the shiny clip (the program doesn't name the Pokémon -
+    /// the active hunt's target names the file, else "Pokemon").</summary>
+    public void PaShiny(string what)
+    {
+        var target = HuntProfiles.All.FirstOrDefault(p => p.Game?.Id == _game.Id && p.Target.Length > 0
+                                                       && (p.State == HuntState.Active || p.Finished is { } f && (DateTime.Now - f).TotalMinutes < 30))?.Target;
+        AppPaths.Log($"Pokémon Automation shiny in {_game.Title} ({what}): saving the shiny clip");
+        OnFound(target ?? "Pokemon", true);
+    }
+
     private void RefreshHuntStatus()
     {
+        WatchPokemonAutomation();
         if (_game.Bot != BotKind.FrlgSwitch) return;
         _ = Task.Run(() =>
         {
@@ -479,7 +520,7 @@ public sealed partial class GamePage
             if (_clips.Running) extras.Add("shiny clip buffer");
             Dialogs.Ui(() => _huntStatus.Text = (running ? (HuntService.IsPaused ? "⏸ Python hunter is PAUSED" : "● Python hunter is running") : "") +
                                                (extras.Count > 0 ? $"{(running ? "  •  " : "")}{string.Join(", ", extras)}" : ""));
-            if (!running && _clips.Running && _hunt3ds == null) Dialogs.Ui(() => _clips.Stop());
+            if (!running && _clips.Running && _hunt3ds == null && !_paHunting) Dialogs.Ui(() => _clips.Stop());
         });
     }
 

@@ -394,6 +394,21 @@ public static class RetroArchService
     /// <summary>The emulator running now (one at a time), else null.</summary>
     public static Process? Running { get; private set; }
 
+    private static (DateTime At, bool Playing) _playing;
+
+    /// <summary>ShinyForge's emulator is open - started from the Play tab now, or still open from before (any RetroArch from
+    /// ShinyForge's own folder). Looked up at most every 2 s (the 3DS controller window asks 120 times a second).</summary>
+    public static bool IsPlaying()
+    {
+        if (Running is { HasExited: false }) return true;
+        if ((DateTime.Now - _playing.At).TotalSeconds < 2) return _playing.Playing;
+        bool found;
+        try { found = Process.GetProcessesByName("retroarch").Any(p => { try { return p.MainModule?.FileName.StartsWith(Dir, StringComparison.OrdinalIgnoreCase) == true; } catch { return false; } }); }
+        catch { found = false; }
+        _playing = (DateTime.Now, found);
+        return found;
+    }
+
     /// <summary>
     /// Plays <paramref name="rom"/> with <paramref name="save"/>: backs the save up, hands it to RetroArch, waits until
     /// RetroArch closes and copies the game's progress back into the save. <paramref name="started"/> runs once the window is up.

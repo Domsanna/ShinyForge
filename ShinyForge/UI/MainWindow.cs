@@ -157,11 +157,22 @@ public sealed class MainWindow : Window
         Action<HuntProfile> autoDone = p =>
         {
             Dialogs.Ui(() => SetStatus($"★ Hunt \"{p.Name}\" finished: Pokémon Automation found a shiny after {HuntProfiles.Format(p.Time)} of hunting."));
-            if (AppSettings.Current.NotifyShiny)
-                NotifyService.Send("✨ Shiny found by Pokémon Automation!", $"{p.GameTitle}: hunt \"{p.Name}\" finished after {HuntProfiles.Format(p.Time)} of hunting.", important: true);
         };
         HuntProfiles.AutoFinished += autoDone;
         Closed += (_, _) => HuntProfiles.AutoFinished -= autoDone;
+        // every Pokémon Automation shiny: a notification, and the game's shiny clip (its page runs the buffer while PA hunts)
+        Action<Game, string> paShiny = (game, what) =>
+        {
+            if (AppSettings.Current.NotifyShiny)
+                NotifyService.Send("✨ Shiny found by Pokémon Automation!", $"Pokémon {game.Title}: {what}. Pokémon Automation keeps the game where it stopped.", important: true);
+            Dialogs.Ui(() =>
+            {
+                SetStatus($"★ Pokémon Automation found a shiny in Pokémon {game.Title} ({what}).");
+                LivePage(game.Id)?.PaShiny(what);
+            });
+        };
+        HuntProfiles.PaShinyFound += paShiny;
+        Closed += (_, _) => HuntProfiles.PaShinyFound -= paShiny;
         Closed += (_, _) => { HuntService.Found -= found; huntClock.Stop(); HuntProfiles.Flush(); };
 
         // ---- achievements: pop-ups (in ShinyForge; the stream gets them from the overlay page) and the tracker itself
@@ -179,6 +190,7 @@ public sealed class MainWindow : Window
         Opened += async (_, _) =>
         {
             if (App.ScreenshotDir != null) return;
+            await AskOptimizeCheck();   // first, before anything runs
             await ShowBackupFolderNoticeOnce();
             await OfferGameFolders();
             await StartupChecks();
@@ -208,6 +220,25 @@ public sealed class MainWindow : Window
             _closeConfirmed = true;
             Close();
         };
+    }
+
+    /// <summary>Every new version asks once whether it may check how this PC can be optimized, before running anything.</summary>
+    private async Task AskOptimizeCheck()
+    {
+        if (!PcOptimizer.ShouldAsk) return;
+        var yes = await Dialogs.YesNo(this, PcOptimizer.Question, $"ShinyForge {AppInfo.Display} - optimize your PC?");
+        PcOptimizer.Answer(yes);
+        if (yes) await RunOptimizeCheck(this);
+        else SetStatus("Optimization check skipped - the processor encodes clips and recordings. Run it any time from Settings > Performance.");
+    }
+
+    /// <summary>Runs the optimization check and shows what it found.</summary>
+    public static async Task RunOptimizeCheck(Control owner)
+    {
+        if (TopLevel.GetTopLevel(owner) is MainWindow w) w.SetStatus("Checking how this PC can be optimized...");
+        var found = await Task.Run(PcOptimizer.Run);
+        if (TopLevel.GetTopLevel(owner) is MainWindow w2) w2.SetStatus(found[0]);
+        await Dialogs.Info(owner, string.Join("\n\n", found), "Optimization check");
     }
 
     public Control? CurrentPage => _content.Content as Control;
@@ -240,7 +271,8 @@ public sealed class MainWindow : Window
     {
         SetStatus($"{(item.State == HealthState.Error ? "Problem" : "Warning")} - {item.Feature}: {item.Message}");
         ShowBanner($"{item.Feature}: {item.Message}", health: true);
-        Sounds.Play(item.State == HealthState.Error ? Sounds.Kind.Error : Sounds.Kind.Alert);
+        if (item.Feature != CpuMonitor.FeatureRising)   // "getting busy" is only shown; "very busy" also beeps
+            Sounds.Play(item.State == HealthState.Error ? Sounds.Kind.Error : Sounds.Kind.Alert);
     }
 
     /// <summary>The Switch stopped answering during a hunt: ask for its new IP, then restart the hunt with it.</summary>
@@ -309,10 +341,53 @@ public sealed class MainWindow : Window
     {
         _isSwitch = game.IsSwitch;
         if (!_requirementsChecked) { _requirementsChecked = true; _ = CheckPlatformRequirements(); }
+        // the game's page is already open, or kept running in the background: the same page again (its hunt, log, numbers)
+        if (_content.Content is GamePage shown && shown.Game.Id == game.Id) return shown;
+        if (_kept.Remove(game.Id, out var kept)) return kept;
         var p = new GamePage(game);
         p.StatusMessage += SetStatus;
         return p;
     }
+
+    /// <summary>
+    /// Game pages left while something on them runs (a 3DS hunt, an SOS chain, a recording, a shiny-clip buffer): kept, so
+    /// it carries on in the background while other pages - another game's hunt, the emulator - are used. Disposed once
+    /// nothing runs on them any more; opening the game again shows the same page.
+    /// </summary>
+    private readonly Dictionary<string, GamePage> _kept = new();
+
+    /// <summary>Kept pages whose hunts, recordings and clip buffers have all ended are let go.</summary>
+    private void PruneKeptPages()
+    {
+        foreach (var (id, page) in _kept.ToList())
+            if (!page.KeepAlive) { _kept.Remove(id); page.Dispose(); }
+    }
+
+    private readonly Dictionary<string, DateTime> _paPageTried = new();
+
+    /// <summary>
+    /// Pokémon Automation hunts a game whose page isn't open: its page is made in the background, so the shiny-clip buffer
+    /// runs from that game's capture source (Record tab) and a PA shiny gets its clip. Only with shiny clips on and a capture
+    /// source chosen for the game; tried again at most every 2 minutes.
+    /// </summary>
+    private void WatchPaGames(RunningNow now)
+    {
+        if (!AppSettings.Current.ShinyClips) return;
+        foreach (var g in now.Pa.Select(r => r.Game).OfType<Game>().DistinctBy(g => g.Id))
+        {
+            if (LivePage(g.Id) != null || string.IsNullOrWhiteSpace(AppSettings.Current.For(g.Id).VideoSource)) continue;
+            if (_paPageTried.TryGetValue(g.Id, out var at) && (DateTime.Now - at).TotalMinutes < 2) continue;
+            _paPageTried[g.Id] = DateTime.Now;
+            var page = new GamePage(g);
+            page.StatusMessage += SetStatus;
+            _kept[g.Id] = page;
+            AppPaths.Log($"Pokémon Automation hunts {g.Title}: its page runs in the background for the shiny clip");
+        }
+    }
+
+    /// <summary>A game's page that runs something, shown or kept (null when there's none).</summary>
+    public GamePage? LivePage(string gameId) =>
+        _content.Content is GamePage shown && shown.Game.Id == gameId ? shown : _kept.TryGetValue(gameId, out var p) ? p : null;
 
     /// <summary>Shows the window in front (ShinyForge started again while it was open, or minimised).</summary>
     public void BringForward()
@@ -333,19 +408,8 @@ public sealed class MainWindow : Window
         _ = NavigateAsync(factory, crumb, root: true, show, item);
     }
 
-    /// <summary>Leaving a game's page stops its recording and its 3DS hunt: asks first when one runs.</summary>
-    private async Task<bool> MayLeavePage()
-    {
-        if (_content.Content is not GamePage page) return true;
-        var what = (page.IsRecording, page.Is3dsHunting) switch
-        {
-            (true, true) => "A recording and the 3DS shiny hunt are running on this page - leaving it stops both.",
-            (true, false) => "A recording is in progress - leaving this game stops it.",
-            (false, true) => "The 3DS shiny hunt is running on this page - leaving it stops the hunt.",
-            _ => null,
-        };
-        return what == null || await Dialogs.YesNo(this, what + " Continue?");
-    }
+    /// <summary>Leaving a game's page never stops anything since 3.3.0: what runs there carries on in the background.</summary>
+    private static Task<bool> MayLeavePage() => Task.FromResult(true);
 
     private async Task NavigateAsync(Func<Control> factory, string crumb, bool root, bool show, NavItem? section = null)
     {
@@ -370,7 +434,15 @@ public sealed class MainWindow : Window
 
     private void ShowPage(Control page, string crumb)
     {
-        if (_content.Content is IDisposable old) old.Dispose();
+        if (_content.Content is { } old && !ReferenceEquals(old, page))
+        {
+            if (old is GamePage busy && busy.KeepAlive)
+            {
+                _kept[busy.Game.Id] = busy;   // its hunt / recording carries on in the background
+                SetStatus($"Pokémon {busy.Game.Title} keeps running in the background - it's in Running now on Home.");
+            }
+            else if (old is IDisposable done) done.Dispose();
+        }
         if (page is not GamePage) _isSwitch = null;
         _content.Content = page;
         _crumb.Text = crumb;
@@ -395,7 +467,9 @@ public sealed class MainWindow : Window
                 {
                     looking = false;
                     LastRunning = now;
-                    var lines = now.Hunts.Select(h => $"● {h.Hunt.GameTitle}  •  {h.Encounters:N0}").Concat(now.Parts.Select(p => "● " + p)).ToList();
+                    PruneKeptPages();
+                    WatchPaGames(now);
+                    var lines = now.Lines();
                     _runningText.Text = string.Join("\n", lines.Take(3)) + (lines.Count > 3 ? $"\n+{lines.Count - 3} more" : "");
                     _runningBox.Background = Skin.B(40, Skin.Good);
                     _runningBox.IsVisible = now.Any && Bounds.Width >= 1180;
@@ -406,7 +480,7 @@ public sealed class MainWindow : Window
         }
         timer.Tick += (_, _) => Look();
         timer.Start();
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) => { timer.Stop(); foreach (var p in _kept.Values) p.Dispose(); _kept.Clear(); };
         Look();
     }
 

@@ -184,7 +184,8 @@ public partial class GamePage
         HuntProfiles.SetHunting(_game.Id, true, "the SOS chain bot", setup.Target.Species > 0 ? SpeciesName.GetSpeciesName((ushort)setup.Target.Species, 2) : null);   // the Hunts page sees the chain (its timer runs, its encounters count)
         StartClipBuffer();   // Settings → Shiny clips: the last minute is saved when the shiny appears
         // the phone remote and the stream overlay follow the chain
-        WebServer.RemoteAction = what => what == "stop" ? (StopSos() ? "Stopping the SOS chain." : "The SOS chain isn't running.") : "The phone remote can only stop the SOS chain.";
+        Func<string, string> remote = what => what == "stop" ? (StopSos() ? "Stopping the SOS chain." : "The SOS chain isn't running.") : "The phone remote can only stop the SOS chain.";
+        WebServer.RemoteAction = remote;
         WebServer.RemoteStatus = () => $"SOS chain ({_game.Title}): " + (SosRunning ? $"chain {bot.Chain:N0}, {bot.Helpers:N0} helpers" : "stopped");
         WebServer.SosLive = () => SosRunning ? LiveInfo(bot, setup) : null;
         SosChanged?.Invoke();
@@ -199,8 +200,7 @@ public partial class GamePage
                 _sos = null;
                 Interlocked.Decrement(ref _3dsHunts);
                 HuntProfiles.SetHunting(_game.Id, false);
-                WebServer.RemoteAction = null;
-                WebServer.RemoteStatus = null;
+                WebServer.ReleaseRemote(remote);
                 WebServer.SosLive = null;
                 SosChanged?.Invoke();
                 // stop the clip buffer a little later, so a shiny clip being saved still gets its last seconds

@@ -84,18 +84,24 @@ public sealed class ShinyClipService
         _appAudio?.Start();
         _grabbers = cmd.Grabbers;
         _grabbers?.Start(ff);
-        var args = $"-hide_banner -loglevel error -y {cmd.Args} -c:v libx264 -preset veryfast -crf 23 " +
+        var args = $"-hide_banner -loglevel error -y {cmd.Args} {VideoEncoder.Args(23)} " +
                    "-g 60 " + (cmd.HasAudio ? "-c:a aac -b:a 128k " : "") +
                    $"-f segment -segment_time 10 -segment_wrap {wrap} -reset_timestamps 1 \"{Path.Combine(_dir, "buf%03d.ts")}\"";
         try
         {
             _ff = Process.Start(new ProcessStartInfo(ff, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true })!;
-            _ff.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { LastError = e.Data; AppPaths.Log("clip buffer ffmpeg: " + e.Data); } };
+            _ff.ErrorDataReceived += (_, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(e.Data)) return;
+                LastError = e.Data;
+                AppPaths.Log("clip buffer ffmpeg: " + e.Data);
+                if (VideoEncoder.IsEncoderError(e.Data)) VideoEncoder.Broken(e.Data);   // the system check restarts the buffer with x264
+            };
             _ff.BeginErrorReadLine();
             try { File.WriteAllText(Path.Combine(_dir, PidFile), _ff.Id.ToString()); } catch { }
             _wanted = true;
             LastError = null;
-            AppPaths.Log($"Shiny clip buffer started ({seconds}s) from {source}");
+            AppPaths.Log($"Shiny clip buffer started ({seconds}s) from {source}, encoded by {VideoEncoder.Describe()}");
         }
         catch (Exception e) { LastError = e.Message; }
     }

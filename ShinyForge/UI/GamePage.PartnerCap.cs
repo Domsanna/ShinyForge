@@ -151,12 +151,13 @@ public partial class GamePage
                 NotifyService.Send((pk.IsShiny ? "✨ Shiny " : "Found ") + name + "!",
                     $"{_game.Title}: {name} after {_giftTries:N0} tries, {(Nature)pk.Nature}. The bot stopped - SAVE THE GAME now to keep it.", important: true);
         };
-        WebServer.RemoteAction = what =>
+        Func<string, string> remote = what =>
         {
             if (what != "stop") return "The phone remote can only stop the 3DS bot.";
             _hunt3ds?.Cancel();
             return "Stopping the Partner Cap Pikachu hunt.";
         };
+        WebServer.RemoteAction = remote;
         WebServer.RemoteStatus = () => $"Partner Cap Pikachu hunt ({_game.Title}): " + (_giftHunt ? $"{_giftTries:N0} tries" : "stopped");
         StartClipBuffer();
         _hunt3ds = new CancellationTokenSource();
@@ -178,8 +179,7 @@ public partial class GamePage
                 _giftHunt = false;
                 Interlocked.Decrement(ref _3dsHunts);
                 HuntProfiles.SetHunting(_game.Id, false);
-                WebServer.RemoteAction = null;
-                WebServer.RemoteStatus = null;
+                WebServer.ReleaseRemote(remote);
                 changed();
                 // a little later, so a shiny clip being saved still gets its last seconds
                 _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() => { if (_hunt3ds == null && !SosRunning) _clips.Stop(); }));

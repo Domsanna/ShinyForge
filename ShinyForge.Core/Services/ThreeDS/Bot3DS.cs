@@ -50,6 +50,8 @@ public sealed partial class Bot3DS
     private uint? _wram;                  // Virtual Console: where the Game Boy's 0xC000 is in the emulator (found once)
     private ulong _lastKey;
     private int _count;
+    /// <summary>Encounters (or gift tries) so far in this run.</summary>
+    public int Encounters => _count;
     public Game3DS? Game { get; private set; }
     public (string Name, ushort TID, ushort SID) Trainer { get; private set; }
     public event Action<string>? Log;
