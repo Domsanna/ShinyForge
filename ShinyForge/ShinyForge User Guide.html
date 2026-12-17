@@ -128,6 +128,7 @@
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
+    <li class="sub"><a href="#partner-cap">Partner Cap Pikachu (USUM)</a></li>
     <li class="sub"><a href="#sos-chain">SOS chaining (Sun/Moon)</a></li>
     <li><a href="#options">6. Hunt options</a></li>
     <li class="sub"><a href="#stop-rules">Stop rules</a></li>
@@ -353,6 +354,14 @@
   </ol>
   <figure class="shot"><img src="Guide images/hunt-3ds.webp" alt="The Hunt tab of Pokémon Ultra Moon" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's Hunt tab: <b>Mode</b>, <b>Walk</b>, <b>Teach movement</b>, and <b>Test connection</b> under <b>More</b>.</figcaption></figure>
   <p><b>Stop rules</b> and <b>Statistics</b> work for 3DS hunts too.</p>
+  <h3 id="partner-cap">Partner Cap Pikachu: Ultra Sun, Ultra Moon</h3>
+  <p>The <b>Partner Cap Pikachu (QR code gift)</b> part of an Ultra Sun or Ultra Moon Hunt tab shiny hunts the Pikachu in Ash's cap from the <i>I Choose You!</i> movie QR code. The QR code is shown right there (pick your game's region: North America / Europe / Australia, Japan, Korea or Hong Kong / Taiwan), so you don't have to look for it online. The steps to set up are next to it:</p>
+  <ol>
+    <li>Get to Akala Island in the game, then scan the QR code with the game's QR Scanner and follow its message. Don't pick the Pikachu up yet.</li>
+    <li>Have 5 Pokémon or fewer in your party, stand in front of the deliveryman (the man in the orange uniform who brings the gift; facing him, no text box open) and save there.</li>
+    <li>Click <b>Start Partner Cap Pikachu hunt</b>. ShinyForge checks the game first (nothing is pressed): Ultra Sun or Ultra Moon, room in the party, and your trainer shiny value. Then it presses A to take the gift, reads the Pikachu from your party, and soft resets until it's shiny.</li>
+  </ol>
+  <p>When it's shiny the bot stops with the Pikachu in your party: <b>save the game straight away</b> to keep it. The odds are 1 in 4,096 per try (the Shiny Charm doesn't change gifts). The gift's shiny lock only blocks trainers whose shiny value (TSV) is 1009, so on such a save it can never be shiny and the hunt won't start. It needs ShinyForge Link on the 3DS; 3DS Capture is optional (for the shiny clip). Every try is logged with the other 3DS encounters.</p>
   <h3 id="sos-chain">SOS chaining: Sun, Moon, Ultra Sun, Ultra Moon</h3>
   <p>In Gen 7 a wild Pokémon can call for help (an SOS). The longer the chain of helpers, the better the shiny odds - from about 31 calls on they're as good as they get. The <b>SOS chaining</b> part of the Hunt tab keeps the chain going for you until a shiny appears. It needs <b>ShinyForge Link</b> on the 3DS and <b>3DS Capture</b> with both the top and bottom windows (opened for you if it isn't open), because it watches the screen to know what to tap.</p>
   <p>Click <b>Open SOS hunt</b> in the SOS chaining part of the Hunt tab. The SOS hunt window holds everything about the hunt and is kept for each game. The chain keeps going if you close the window, and the Hunt tab shows it and can stop it.</p>
@@ -1123,6 +1132,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
   <div class="table-wrap"><table class="credits">
     <tr><th>Project</th><th>By</th><th>Used for</th></tr>
     <tr><td>Events Gallery</td><td>Project Pokémon and contributors</td><td>Event cards in your Event Files folder (your own download; nothing of it is bundled)</td></tr>
+    <tr><td>Partner Cap Pikachu QR codes</td><td>The Pokémon Company / Nintendo (official distribution), collected in Project Pokémon's Events Gallery</td><td>The four QR code pictures on the Ultra Sun / Ultra Moon Hunt tab (bundled)</td></tr>
     <tr><td>RoCs-PC</td><td>RoC and contributors</td><td>The trade bot's giveaway Pokémon (your own copy of the collection; nothing of it is bundled)</td></tr>
     <tr><td>PKHeX.Core</td><td>Kurt (kwsch) and the PKHeX contributors. GPL-3.0</td><td>Reading every save file, Pokémon data, Pokédex, evolution and location data; the Pokémon inspector's report and legality check</td></tr>
     <tr><td>.NET</td><td>Microsoft and the .NET Foundation. MIT</td><td>The application framework</td></tr>

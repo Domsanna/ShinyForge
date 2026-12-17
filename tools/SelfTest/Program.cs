@@ -959,6 +959,8 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
     const uint HidPage = 0x10002000;
     (uint Pid, uint Hid, uint MaxMs)? recArgs = null;
     void SetState(byte[] s) { lock (states) states.Add((sw.ElapsedMilliseconds, s.ToArray())); onState?.Invoke(s); }
+    // after a soft reset the real Ultra Moon refuses reads of its high heap (the live party) with 0xD9001818 until the save loads
+    int titleScreen = 0, titleRefusals = 0;
     bool Access(uint addr, byte[] buf, bool write)
     {
         lock (mem)
@@ -1043,6 +1045,7 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
                                 outp.AddRange(buf);
                             }
                             else if (BitConverter.ToUInt32(p, 0) is not (0 or 0x2B)) result = unchecked((int)0xE0000002);
+                            else if (titleScreen > 0 && BitConverter.ToUInt32(p, 4) >= 0x33F00000) { result = unchecked((int)0xD9001818); titleRefusals++; }
                             else if (!Access(BitConverter.ToUInt32(p, 4), buf, false)) result = unchecked((int)0xE0000003);
                             else outp.AddRange(buf);
                             break;
@@ -1272,7 +1275,7 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
     lock (mem)
     {
         mem.Clear();
-        mem[heap] = new byte[0x3100000];
+        mem[heap] = new byte[0x4000000];   // up to 0x34000000: the USUM live party sits at 0x33F7FA44
         var trainer = new byte[4]; BitConverter.GetBytes((ushort)12345).CopyTo(trainer, 0); BitConverter.GetBytes((ushort)54321).CopyTo(trainer, 2);
         Poke(0x33012818, trainer);
         Poke(0x33012850, System.Text.Encoding.Unicode.GetBytes("Dom\0\0\0\0\0\0\0\0\0\0"));
@@ -1520,6 +1523,92 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
     Check(shinySeen && next == 4, $"hunt through the Link soft-reset through {next} encounters ({resets} resets) and stopped on the shiny");
     Check(cutDone && huntReconnected, "the connection dropped in the middle of the hunt and the hunt reconnected and carried on");
     Check(File.ReadAllLines(log).Length == 5, "the encounter log has every encounter");
+
+    // ---- Partner Cap Pikachu gift hunt: A at the deliveryman puts the gift in the party, a soft reset takes it away again
+    // (back to the save); the third gift is shiny. Also: TSV 1009 and a full party are refused before anything is pressed.
+    {
+        const uint giftParty = 0x33012818 + 0x200;   // the copy next to the trainer data: changes only when the game saves
+        const uint liveParty = 0x33F7FA44;            // the party the game plays with (484-byte slots): where a gift lands
+        byte[] PartyBytes(PKM pk) { var d = new byte[260]; pk.WriteEncryptedDataParty(d); return d; }
+        var gifts = new List<PK7>();
+        for (int i = 0; i < 3; i++)
+        {
+            var g = (PK7)pool[0].Clone();
+            g.Species = (ushort)Species.Pikachu; g.Form = 7;
+            g.EncryptionConstant = (uint)rng.Next();
+            do { g.PID = (uint)rng.Next(); } while (g.IsShiny);
+            if (i == 2) g.SetShiny();
+            g.RefreshChecksum();
+            gifts.Add(g);
+        }
+        int handed = 0, giftA = 0, giftResets = 0;
+        bool holding = false;
+        void SavedParty(int count)
+        {
+            lock (mem)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    Poke(giftParty + (uint)(i * 260), i < count ? PartyBytes(pool[i % 2]) : new byte[260]);
+                    Poke(liveParty + (uint)(i * 484), i < count ? PartyBytes(pool[i % 2]) : new byte[260]);
+                }
+            }
+        }
+        SavedParty(2);
+        lastHid = 0xFFF;
+        onState = s =>
+        {
+            var hid = BitConverter.ToUInt32(s, 0);
+            var pressed = ~hid & lastHid & 0xFFF;
+            lastHid = hid;
+            lock (mem)
+            {
+                if ((~hid & 0x30C) == 0x30C && (pressed & 0x30C) != 0) { giftResets++; giftA = 0; holding = false; titleScreen = 3; }
+                else if ((pressed & 1) != 0 && titleScreen > 0) titleScreen--;   // A through the title screen: the save loads
+                else if ((pressed & 1) != 0 && !holding && ++giftA >= 4 && handed < gifts.Count)
+                { Poke(liveParty + 2 * 484, PartyBytes(gifts[handed++])); holding = true; }   // like the real game: not in the saved copy
+            }
+        };
+        var giftLog = Path.Combine(work, "sflink_gift_encounters.csv");
+        if (File.Exists(giftLog)) File.Delete(giftLog);
+        var giftBot = new ShinyForge.Services.ThreeDS.Bot3DS(new ShinyForge.Services.ThreeDS.Bot3DSOptions
+        {
+            Host = "127.0.0.1", Mode = ShinyForge.Services.ThreeDS.Hunt3DSMode.GiftSoftReset, ResetWaitMs = 300, LogFile = giftLog,
+            Gift = ShinyForge.Services.ThreeDS.GiftTarget.PartnerCapPikachu, GiftTimeoutMs = 20_000,
+        });
+        var giftLines = new List<string>();
+        PKM? giftStop = null;
+        giftBot.Log += l => { lock (giftLines) giftLines.Add(l); Console.WriteLine("   gift: " + l.Replace("\n", "\n         ")); };
+        giftBot.Encounter += (pk, stop) => { if (stop) giftStop = pk; };
+        giftBot.Connect("3ds_umoon");
+        var pre = giftBot.GiftPreCheck(ShinyForge.Services.ThreeDS.GiftTarget.PartnerCapPikachu);
+        Check(pre.All(l => !l.Blocking) && pre.Any(l => l.Text.Contains("room for the gift")), "gift hunt pre-check passes on Ultra Moon with 2 in the party");
+        var giftRun = Task.Run(() => giftBot.Run(new CancellationTokenSource(TimeSpan.FromMinutes(2)).Token));
+        giftRun.Wait(TimeSpan.FromMinutes(2.5));
+        Check(giftStop is { IsShiny: true, Species: (ushort)Species.Pikachu, Form: 7 } && handed == 3 && giftResets == 2,
+              $"gift hunt took {handed} Partner Cap Pikachu ({giftResets} soft resets) and stopped on the shiny one");
+        lock (giftLines) Check(giftLines.Any(l => l.Contains("SAVE THE GAME NOW")), "the stop tells the user to save right away");
+        Check(titleRefusals > 0, $"the title screen's refused reads (0xD9001818, {titleRefusals} of them) don't stop the gift hunt");
+        titleScreen = 0;
+        Check(File.ReadAllLines(giftLog).Length == 4, "every gift try is in the encounter log");
+
+        SavedParty(6);
+        var full = giftBot.GiftPreCheck(ShinyForge.Services.ThreeDS.GiftTarget.PartnerCapPikachu);
+        Check(full.Any(l => l.Blocking && l.Text.Contains("party is full")), "a full party is refused before the hunt");
+        giftBot.Close();
+
+        // TSV 1009: the gift's shiny lock - refused
+        var lockedTrainer = new byte[4]; BitConverter.GetBytes((ushort)(1009 << 4)).CopyTo(lockedTrainer, 0);
+        lock (mem) Poke(0x33012818, lockedTrainer);
+        SavedParty(2);
+        var lockedBot = new ShinyForge.Services.ThreeDS.Bot3DS(new ShinyForge.Services.ThreeDS.Bot3DSOptions { Host = "127.0.0.1" });
+        lockedBot.Connect("3ds_umoon");
+        var locked = lockedBot.GiftPreCheck(ShinyForge.Services.ThreeDS.GiftTarget.PartnerCapPikachu);
+        lockedBot.Close();
+        Check(locked.Any(l => l.Blocking && l.Text.Contains("1009")), "TSV 1009 (the gift's shiny lock) is refused");
+        var trainerBack = new byte[4]; BitConverter.GetBytes((ushort)12345).CopyTo(trainerBack, 0); BitConverter.GetBytes((ushort)54321).CopyTo(trainerBack, 2);
+        lock (mem) { Poke(0x33012818, trainerBack); for (int i = 0; i < 6; i++) { Poke(giftParty + (uint)(i * 260), new byte[260]); Poke(liveParty + (uint)(i * 484), new byte[260]); } }
+    }
 
     // ---- wild hunt with a taught movement and 3DS Capture watching (scripted screens): the walk is the player's own, and
     // running away presses Down only in the battle menu - in the overworld Down opens the map and A then confirms a Fly

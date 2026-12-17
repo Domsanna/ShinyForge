@@ -38,6 +38,8 @@ public sealed class GameSettings
     public bool Hunt3DSWalkVertical { get; set; }
     /// <summary>3DS wild hunt walks the movement the user taught ("Teach movement").</summary>
     public bool Hunt3DSWalkTaught { get; set; }
+    /// <summary>Ultra Sun / Ultra Moon: which region's Partner Cap Pikachu QR code the Hunt tab shows (0 = NA / PAL).</summary>
+    public int PartnerCapQrRegion { get; set; }
     /// <summary>The Collection Tracker's "Read from" choice (blank = the first: live from the Switch where there is one).</summary>
     public string TrackerSource { get; set; } = "";
 }

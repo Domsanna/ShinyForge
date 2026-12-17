@@ -47,6 +47,15 @@ public static class Screenshots
                     await Snap(main, Path.Combine(dir, $"3_game_{id}_tab{t}.png"), log);
                 }
                 page.SelectTab(0);
+                // Ultra Sun / Ultra Moon: the Partner Cap Pikachu section (QR code, set-up steps, Start) further down the Hunt tab
+                if (id == "3ds_umoon")
+                {
+                    await Settle(800);
+                    var heading = page.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(t => t.Text?.StartsWith("Start Partner Cap Pikachu") == true);
+                    heading?.BringIntoView();
+                    await Settle(1200);
+                    await Snap(main, Path.Combine(dir, "3_game_3ds_umoon_partnercap.png"), log);
+                }
             }
             main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
             await Settle(2000);

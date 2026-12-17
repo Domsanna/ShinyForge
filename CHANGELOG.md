@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.2.1
+
+### Added
+- **Shiny hunt the Partner Cap Pikachu in Ultra Sun / Ultra Moon.** The Hunt tab of both games has a new **Partner Cap Pikachu (QR code gift)** part with the QR code from the *I Choose You!* movie (all four regions), the steps to set the game up, and a **Start** button. The 3DS bot presses A at the deliveryman (the man in the orange uniform who brings the gift), reads the Pikachu from the party the game is playing with and soft resets until it's shiny. It waits through the title screen after each reset, then stops and tells you to save. Before it starts it checks the game, that your party has room, and your trainer shiny value (the gift's shiny lock blocks TSV 1009).
+
+### Fixed
+- **3DS recordings and shiny clips stuttered (about 3 pictures a second).** Recording both 3DS Capture windows in one FFmpeg only got a few new pictures a second, though each window alone gives 30. Each screen is now grabbed by an FFmpeg of its own and handed to the recording, so recordings and shiny clips of 3DS games play smoothly with both screens.
+- **Start recording failed with "The value cannot be an empty string"** when recordings go to the game's own Recordings folder (the default). The recording now starts in the folder shown on the Record tab.
+
 ## 3.2.0
 
 ### Added

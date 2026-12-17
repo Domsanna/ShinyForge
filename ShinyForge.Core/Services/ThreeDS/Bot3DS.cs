@@ -4,7 +4,7 @@ using ShinyForge.Core;
 
 namespace ShinyForge.Services.ThreeDS;
 
-public enum Hunt3DSMode { Auto, StaticSoftReset, WildWalking }
+public enum Hunt3DSMode { Auto, StaticSoftReset, WildWalking, GiftSoftReset }
 
 public sealed class Bot3DSOptions
 {
@@ -28,6 +28,10 @@ public sealed class Bot3DSOptions
     public Func<Screen7.Reading>? Screen { get; set; }
     /// <summary>Extra stop rules (natures / IVs / species, from Hunt options). Returns why to stop, or null.</summary>
     public Func<PKM, string?>? StopRule { get; set; }
+    /// <summary>The gift Pokémon of a <see cref="Hunt3DSMode.GiftSoftReset"/> hunt (e.g. the Partner Cap Pikachu QR gift).</summary>
+    public GiftTarget? Gift { get; set; }
+    /// <summary>Gift hunts: how long A is pressed at the deliveryman before an attempt counts as failed.</summary>
+    public int GiftTimeoutMs { get; set; } = 60_000;
 }
 
 /// <summary>
@@ -37,7 +41,7 @@ public sealed class Bot3DSOptions
 /// Recognises the game, logs every encounter (stats, IVs, EVs, nature, where it was met), stops on shinies, soft resets for
 /// static/legendary encounters and runs from ordinary wild Pokémon (never from legendaries).
 /// </summary>
-public sealed class Bot3DS
+public sealed partial class Bot3DS
 {
     private readonly Bot3DSOptions _o;
     private I3DSMemory? _gdb;
@@ -776,6 +780,7 @@ public sealed class Bot3DS
     public void Run(CancellationToken token)
     {
         if (Game == null) Connect();
+        if (_o.Mode == Hunt3DSMode.GiftSoftReset) { RunGift(token); return; }
         _lastKey = ReadWild() is { } current ? Key(current) : 0;
         var mode = _o.Mode;
         if (mode == Hunt3DSMode.Auto)

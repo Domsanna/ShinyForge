@@ -52,6 +52,7 @@ public sealed class ShinyClipService
     }
 
     private ProcessAudioCapture? _appAudio;
+    private WindowGrabbers? _grabbers;
 
     public void Start(string source, string audio, string gameId, string outFolder) => Start(new RecordingService.CaptureSpec(source, audio), gameId, outFolder);
 
@@ -81,6 +82,8 @@ public sealed class ShinyClipService
         var cmd = RecordingService.BuildCapture(spec, bigBuffers: false);
         _appAudio = cmd.AppAudio;
         _appAudio?.Start();
+        _grabbers = cmd.Grabbers;
+        _grabbers?.Start(ff);
         var args = $"-hide_banner -loglevel error -y {cmd.Args} -c:v libx264 -preset veryfast -crf 23 " +
                    "-g 60 " + (cmd.HasAudio ? "-c:a aac -b:a 128k " : "") +
                    $"-f segment -segment_time 10 -segment_wrap {wrap} -reset_timestamps 1 \"{Path.Combine(_dir, "buf%03d.ts")}\"";
@@ -147,6 +150,8 @@ public sealed class ShinyClipService
         _ff = null;
         _appAudio?.Dispose();
         _appAudio = null;
+        _grabbers?.Dispose();
+        _grabbers = null;
     }
 
     /// <summary>For the system check: the buffer should be running while wanted.</summary>

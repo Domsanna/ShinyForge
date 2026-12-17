@@ -206,7 +206,7 @@ public sealed class RecordingService
     public sealed record CaptureSpec(string Source, string Audio, Platform Platform = Platform.Switch, string Overlay = "", bool CropToGame = true);
 
     /// <summary>The FFmpeg inputs + filter graph for a capture, and the 3DS Capture sound grabber when that is used (start it before FFmpeg).</summary>
-    public sealed record CaptureCommand(string Args, bool HasAudio, ProcessAudioCapture? AppAudio, string Description);
+    public sealed record CaptureCommand(string Args, bool HasAudio, ProcessAudioCapture? AppAudio, string Description, WindowGrabbers? Grabbers = null);
 
     /// <summary>Games on DS and 3DS (Gen 4-7) have two screens; Game Boy games and Switch games one.</summary>
     public static bool HasTwoScreens(Platform p) => p is Platform.NDS or Platform.N3DS;
@@ -238,14 +238,19 @@ public sealed class RecordingService
         var videos = new List<(int Index, string Source)>();
         string audioMap = "";
         ProcessAudioCapture? appAudio = null;
+        WindowGrabbers? grabbers = null;
         bool hasAudio = !string.IsNullOrWhiteSpace(s.Audio) && s.Audio != NoAudio;
         bool isDevice = !s.Source.StartsWith(WindowPrefix);
         if (OsInfo.IsWindows)
         {
             var sources = s.Source == Both3DS ? new[] { Top3DS, Bottom3DS } : new[] { s.Source };
+            // two windows: each grabbed by an FFmpeg of its own (two gdigrab inputs in one FFmpeg get ~3 pictures a second)
+            if (sources.Length > 1) grabbers = new WindowGrabbers();
             foreach (var v in sources)
             {
-                inputs.Add(v.StartsWith(WindowPrefix)
+                inputs.Add(grabbers != null && v.StartsWith(WindowPrefix)
+                    ? grabbers.Add(WindowTitle(v[WindowPrefix.Length..]))
+                    : v.StartsWith(WindowPrefix)
                     ? $"-f gdigrab -framerate 30 -draw_mouse 0 {InputQueue(512)}-i title=\"{WindowTitle(v[WindowPrefix.Length..])}\""
                     : $"-f dshow -rtbufsize {(bigBuffers ? "512M" : "256M")} -i video=\"{(v.StartsWith(DevicePrefix) ? v[DevicePrefix.Length..] : v)}\"");
                 videos.Add((count++, v));
@@ -328,7 +333,7 @@ public sealed class RecordingService
             what += $", NO {frame.Label} frame ({frame.File} missing in {ConsoleFrames.Folder})";
         }
         var args = $"{string.Join(" ", inputs)} -filter_complex \"{graph}\" -map \"[v]\" {audioMap}".Trim();
-        return new CaptureCommand(args, hasAudio, appAudio, what + (hasAudio ? $", sound: {s.Audio}" : ", no sound"));
+        return new CaptureCommand(args, hasAudio, appAudio, what + (hasAudio ? $", sound: {s.Audio}" : ", no sound"), grabbers);
     }
 
     /// <summary>
@@ -418,6 +423,9 @@ public sealed class RecordingService
         _appAudio?.Dispose();
         _appAudio = cmd.AppAudio;
         _appAudio?.Start();
+        _grabbers?.Dispose();
+        _grabbers = cmd.Grabbers;
+        _grabbers?.Start(ff);
         var output = Path.Combine(folder, "Recording_%04d.mp4");
         var args = $"-hide_banner -y {cmd.Args} " +
                    "-c:v libx264 -preset veryfast -crf 21 " +
@@ -456,6 +464,7 @@ public sealed class RecordingService
     }
 
     private ProcessAudioCapture? _appAudio;
+    private WindowGrabbers? _grabbers;
 
     /// <summary>
     /// The recording file FFmpeg writes now, with its REAL size. A folder listing keeps showing the size (0) and time a file
@@ -557,6 +566,8 @@ public sealed class RecordingService
         catch { try { _ffmpeg?.Kill(); } catch { } }
         _appAudio?.Dispose();
         _appAudio = null;
+        _grabbers?.Dispose();
+        _grabbers = null;
         Status?.Invoke("Recording stopped.");
     }
 }

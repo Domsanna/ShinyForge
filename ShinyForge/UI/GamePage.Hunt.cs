@@ -335,6 +335,7 @@ public sealed partial class GamePage
 
         async Task StartHunt()
         {
+            if (_hunt3ds != null) { Say("A 3DS hunt is already running on this game - stop it first."); return; }
             if (!await SysBotCurrent()) return;
             var ip = await IpPrompt.GetChecked3DS(this);
             if (ip == null) return;
@@ -429,6 +430,7 @@ public sealed partial class GamePage
         stats.Click += (_, _) => new HuntStatsWindow(_game.Title).Show(Dialogs.Owner(this)!);
         AddHuntRow(card, [start, stop, rules], [test, stats, ShinyClipsButton()]);
         card.Body.Children.Add(teachRow);
+        if (GiftTarget.PartnerCapPikachu.GameIds.Contains(profile.ShinyForgeId)) card.Body.Children.Add(BuildPartnerCap(profile, Say));
         if (profile.Gen == 7 && profile.Gb == null) card.Body.Children.Add(BuildSosChain(profile, Say));
         card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
