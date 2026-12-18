@@ -92,6 +92,10 @@ public sealed class SosHuntSetup
     /// <summary>The swiper's knock-out move (0-3); -1 = its first move that isn't False Swipe.</summary>
     public int KoMove { get; set; } = -1;
     public bool DoSetup { get; set; } = true;
+    /// <summary>The party slot that knocks out helpers once the caller is at 1 HP (-1 = the False Swipe Pokémon itself).</summary>
+    public int KnockerSlot { get; set; } = -1;
+    /// <summary>That Pokémon's knock-out moves (0-3) in use order (null = every safe move it has).</summary>
+    public int[]? KnockerKoMoves { get; set; }
     public bool UseOrb { get; set; } = true;
     public bool RestorePp { get; set; } = true;
     public bool RestoreHp { get; set; } = true;

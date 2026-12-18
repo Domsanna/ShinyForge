@@ -6941,14 +6941,14 @@ if (tests.Contains("soshunt"))
           "SOS Imprison: Surf and Explosion are never knock-out moves; the chosen order is kept (Imprison, Surf, Psychic, Shadow Ball → Psychic, Shadow Ball)");
     // Imprison, Surf, Psychic, Teleport - the caller knows Teleport too, so the plan needs Imprison (Imprison stops only moves its Pokémon knows)
     PKM Mime() => SosSim.Make(Species.MrMime, 60, new ushort[] { 286, 57, 94, 100 }, 43, 0, false);
-    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true)
+    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true, int knocker = -1)
     {
         var sim = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
         sim.CallerKnows(33, 100);   // Tackle, Teleport
         var log = new List<string>();
         var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
         {
-            Layout = layout, Screen = sim.Screen, Top = top == null ? null : () => top(sim), MaxChain = maxChain, UseImprison = useImprison,
+            Layout = layout, Screen = sim.Screen, Top = top == null ? null : () => top(sim), MaxChain = maxChain, UseImprison = useImprison, KnockerSlot = knocker,
             LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test4.csv"),
         }, um, sim, sim);
         bot.Log += log.Add;
@@ -6964,6 +6964,15 @@ if (tests.Contains("soshunt"))
     Check(eOk, "SOS Imprison: set-up, False Swipe, switch to Mr. Mime, Imprison, then Psychic on every helper - never Surf, never the caller (" +
                string.Join(", ", e.Sim.Turns.Take(7)) + " ...)");
     var off = ImpChain(4, null, useImprison: false);
+    // the plan edited: Imprison off, Mr. Mime picked to knock out helpers - it comes in at 1 HP and uses Psychic, never Imprison
+    var kn = ImpChain(6, null, useImprison: false, knocker: 2);
+    var knAfter = kn.Sim.Turns.SkipWhile(t => t != "False Swipe→caller").Skip(1).ToList();
+    bool knOk = knAfter.Count >= 3 && knAfter[0] == "switch 2" && knAfter.Skip(1).All(t => t == "Psychic→helper" || t == "Adrenaline Orb")
+                && knAfter.Contains("Psychic→helper") && !kn.Sim.Turns.Any(t => t.StartsWith("Imprison") || t.StartsWith("Surf") || t.EndsWith("?"))
+                && !kn.Sim.CallerFainted && kn.Bot.Chain == 6 && kn.Bot.ActiveSlot == 2;
+    if (!knOk) Console.WriteLine($"   chain {kn.Bot.Chain}, turns: " + string.Join(", ", kn.Sim.Turns.Take(30)));
+    Check(knOk, "SOS plan edited: Mr. Mime picked to knock out helpers comes in at 1 HP and uses Psychic on each - no Imprison (" +
+                string.Join(", ", kn.Sim.Turns.Take(7)) + " ...)");
     Check(!off.Sim.Turns.Any(t => t.StartsWith("Imprison") || t == "switch 2") && off.Bot.Chain == 4, "SOS Imprison: turned off, the False Swipe Pokémon chains on its own");
 
     // the caller healed above 1 HP after Imprison (it's Mr. Mime in battle, which has no False Swipe): the False Swipe Pokémon
@@ -7064,6 +7073,23 @@ if (tests.Contains("soshunt"))
         var spore = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, Mon(Species.Parasect, 27, 147, 206, 404, 141) }, geodude, new());
         Check(spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Effect Spore")) && spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Self-Destruct")),
               "SOS plan: an Effect Spore Parasect gets a warning (it can give the caller a status), and nothing stops Self-Destruct");
+        // the plan edited: Trevenant (slot 3, no Imprison) picked to knock out helpers, Imprison off
+        var trevKo = Mon(Species.Trevenant, 139, 285, 421, 452, 275);            // Skill Swap, Shadow Claw, Wood Hammer, Ingrain
+        var picked = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevKo, kartana }, lowGeodude,
+            new ShinyForge.Services.ThreeDS.SosPlanChoices { KnockerSlot = 2, UseImprison = false });
+        bool okPick = picked.Main == 3 && picked.Imprisoner == 2 && !picked.SecondImprisons && picked.ImprisonKo.Length > 0 && picked.Works
+                      && picked.Steps.Any(t => t.Contains("Trevenant (slot 3) comes in and stays in"));
+        if (!okPick) { foreach (var t in picked.Steps) Console.WriteLine("   step: " + t); foreach (var n in picked.Notes) Console.WriteLine($"   note {n.Level}: {n.Text}"); }
+        Check(okPick, "SOS plan edited: Trevenant picked to knock out helpers comes in at 1 HP (" + string.Join(", ", picked.ImprisonKo.Select(k => GameInfo.Strings.Move[trevKo.Moves[k]])) + ")");
+        // Imprison needed for a Self-Destruct Geodude: the Imprison Pokémon has to stay in, so it knocks out helpers, not the pick
+        var both = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevKo, kartana }, geodude,
+            new ShinyForge.Services.ThreeDS.SosPlanChoices { KnockerSlot = 2 });
+        Check(both.Imprisoner == 1 && both.SecondImprisons && both.Notes.Any(n => n.Level == 1 && n.Text.Contains("Trevenant doesn't knock out helpers")),
+              "SOS plan edited: with Imprison in use, the Imprison Pokémon knocks out helpers and the pick gets a warning");
+        var noMoves = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevKo, kartana }, lowGeodude,
+            new ShinyForge.Services.ThreeDS.SosPlanChoices { KnockerSlot = 0, UseImprison = false, DoSetup = false });
+        Check(noMoves.Notes.Any(n => n.Level == 2 && n.Text.Contains("Exeggutor (slot 1) has no move that can knock out a helper")) && !noMoves.Works,
+              "SOS plan edited: a pick with no knock-out move is refused");
     }
 }
 

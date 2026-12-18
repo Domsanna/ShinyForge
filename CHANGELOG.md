@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.4
+
+### New
+- **Edit the SOS plan.** The SOS hunt window's plan has an **Edit the plan** button: every choice of the plan in one place (who False Swipes and its knock-out move, who knocks out helpers, Imprison, the Harvest set-up, Adrenaline Orbs), and the plan changes as you pick. It shows **Your plan (edited)** when anything isn't Auto; **Back to Auto** undoes it.
+- **Pick who knocks out helpers.** Another party Pokémon can do it: once the caller is at 1 HP it comes in and stays in, knocking out each helper with the moves you tick (the next one when PP runs low or a move fails twice). If the caller heals, the False Swipe Pokémon comes back for it. With Imprison in use the Imprison Pokémon still does it, since it has to stay in.
+
+### Fixed
+- **SOS hunt problems stand out.** A plan or pre-start check problem now shows a red ✕ and red text (before, it had no icon).
+
 ## 3.3.3
 
 ### New

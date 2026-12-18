@@ -39,6 +39,14 @@ public sealed class SosHuntWindow : Window
     private readonly StackPanel _planNotes = new() { Spacing = 3 };
     private readonly ComboBox _swiper, _ko;
     private readonly List<int> _swiperSlots = new();
+    // the plan editor (Edit the plan): every choice of the plan in one place, and who knocks out helpers
+    private readonly StackPanel _planEditor = new() { Spacing = 6, IsVisible = false, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _planTitle = Skin.T("", 13, Skin.Text);
+    private readonly ComboBox _knocker;
+    private readonly List<int> _knockerSlots = new();
+    private readonly WrapPanel _knockerMoves = new() { ItemSpacing = 12, LineSpacing = 4 };
+    private readonly TextBlock _knockerNote = Skin.Small("");
+    private int _knockerShownFor = -2;
     // Imprison
     private readonly CheckBox _useImprison;
     private readonly ComboBox _imprisoner;
@@ -180,8 +188,13 @@ public sealed class SosHuntWindow : Window
         _ko = Skin.Combo(Array.Empty<string>(), null, 260);
         _swiper.SelectionChanged += (_, _) => FillKo();
         _ko.SelectionChanged += (_, _) => UpdatePlan();
-        left.Children.Add(Skin.Row(Label("False Swipe Pokémon"), _swiper));
-        left.Children.Add(Skin.Row(Label("Knock out helpers with"), _ko));
+        _knocker = Skin.Combo(Array.Empty<string>(), null, 260);
+        _knocker.SelectionChanged += (_, _) => FillKnockerMoves();
+        _planEditor.Children.Add(Skin.Row(Label("False Swipe Pokémon"), _swiper));
+        _planEditor.Children.Add(Skin.Row(Label("Its knock-out move"), _ko));
+        _planEditor.Children.Add(Skin.Row(Label("Knock out helpers with"), _knocker));
+        _planEditor.Children.Add(Skin.Row(Label("Its knock-out moves"), _knockerMoves));
+        _planEditor.Children.Add(_knockerNote);
 
         // Imprison: after False Swipe, the Pokémon that knows Imprison comes in, uses it, then knocks out the helpers itself
         _useImprison = Skin.Check("Use Imprison: once the caller is at 1 HP, switch to the Pokémon that knows Imprison, use it, then knock out " +
@@ -191,26 +204,44 @@ public sealed class SosHuntWindow : Window
         _imprisoner = Skin.Combo(Array.Empty<string>(), null, 260);
         _imprisoner.SelectionChanged += (_, _) => FillImprisonMoves();
         _useImprison.IsCheckedChanged += (_, _) => FillImprisonMoves();
-        left.Children.Add(Spaced(_useImprison));
-        left.Children.Add(Skin.Row(Label("Imprison Pokémon"), _imprisoner));
-        left.Children.Add(Skin.Row(Label("Its knock-out moves"), _impMoves));
-        left.Children.Add(_impNote);
+        _planEditor.Children.Add(Spaced(_useImprison));
+        _planEditor.Children.Add(Skin.Row(Label("Imprison Pokémon"), _imprisoner));
+        _planEditor.Children.Add(Skin.Row(Label("Its knock-out moves"), _impMoves));
+        _planEditor.Children.Add(_impNote);
+        _doSetup = Skin.Check("Do the Harvest set-up first (Skill Swap, then Bestow / Trick, then switch to the False Swipe Pokémon)", _setup.DoSetup);
+        _orb = Skin.Check("When no helper comes, use an Adrenaline Orb (after the first, an Orb has no effect but passes the turn for free)", _setup.UseOrb);
+        foreach (var c in new[] { _doSetup, _orb })
+        {
+            if (c.Content is TextBlock wrap) wrap.TextWrapping = TextWrapping.Wrap;
+            _planEditor.Children.Add(c);
+        }
+        var auto = new FancyButton("Back to Auto", "", Skin.PanelHi);
+        auto.Click += (_, _) => ResetPlanToAuto();
+        _planEditor.Children.Add(Skin.Wrap(auto));
 
         // the plan: who does what, worked out from the target and the party (again from the real caller when the hunt starts)
         left.Children.Add(Spaced(Skin.H2("The plan")));
-        left.Children.Add(Skin.Small("Worked out from your target and your party (Auto picks above). When the hunt starts, the bot works it out " +
-                                     "again from the Pokémon really in battle - its level, moves and ability - and the party in the game."));
+        left.Children.Add(Skin.Small("Worked out from your target and your party. Don't like it? Edit the plan: pick who False Swipes, who knocks " +
+                                     "out helpers and with which moves, Imprison, the set-up and the Orbs - the plan changes as you pick. When the " +
+                                     "hunt starts, the bot works it out again from the Pokémon really in battle and the party in the game, keeping your picks."));
+        var editPlan = new FancyButton("Edit the plan", Skin.GlyphEdit, Skin.PanelHi);
+        editPlan.Click += (_, _) =>
+        {
+            _planEditor.IsVisible = !_planEditor.IsVisible;
+            editPlan.Text = _planEditor.IsVisible ? "Done editing" : "Edit the plan";
+        };
+        var planHead = new DockPanel { Children = { editPlan, _planTitle } };
+        DockPanel.SetDock(editPlan, Dock.Right);
         left.Children.Add(new Border { Background = Skin.B(Skin.Panel), CornerRadius = new CornerRadius(8), Padding = new Thickness(10),
-                                       Child = new StackPanel { Spacing = 6, Children = { _planText, _planNotes } } });
+                                       Child = new StackPanel { Spacing = 6, Children = { planHead, _planText, _planNotes, _planEditor } } });
+        foreach (var c in new[] { _doSetup, _orb }) c.IsCheckedChanged += (_, _) => UpdatePlan();
         UpdateRoles();
 
         // ---------------------------------------------------------------- options
         left.Children.Add(Spaced(Skin.H2("Options")));
-        _doSetup = Skin.Check("Do the Harvest set-up first (Skill Swap, then Bestow / Trick, then switch to the False Swipe Pokémon)", _setup.DoSetup);
-        _orb = Skin.Check("When no helper comes, use an Adrenaline Orb (after the first, an Orb has no effect but passes the turn for free)", _setup.UseOrb);
-        _pp = Skin.Check("Use a Max Elixir / Elixir when False Swipe or the knock-out move gets low on PP", _setup.RestorePp);
+        _pp = Skin.Check("Use a Max Elixir / Elixir when False Swipe or the knock-out moves get low on PP", _setup.RestorePp);
         _hp = Skin.Check("Use a Max Potion when the Pokémon in battle drops to half HP (so it never faints)", _setup.RestoreHp);
-        foreach (var c in new[] { _doSetup, _orb, _pp, _hp }) { left.Children.Add(c); c.IsCheckedChanged += (_, _) => UpdatePlan(); }
+        foreach (var c in new[] { _pp, _hp }) { left.Children.Add(c); c.IsCheckedChanged += (_, _) => UpdatePlan(); }
         var chains = new[] { "No limit (until the target)", "31", "50", "70", "100" };
         _maxChain = Skin.Combo(chains, _setup.MaxChain switch { 31 => "31", 50 => "50", 70 => "70", 100 => "100", _ => chains[0] }, 220);
         left.Children.Add(Skin.Row(Label("Stop at chain"), _maxChain));
@@ -324,16 +355,20 @@ public sealed class SosHuntWindow : Window
         {
             SwiperSlot = setup.SwiperSlot, KoMove = setup.KoMove, DoSetup = setup.DoSetup, UseImprison = setup.UseImprison,
             ImprisonSlot = setup.ImprisonSlot, ImprisonKoMoves = setup.ImprisonKoMoves, UseOrb = setup.UseOrb,
+            KnockerSlot = setup.KnockerSlot, KnockerKoMoves = setup.KnockerKoMoves,
             UltraGame = _game.Id is "3ds_usun" or "3ds_umoon",
         });
         _planText.Text = plan.Steps.Count == 0 ? "No plan yet." : string.Join("\n", plan.Steps.Select((t, i) => $"{i + 1}. {t}"));
+        _planTitle.Text = PlanEdited(setup) ? "Your plan (edited)" : "Auto plan";
+        _planTitle.VerticalAlignment = VerticalAlignment.Center;
+        _planTitle.FontWeight = FontWeight.SemiBold;
         foreach (var (level, text) in plan.Notes)
         {
-            var (glyph, color) = level switch { 0 => (Skin.GlyphCheck, Skin.Good), 1 => (Skin.GlyphWarn, Skin.Warn), _ => ("", Skin.Bad) };
+            var (glyph, color) = level switch { 0 => (Skin.GlyphCheck, Skin.Good), 1 => (Skin.GlyphWarn, Skin.Warn), _ => ("\uE711", Skin.Bad) };
             var icon = Skin.Icon(glyph, 13, color);
             icon.Margin = new Thickness(0, 2, 8, 0);
             DockPanel.SetDock(icon, Dock.Left);
-            _planNotes.Children.Add(new DockPanel { Children = { icon, Skin.T(text, 13, Skin.Text) } });
+            _planNotes.Children.Add(new DockPanel { Children = { icon, Skin.T(text, 13, level >= 2 ? Skin.Bad : Skin.Text) } });
         }
     }
 
@@ -369,7 +404,102 @@ public sealed class SosHuntWindow : Window
         _ko.ItemsSource = names;
         var at = names.FindIndex(n => n.Length > 2 && n[0] - '1' == keep);
         _ko.SelectedIndex = Math.Max(0, at);
+        FillKnockers();
         FillImprisoners();
+    }
+
+    /// <summary>Who knocks out helpers: the False Swipe Pokémon, or another party Pokémon with a move that can.</summary>
+    private void FillKnockers()
+    {
+        var keep = _knockerSlots.Count > 0 && _knocker.SelectedIndex >= 0 && _knocker.SelectedIndex < _knockerSlots.Count ? _knockerSlots[_knocker.SelectedIndex] : _setup.KnockerSlot;
+        _knockerSlots.Clear();
+        var names = new List<string> { "The False Swipe Pokémon" };
+        _knockerSlots.Add(-1);
+        var swiper = MainSlot();
+        for (int s = 0; s < 6; s++)
+        {
+            if (s == swiper || _partySpecies[s].Text is not { Length: > 0 } n) continue;
+            if (!Enumerable.Range(0, 4).Any(k => MoveOf(_moves[s, k].Text) is > 0 and var mv && SosPlanner.CanKnockOut(mv))) continue;
+            _knockerSlots.Add(s);
+            names.Add($"Slot {s + 1}: {n} (comes in at 1 HP)");
+        }
+        _knocker.ItemsSource = names;
+        _knocker.SelectedIndex = Math.Max(0, _knockerSlots.IndexOf(keep));
+        FillKnockerMoves();
+    }
+
+    /// <summary>The False Swipe Pokémon the plan uses: the one picked, or the one Auto picks.</summary>
+    private int MainSlot()
+    {
+        if (SwiperSlot() is >= 0 and var picked) return picked;
+        int first = Enumerable.Range(0, 6).FirstOrDefault(s => Enumerable.Range(0, 4).Any(k => MoveOf(_moves[s, k].Text) == SosChain7.FalseSwipe), -1);
+        if (_doSetup == null || _orb == null) return first;
+        try
+        {
+            var setup = Collect();
+            var party = Enumerable.Range(0, 6).Select(s => s < setup.Party.Count && setup.Party[s].Species > 0 ? SosPlanMon.From(setup.Party[s]) : null).ToList();
+            var main = SosPlanner.Build(party, new SosPlanCaller { Species = setup.Target.Species }, new SosPlanChoices
+            {
+                SwiperSlot = -1, DoSetup = setup.DoSetup, UseImprison = setup.UseImprison, ImprisonSlot = setup.ImprisonSlot,
+                UseOrb = setup.UseOrb, UltraGame = _game.Id is "3ds_usun" or "3ds_umoon",
+            }).Main;
+            return main >= 0 ? main : first;
+        }
+        catch { return first; }
+    }
+
+    private int KnockerSlot() => _knockerSlots.Count > 0 && _knocker.SelectedIndex >= 0 && _knocker.SelectedIndex < _knockerSlots.Count ? _knockerSlots[_knocker.SelectedIndex] : -1;
+
+    /// <summary>A tick box per move of the knock-out Pokémon (as for the Imprison Pokémon).</summary>
+    private void FillKnockerMoves()
+    {
+        int slot = KnockerSlot();
+        var ticked = _knockerShownFor == slot
+            ? _knockerMoves.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToHashSet()
+            : (_knockerShownFor == -2 && slot == _setup.KnockerSlot && _setup.KnockerKoMoves is { } saved ? saved.ToHashSet() : null);
+        _knockerShownFor = slot;
+        _knockerMoves.Children.Clear();
+        if (slot < 0)
+        {
+            _knockerNote.Text = "The False Swipe Pokémon knocks out helpers with its knock-out move (above) and stays in the whole time.";
+            UpdatePlan();
+            return;
+        }
+        var notes = new List<string>();
+        for (int k = 0; k < 4; k++)
+        {
+            int mv = MoveOf(_moves[slot, k].Text);
+            if (mv <= 0) continue;
+            bool can = SosPlanner.CanKnockOut(mv);
+            var box = Skin.Check($"{k + 1}: {GameInfo.Strings.Move[mv]}", can && (ticked == null || ticked.Contains(k)));
+            box.Tag = k;
+            box.IsEnabled = can;
+            box.IsCheckedChanged += (_, _) => UpdatePlan();
+            if (SosMoves.Danger(mv) is { } danger) notes.Add($"{GameInfo.Strings.Move[mv]} {danger}, so it's never used.");
+            _knockerMoves.Children.Add(box);
+        }
+        notes.Insert(0, "Once the caller is at 1 HP this Pokémon comes in and stays in, knocking out each helper with the ticked moves (the next " +
+                        "one when a move's PP runs low or it fails twice). If the caller heals, the False Swipe Pokémon comes back for it. With " +
+                        "Imprison in use, the Imprison Pokémon knocks out helpers instead (it has to stay in).");
+        _knockerNote.Text = string.Join(" ", notes);
+        UpdatePlan();
+    }
+
+    /// <summary>True when any choice of the plan isn't Auto.</summary>
+    private static bool PlanEdited(SosHuntSetup s) =>
+        s.SwiperSlot >= 0 || s.KoMove >= 0 || s.KnockerSlot >= 0 || s.ImprisonSlot >= 0 || !s.UseImprison || !s.DoSetup || !s.UseOrb;
+
+    /// <summary>Every choice of the plan back to Auto.</summary>
+    private void ResetPlanToAuto()
+    {
+        _swiper.SelectedIndex = 0;
+        _ko.SelectedIndex = 0;
+        _knocker.SelectedIndex = 0;
+        _useImprison.IsChecked = true;
+        _imprisoner.SelectedIndex = 0;
+        _doSetup.IsChecked = true;
+        _orb.IsChecked = true;
+        UpdatePlan();
     }
 
     /// <summary>The Imprison choices: slots whose entered moves include Imprison (the swiper too).</summary>
@@ -427,7 +557,7 @@ public sealed class SosHuntWindow : Window
         {
             int mv = MoveOf(_moves[slot, k].Text);
             if (mv <= 0) continue;
-            bool can = SosMoves.CanKnockOut(mv);
+            bool can = SosPlanner.CanKnockOut(mv);
             var box = Skin.Check($"{k + 1}: {GameInfo.Strings.Move[mv]}", can && (ticked == null || ticked.Contains(k)));
             box.Tag = k;
             box.IsEnabled = can;
@@ -471,6 +601,9 @@ public sealed class SosHuntWindow : Window
             ImprisonSlot = ImprisonSlot(),
             ImprisonKoMoves = _impMoves.Children.Count == 0 ? _setup.ImprisonKoMoves
                             : _impMoves.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToArray(),
+            KnockerSlot = KnockerSlot(),
+            KnockerKoMoves = KnockerSlot() < 0 ? null : _knockerMoves.Children.Count == 0 ? _setup.KnockerKoMoves
+                           : _knockerMoves.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToArray(),
             DoSetup = _doSetup.IsChecked == true, UseOrb = _orb.IsChecked == true, RestorePp = _pp.IsChecked == true, RestoreHp = _hp.IsChecked == true,
             MaxChain = _maxChain.SelectedIndex switch { 1 => 31, 2 => 50, 3 => 70, 4 => 100, _ => int.MaxValue },
             LowItems = (int)(_lowItems.Value ?? 5),
@@ -539,10 +672,10 @@ public sealed class SosHuntWindow : Window
         if (lines == null) { _checkList.Children.Add(Skin.T("Couldn't read the game - the 3DS didn't answer (or the check was cancelled).", 13, Skin.Bad)); return; }
         foreach (var l in lines)
         {
-            var (glyph, color) = l.Level switch { 0 => (Skin.GlyphCheck, Skin.Good), 1 => (Skin.GlyphWarn, Skin.Warn), _ => ("", Skin.Bad) };
+            var (glyph, color) = l.Level switch { 0 => (Skin.GlyphCheck, Skin.Good), 1 => (Skin.GlyphWarn, Skin.Warn), _ => ("\uE711", Skin.Bad) };
             var icon = Skin.Icon(glyph, 13, color);
             icon.Margin = new Thickness(0, 2, 8, 0);
-            var text = Skin.T(l.Text, 13, Skin.Text);
+            var text = Skin.T(l.Text, 13, l.Level >= 2 ? Skin.Bad : Skin.Text);
             DockPanel.SetDock(icon, Dock.Left);
             _checkList.Children.Add(new DockPanel { Children = { icon, text } });
         }

@@ -50,6 +50,9 @@ public sealed class SosPlanChoices
     public int ImprisonSlot { get; init; } = -1;
     public int[]? ImprisonKoMoves { get; init; }
     public bool UseOrb { get; init; } = true;
+    /// <summary>The party slot that comes in to knock out helpers once the caller is at 1 HP (-1 = the False Swipe Pokémon).</summary>
+    public int KnockerSlot { get; init; } = -1;
+    public int[]? KnockerKoMoves { get; init; }
     /// <summary>Ultra Sun / Ultra Moon learnsets (else Sun / Moon).</summary>
     public bool UltraGame { get; init; }
 }
@@ -63,6 +66,8 @@ public sealed class SosAutoPlan
     /// <summary>The Pokémon that comes in for Imprison once the caller is at 1 HP (the main one itself when it knows it); -1 = no Imprison.</summary>
     public int Imprisoner { get; set; } = -1;
     public int[] ImprisonKo { get; set; } = Array.Empty<int>();
+    /// <summary>The Pokémon in <see cref="Imprisoner"/> uses Imprison when it comes in (false: it was picked only to knock out helpers).</summary>
+    public bool SecondImprisons { get; set; }
     /// <summary>The caller's moves (or, before a battle, the ones it can learn) that end the battle.</summary>
     public List<int> Threats { get; } = new();
     public List<string> Steps { get; } = new();
@@ -290,6 +295,7 @@ public static class SosPlanner
                 var ip = At(imp)!;
                 var blocked = open.Where(ip.Knows).ToList();
                 plan.Imprisoner = imp;
+                plan.SecondImprisons = true;
                 plan.ImprisonKo = imp == plan.Main ? new[] { plan.MainKo } : KnockOutChoices(ip, choices.ImprisonKoMoves);
                 if (imp == plan.Main)
                     plan.Steps.Add($"Once the caller is at 1 HP, {main.Name} uses Imprison (it knows {Join(blocked)} too, so the caller can't use it).");
@@ -304,6 +310,28 @@ public static class SosPlanner
                 open = open.Except(blocked).ToList();
                 if (plan.Imprisoner >= 0)
                     Warn($"Until Imprison is used the {caller.Name} can still use {Join(blocked)}.");
+            }
+        }
+        // ---- another Pokémon picked to knock out helpers: it comes in once the caller is at 1 HP and stays in (like the Imprison
+        // Pokémon, without Imprison). The Imprison Pokémon has to stay in itself, so with Imprison in use it knocks them out
+        if (choices.KnockerSlot >= 0 && choices.KnockerSlot != plan.Main && At(choices.KnockerSlot) is { } kp)
+        {
+            if (plan.Imprisoner >= 0 && plan.Imprisoner != choices.KnockerSlot)
+                Warn($"{kp.Name} doesn't knock out helpers: {At(plan.Imprisoner)!.Name} has to stay in after Imprison, so it does that.");
+            else if (plan.Imprisoner < 0)
+            {
+                var moves = KnockOutChoices(kp, choices.KnockerKoMoves);
+                if (moves.Length == 0) Fail($"{kp.Name} (slot {choices.KnockerSlot + 1}) has no move that can knock out a helper.");
+                else
+                {
+                    plan.Imprisoner = choices.KnockerSlot;
+                    plan.SecondImprisons = false;
+                    plan.ImprisonKo = moves;
+                    plan.Steps.Add($"Once the caller is at 1 HP, {kp.Name} (slot {choices.KnockerSlot + 1}) comes in and stays in, knocking out helpers with " +
+                                   string.Join(", then ", moves.Select(k => MoveName(kp.Moves[k]))) + ".");
+                    if (!kp.Knows(SosChain7.FalseSwipe))
+                        Ok($"If the caller heals, {main.Name} comes back in to False Swipe it, then {kp.Name} again.");
+                }
             }
         }
         if (open.Count > 0)

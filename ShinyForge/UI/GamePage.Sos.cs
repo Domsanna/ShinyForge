@@ -79,6 +79,7 @@ public partial class GamePage
         UseImprison = setup.UseImprison,
         ImprisonSlot = setup.ImprisonSlot >= 0 ? setup.Imprisoner() : -1,
         ImprisonKoMoves = setup.ImprisonKoMoves,
+        KnockerSlot = setup.KnockerSlot, KnockerKoMoves = setup.KnockerKoMoves,
         MaxChain = setup.MaxChain,
         LowItems = setup.LowItems,
         Target = setup.Target,

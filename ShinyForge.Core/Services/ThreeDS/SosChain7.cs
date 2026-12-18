@@ -123,6 +123,10 @@ public sealed class SosOptions
     public int ImprisonSlot { get; set; } = -1;
     /// <summary>The Imprison Pokémon's knock-out moves (0-3) in use order (null = every safe move it has).</summary>
     public int[]? ImprisonKoMoves { get; set; }
+    /// <summary>The party slot that comes in to knock out helpers once the caller is at 1 HP (-1 = the False Swipe Pokémon).</summary>
+    public int KnockerSlot { get; set; } = -1;
+    /// <summary>Its knock-out moves (0-3) in use order (null = every safe move it has).</summary>
+    public int[]? KnockerKoMoves { get; set; }
     /// <summary>Warn when this few of an item the hunt uses are left.</summary>
     public int LowItems { get; set; } = 5;
     public string LogFile { get; set; } = Path.Combine(AppPaths.DataDir, "3ds_sos_chain.csv");
@@ -465,6 +469,7 @@ public sealed class SosChain7
         {
             SwiperSlot = _o.SwiperSlot, KoMove = _o.KoMove, DoSetup = _o.DoSetup, UseImprison = _o.UseImprison, ImprisonSlot = _o.ImprisonSlot,
             ImprisonKoMoves = _o.ImprisonKoMoves, UseOrb = _o.UseOrb, UltraGame = _map == SosMap.UltraSunMoon,
+            KnockerSlot = _o.KnockerSlot, KnockerKoMoves = _o.KnockerKoMoves,
         });
     }
 
@@ -497,7 +502,8 @@ public sealed class SosChain7
         if (imp >= 0)
         {
             var ip = party[imp]!;
-            impMove = Array.IndexOf(ip.Moves, (ushort)SosMoves.Imprison);
+            // the Pokémon that comes in at 1 HP uses Imprison first - unless it's the one picked only to knock out helpers
+            impMove = auto.SecondImprisons ? Array.IndexOf(ip.Moves, (ushort)SosMoves.Imprison) : -1;
             impSwipe = Array.IndexOf(ip.Moves, FalseSwipe);
         }
         return new Plan(skill, give, giveName, swiper, swipe, ko, Name(lead), Name(sw), moveNames[sw.Moves[ko]])
@@ -521,12 +527,13 @@ public sealed class SosChain7
         var lines = new List<CheckLine>();
         var swiper = _o.SwiperSlot is >= 0 and < 6 ? _o.SwiperSlot : entered.ToList().FindIndex(m => m.Moves.Contains(FalseSwipe));
         var imprisoner = !_o.UseImprison ? -1 : _o.ImprisonSlot is >= 0 and < 6 ? _o.ImprisonSlot : entered.ToList().FindIndex(m => m.Species > 0 && m.Moves.Contains(SosMoves.Imprison));
+        var knocker = _o.KnockerSlot is >= 0 and < 6 ? _o.KnockerSlot : -1;
         for (int i = 0; i < 6; i++)
         {
             var g = i < game.Count ? game[i] : null;
             var e = i < entered.Count ? entered[i] : null;
             // the bot taps these Pokémon's moves by their place: a difference there must be fixed
-            int level = i == 0 || i == swiper || i == imprisoner ? 2 : 1;
+            int level = i == 0 || i == swiper || i == imprisoner || i == knocker ? 2 : 1;
             if ((e == null || e.Species == 0) && g == null) continue;
             if (e == null || e.Species == 0) { lines.Add(new(1, $"Slot {i + 1}: {Name(g!)} is in your party but not entered.")); continue; }
             if (g == null) { lines.Add(new(level, $"Slot {i + 1}: {SpeciesName.GetSpeciesName((ushort)e.Species, 2)} is entered, but the slot is empty in the game.")); continue; }
@@ -1383,7 +1390,7 @@ public sealed class SosChain7
         {
             Came(onScreen);
             Say($"In battle now: {NameOf(_active)} (read from the screen).");
-            if (_active == plan.ImprisonSlot && plan.SwitchesToImprison) Say($"{plan.Imprisoner} is already in battle - skipping the set-up (Imprison is used again).");
+            if (_active == plan.ImprisonSlot && plan.SwitchesToImprison) Say($"{plan.Imprisoner} is already in battle - skipping the set-up" + (plan.ImprisonMove >= 0 ? " (Imprison is used again)." : "."));
             else if (_active == plan.SwiperSlot && plan.SetupSkillSwap >= 0) Say($"{plan.Swiper} is already in battle - skipping the Harvest set-up.");
             else if (_active == 0 && plan.SetupSkillSwap >= 0) { steps.Enqueue("skill"); steps.Enqueue("give"); steps.Enqueue("switch"); }
             else if (_active != plan.SwiperSlot && _active != plan.ImprisonSlot)
@@ -1394,7 +1401,7 @@ public sealed class SosChain7
         }
         else if (plan.SwitchesToImprison && ActiveIs(plan.Imprisoner, plan.SetupSkillSwap >= 0 ? plan.Lead : plan.Swiper) == true)
         {
-            Say($"{plan.Imprisoner} is already in battle - skipping the set-up (Imprison is used again).");
+            Say($"{plan.Imprisoner} is already in battle - skipping the set-up" + (plan.ImprisonMove >= 0 ? " (Imprison is used again)." : "."));
             Came(plan.ImprisonSlot);
         }
         else if (plan.SetupSkillSwap >= 0 && ActiveIs(plan.Swiper, plan.Lead) == true)
@@ -1409,7 +1416,7 @@ public sealed class SosChain7
             Came(plan.SwiperSlot);   // it was switched in: the battle's Pokémon screen lists it first
         }
         if (plan.SwitchesToImprison)
-            Say($"Once the caller is at 1 HP: {plan.Imprisoner} comes in, uses Imprison, then knocks out helpers with " +
+            Say($"Once the caller is at 1 HP: {plan.Imprisoner} comes in, {(plan.ImprisonMove >= 0 ? "uses Imprison, then " : "")}knocks out helpers with " +
                 string.Join(", then ", plan.ImprisonKo.Select(k => MoveName(plan.ImprisonerMoves![k]))) + ".");
         else if (plan.ImprisonSlot >= 0) Say($"{plan.Swiper} uses Imprison once the caller is at 1 HP.");
         _imprisoned = false;
@@ -1596,15 +1603,19 @@ public sealed class SosChain7
                 {
                     if (_active != plan.ImprisonSlot)
                     {
-                        Say($"The caller is at 1 HP - switching to {plan.Imprisoner} for Imprison.");
+                        Say($"The caller is at 1 HP - switching to {plan.Imprisoner} " + (plan.ImprisonMove >= 0 ? "for Imprison." : "to knock out helpers."));
                         SwitchTo(plan.ImprisonSlot);
                         continue;
                     }
-                    Say($"{plan.Imprisoner} uses Imprison.");
-                    UseMove(plan.ImprisonMove, Target.None);
                     _imprisoned = true;
                     _impKoAt = 0;
-                    continue;
+                    if (plan.ImprisonMove >= 0)
+                    {
+                        Say($"{plan.Imprisoner} uses Imprison.");
+                        UseMove(plan.ImprisonMove, Target.None);
+                        continue;
+                    }
+                    // picked only to knock out helpers: it's in - this turn goes on (an Orb, or a helper to knock out)
                 }
 
                 // no helper: an Adrenaline Orb from the Bag instead of a move. The first one makes helpers come more often; any
@@ -1665,7 +1676,8 @@ public sealed class SosChain7
                 else
                 {
                     // no Orbs, and the Imprison Pokémon has no False Swipe to pass the turn with: back to the False Swipe Pokémon
-                    Warn($"No Adrenaline Orbs and {plan.Imprisoner} has no False Swipe - switching back to {plan.Swiper} (Imprison is off for the rest of the run).");
+                    Warn($"No Adrenaline Orbs and {plan.Imprisoner} has no False Swipe - switching back to {plan.Swiper} " +
+                         (plan.ImprisonMove >= 0 ? "(Imprison is off for the rest of the run)." : $"({plan.Swiper} knocks out helpers for the rest of the run)."));
                     _imprisonOff = true;
                     SwitchTo(plan.SwiperSlot);
                 }
