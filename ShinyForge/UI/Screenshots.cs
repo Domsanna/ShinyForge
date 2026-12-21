@@ -23,6 +23,22 @@ public static class Screenshots
         {
             var main = App.MainWindow!;
             await Settle(2500);
+            // SHINYFORGE_SHOTS=turbo: only the Turbo button page (touches no console, so it's safe while a hunt runs)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "turbo")
+            {
+                await TurboShots(main, dir, log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=3dscontroller: only the 3DS controller window, talking to this PC instead of the 3DS
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "3dscontroller")
+            {
+                await Window(new ThreeDSControllerWindow("127.0.0.1"), Path.Combine(dir, "6_3ds_controller.png"), log, 3500);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             await Snap(main, Path.Combine(dir, "1_home.png"), log);
             main.ShowGames();
             await Settle(1500);
@@ -77,6 +93,9 @@ public static class Screenshots
                 await Snap(main, Path.Combine(dir, $"5_settings_{i + 1}.png"), log);
             }
             settings.Select(0);
+            main.ShowTurbo();
+            await Settle(800);
+            await Snap(main, Path.Combine(dir, "5_turbo.png"), log);
             main.ShowHunts();
             await Settle(2000);
             await Snap(main, Path.Combine(dir, "5_hunts.png"), log);
@@ -112,6 +131,9 @@ public static class Screenshots
             main.ShowSettings();
             await Settle(1500);
             await Snap(main, Path.Combine(dir, "5_settings_smallest.png"), log);
+            main.ShowTurbo();
+            await Settle(800);
+            await Snap(main, Path.Combine(dir, "5_turbo_smallest.png"), log);
             main.ShowHunts();
             await Settle(1500);
             await Snap(main, Path.Combine(dir, "5_hunts_smallest.png"), log);
@@ -146,6 +168,26 @@ public static class Screenshots
         catch (Exception e) { log.Add("FAILED: " + e); }
         File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
         desktop.Shutdown();
+    }
+
+    /// <summary>The Turbo button page with each connection, at the normal and the smallest size (the user's choices are put back).</summary>
+    private static async Task TurboShots(MainWindow main, string dir, List<string> log)
+    {
+        var s = AppSettings.Current;
+        var mine = s.Turbo;
+        foreach (var (w, h, size) in new[] { (main.Width, main.Height, ""), (main.MinWidth, main.MinHeight, "_smallest") })
+        {
+            (main.Width, main.Height) = (w, h);
+            foreach (var c in new[] { Services.TurboService.Esp32, Services.TurboService.Wifi })
+            {
+                s.Turbo = new Services.TurboOptions { Connection = c, Buttons = { "A", "ZR" } };
+                main.ShowTurbo();
+                await Settle(1000);
+                await Snap(main, Path.Combine(dir, $"5_turbo_{c}{size}.png"), log);
+            }
+        }
+        s.Turbo = mine;
+        s.Save();
     }
 
     private static async Task Settle(int ms)

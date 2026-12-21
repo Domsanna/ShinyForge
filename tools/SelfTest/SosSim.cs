@@ -18,11 +18,29 @@ sealed class SosSim : I3DSMemory, ISosPad
     /// <summary>The battle's Pokémon screen: the one in battle first, a switch swaps two places (position → party slot).</summary>
     private readonly int[] _order = { 0, 1, 2, 3, 4, 5 };
     public bool Imprisoned;
+    /// <summary>Imprison fails to go through this many times (its PP stays), with <see cref="ShowPp"/> called first.</summary>
+    public int LoseImprison;
+    private byte[]? _pp;
+    /// <summary>Puts the battle's live PP entries of party slot <paramref name="slot"/> in memory, 10 PP each.</summary>
+    public void ShowPp(int slot)
+    {
+        _mem[0x30000000] = _pp = new byte[0x18000];
+        for (int k = 0; k < 4; k++)
+        {
+            int e = 0x2964 + k * 14;
+            BitConverter.GetBytes(Party[slot].Moves[k]).CopyTo(_pp, e);
+            BitConverter.GetBytes(Party[slot].Moves[k]).CopyTo(_pp, e + 6);
+            _pp[e + 2] = _pp[e + 3] = 10;
+        }
+    }
     /// <summary>Starts with this party slot already in battle (switched in earlier).</summary>
-    public void StartWith(int slot) { Active = slot; (_order[0], _order[slot]) = (_order[slot], _order[0]); }
+    public void StartWith(int slot) { Active = slot; int p = Array.IndexOf(_order, slot); (_order[0], _order[p]) = (_order[p], _order[0]); }
 
     /// <summary>A chain already going (the counter as the game shows it, never above 255).</summary>
     public void StartAt(int chain) { Chain = chain; _mem[_map.Orb][1] = (byte)Math.Min(chain, 255); }
+
+    /// <summary>A helper is out already (the one that brought the chain to where it is).</summary>
+    public void HelperNow(bool shiny) { HelperOut = true; Put(_map.Foes, SosMap.HelperSlot(Chain), Make(Species.Rattata, 3, new ushort[] { 33, 39, 0, 0 }, 55, 0, shiny)); }
 
     public SosSim(SosLayout l, params PKM[] more)
     {
@@ -127,6 +145,8 @@ sealed class SosSim : I3DSMemory, ISosPad
             var move = Party[Active].Moves[mi];
             if (move == SosMoves.Imprison)
             {
+                if (LoseImprison > 0) { LoseImprison--; Turns.Add("Imprison lost"); goto turnEnd; }
+                if (_pp != null) _pp[0x2964 + mi * 14 + 2]--;
                 // no target to pick: it works on every foe
                 Imprisoned = true;
                 Turns.Add(t.Count == 1 ? "Imprison" : "Imprison→?");

@@ -35,6 +35,7 @@
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
 | 📋 **Collection tracker** | Marks every Pokémon in your save in DexTracker (National, Shiny, Form and the game's own Pokédex), and in your Excel Pokédex spreadsheet if you already have one. |
 | 📦 **HOME Box Sorter** | Sorts your Pokémon HOME boxes (or only your shinies) and builds a living dex on an unmodded Switch or Switch 2, through an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) with Pokémon Automation's firmware and your capture card. Names empty boxes too. |
+| 🎮 **Turbo button** | Presses the controller buttons you pick over and over, on any Switch or Switch 2 through an ESP32-S3 board, or over WiFi on a modded Switch. |
 | 🔎 **Pokémon inspector** | Trade a Pokémon to ShinyForge and get PKHeX's report on it (legal or not, the encounter it matches, form, size and more), then get it back unchanged. |
 | 🕹️ **Play tab** | Play the Game Boy, Game Boy Advance and DS games in ShinyForge (RetroArch with Gambatte, mGBA and melonDS DS, set up for you), with your saves found and your RetroAchievements signed in. |
 | 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **[ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1)**, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, and asks for your `prod.keys`. |

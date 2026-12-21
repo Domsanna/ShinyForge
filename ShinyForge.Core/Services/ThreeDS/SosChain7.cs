@@ -129,6 +129,10 @@ public sealed class SosOptions
     public int[]? KnockerKoMoves { get; set; }
     /// <summary>Warn when this few of an item the hunt uses are left.</summary>
     public int LowItems { get; set; } = 5;
+    /// <summary>Where the chain's note is kept, so a stopped chain goes on where it was (null = none; tests).</summary>
+    public string? ResumeFile { get; set; }
+    /// <summary>Tests: the name of your Pokémon in battle, instead of reading the top screen.</summary>
+    public Func<string?>? ReadName { get; set; }
     public string LogFile { get; set; } = Path.Combine(AppPaths.DataDir, "3ds_sos_chain.csv");
 }
 
@@ -195,6 +199,10 @@ public sealed class SosChain7
     }
     /// <summary>Every item in the Bag and how many (read from memory), or null when the Bag couldn't be read.</summary>
     public Dictionary<int, int>? BagCounts { get; private set; }
+    /// <summary>Sun / Moon: the game's counter starts over after 255 (and the shiny odds with it).</summary>
+    public bool CounterRollsOver => _map != SosMap.UltraSunMoon;
+    /// <summary>The chain the shiny odds, perfect IVs and Hidden Ability of the next helper go by.</summary>
+    public int BonusChain => SosOdds.Counter(Chain, CounterRollsOver);
     public bool ShinyCharm => BagCounts?.ContainsKey(Bag7.ShinyCharm) == true;
     /// <summary>Items the bot used this run, by name.</summary>
     public Dictionary<string, int> UsedItems { get; } = new();
@@ -209,6 +217,8 @@ public sealed class SosChain7
     private int _turnsSinceCall;
     // Imprison: in effect now, turned off for the run, which knock-out move is first, the last one used, missed knock-outs
     private bool _imprisoned, _imprisonOff;
+    // Imprison's PP just before it was chosen (-1 = nothing to check), and how often in a row it didn't go through
+    private int _imprisonPp = -1, _imprisonMisses;
     private int _impKoAt, _lastKo = -1, _koMisses;
     private readonly HashSet<string> _saved = new();
 
@@ -511,7 +521,8 @@ public sealed class SosChain7
             SwiperMoves = sw.Moves.ToArray(),
             ImprisonSlot = imp, ImprisonMove = impMove, ImprisonKo = impKo, ImprisonSwipe = impSwipe,
             Imprisoner = imp >= 0 ? Name(party[imp]!) : "", ImprisonerMoves = imp >= 0 ? party[imp]!.Moves.ToArray() : null,
-            Names = party.Select(p => p == null ? "" : Name(p)).ToArray(),
+            // the battle shows a nickname when there is one
+            Names = party.Select(p => p == null ? "" : p.IsNicknamed && p.Nickname.Length > 0 ? p.Nickname : Name(p)).ToArray(),
         };
     }
 
@@ -563,6 +574,7 @@ public sealed class SosChain7
         if (Foe(0) is { } caller)
         {
             Ok($"In a battle with a wild {Name(caller)} (Lv.{caller.CurrentLevel}) - chain {ReadChain()}.");
+            if (ReadChain() > 0) Ok("A chain is already going: Start carries on from where it is. Set-up steps that are done aren't repeated.");
             if (OrbActive()) Ok("The Adrenaline Orb is active.");
             else if (_o.UseOrb) WarnLine("No Adrenaline Orb used yet - the bot uses one on the first turn without a helper.");
             else WarnLine("No Adrenaline Orb used - helpers come far less often without one.");
@@ -1057,11 +1069,83 @@ public sealed class SosChain7
         return true;
     }
 
+    /// <summary>With two wild Pokémon out, should the game show its target screen for a move that isn't aimed at one of them
+    /// (Imprison): a tap on a wild Pokémon, then on your own, confirms it. Nothing is tapped when the screen doesn't come.</summary>
+    private void ConfirmTargets()
+    {
+        if (_o.Bottom == null) return;
+        bool Shown()
+        {
+            for (var until = Environment.TickCount64 + 1000; Environment.TickCount64 < until; Thread.Sleep(50))
+                try { if (_o.Bottom() is { } f && TargetScreen(f)) return true; } catch { }
+            return false;
+        }
+        foreach (var spot in new[] { _o.Layout.FoeLeft, new[] { 85, 160 } })
+        {
+            if (!Shown()) return;
+            WaitStill();
+            Tap("confirm", spot);
+        }
+    }
+
     /// <summary>The party as the in-battle Pokémon screen lists it: the Pokémon in battle first, so a switch swaps two places
     /// (position → party slot).</summary>
     private readonly int[] _order = { 0, 1, 2, 3, 4, 5 };
-    /// <summary>The party slot of the Pokémon in battle, and the one before the last switch (-1 = no switch to check).</summary>
-    private int _active, _switchedFrom = -1;
+    /// <summary>The party slot of the Pokémon in battle.</summary>
+    private int _active;
+    private string[] _names = Array.Empty<string>();
+
+    // this battle's note (SosResume): the caller it belongs to, the set-up moves used, the helpers checked; switches gone wrong
+    private string? _resumeCaller;
+    private string _resumeSaved = "";
+    private bool _skillDone, _giveDone;
+    private readonly HashSet<string> _seen = new();
+    private int _wrongIn;
+
+    /// <summary>This party slot is the one in battle: the battle's Pokémon screen has it first, in a swap with the one before.</summary>
+    private void PutInBattle(int slot)
+    {
+        _active = slot;
+        int p = Array.IndexOf(_order, slot);
+        (_order[0], _order[p]) = (_order[p], _order[0]);
+    }
+
+    /// <summary>Notes where the chain is (at every turn and at the end), so a stopped chain goes on from there.</summary>
+    private void SaveResume()
+    {
+        if (_o.ResumeFile == null || _resumeCaller == null) return;
+        try
+        {
+            var json = JsonSerializer.Serialize(new SosResume
+            {
+                Caller = _resumeCaller, Chain = Chain, SkillDone = _skillDone, GiveDone = _giveDone, Active = _active, Order = _order.ToArray(),
+                Swiped = _callerSwiped, Imprisoned = _imprisoned, ImprisonPp = _imprisonPp, Seen = _seen.TakeLast(12).ToList(),
+            });
+            if (json == _resumeSaved) return;
+            File.WriteAllText(_o.ResumeFile + ".new", json);
+            File.Move(_o.ResumeFile + ".new", _o.ResumeFile, overwrite: true);
+            _resumeSaved = json;
+        }
+        catch (Exception e) { AppPaths.Log("SOS bot (note of the chain): " + e.Message); }
+    }
+
+    /// <summary>The names on the battle's Pokémon screen, by place (measured on a real Ultra Moon); null = empty or not read.</summary>
+    public static string?[] PartyScreenNames(Frame f)
+    {
+        if (f.Width != 320 || f.Height != 240) return new string?[6];
+        return Enumerable.Range(0, 6).Select(i =>
+        {
+            int x = i % 2 == 0 ? 45 : 206, y = 17 + i / 2 * 60 + (i % 2 == 0 ? 0 : 18);
+            return Ocr(f, x, y, x + (i % 2 == 0 ? 85 : 100), y + 21);
+        }).ToArray();
+    }
+
+    /// <summary>Which party slot is at each place of the battle's Pokémon screen (-1 = not read), by the names.</summary>
+    public static int[] PartyScreenOrder(IReadOnlyList<string?> read, string[] names)
+    {
+        var at = read.Select(n => n == null ? -1 : ClosestName(n, names) ?? -1).ToArray();
+        return at.Select(s => s >= 0 && at.Count(x => x == s) == 1 ? s : -1).ToArray();   // one read twice can't be trusted
+    }
 
     /// <summary>Switches party slot <paramref name="slot"/> in: its place on the battle's Pokémon screen, which then lists it first.</summary>
     private void SwitchTo(int slot)
@@ -1074,28 +1158,49 @@ public sealed class SosChain7
         WaitStill();
         if (Look().State == ScreenState.BattleMenu) { Tap("pokemon-again", _o.Layout.PokemonButton); WaitStill(); }
         Snap("4-party");
+        // the list itself says where everyone is (after a restart the bot's own order was wrong: Exeggutor came in for Scyther)
+        if (_o.Bottom != null && TextRecognition.Available && _names.Length > 0)
+            try
+            {
+                if (_o.Bottom() is { } list)
+                {
+                    var shown = PartyScreenOrder(PartyScreenNames(list), _names);
+                    for (int i = 0; i < shown.Length; i++)
+                        if (shown[i] >= 0 && Array.IndexOf(_order, shown[i]) is var j && j != i) (_order[i], _order[j]) = (_order[j], _order[i]);
+                    pos = Array.IndexOf(_order, slot);
+                }
+            }
+            catch { }
+        if (pos == 0)
+        {
+            // it's the one in battle already: back to the battle menu
+            for (int k = 0; k < 4 && Look().State != ScreenState.BattleMenu; k++) { _pad!.Press(N3DSButton.B); Thread.Sleep(400); }
+            _active = slot;
+            return;
+        }
         Tap("party" + (pos + 1), _o.Layout.PartySlots[pos]);
         WaitStill();
         Snap("5-switch");
         Tap("switch", _o.Layout.SwitchIn);
         (_order[0], _order[pos]) = (_order[pos], _order[0]);
-        _switchedFrom = _active;
         _active = slot;
     }
 
     /// <summary>Tests: the party slot in battle.</summary>
     public int ActiveSlot => _active;
 
-    /// <summary>Is the Pokémon in battle <paramref name="name"/> rather than <paramref name="other"/>? Read from its name
-    /// box at the bottom left of the top screen (Ultra Moon read "Scyther" and "&amp;gggutor" for Exeggutor, so the closer name
-    /// wins). Null when it can't be read.</summary>
+    /// <summary>The top screen now, or null.</summary>
     private Frame? SafeTop() { try { return _o.Top?.Invoke(); } catch { return null; } }
 
     /// <summary>The party slot whose name is on the top screen's name box (bottom left), or null when it can't be read or
     /// no name is clearly the nearest.</summary>
     private int? ActiveFromScreen(string[] names)
     {
-        if (ReadActiveName() is not { } read) return null;
+        return ReadActiveName() is { } read ? ClosestName(read, names) : null;
+    }
+
+    private static int? ClosestName(string read, string[] names)
+    {
         var r = Letters(read);
         if (r.Length < 3) return null;
         var d = names.Select((n, i) => (i, n.Length == 0 ? int.MaxValue : Distance(r, Letters(n)))).OrderBy(x => x.Item2).ToList();
@@ -1107,6 +1212,7 @@ public sealed class SosChain7
     /// <summary>The text of the name box of the Pokémon in battle (top screen, bottom left), or null.</summary>
     private string? ReadActiveName()
     {
+        if (_o.ReadName != null) return _o.ReadName();
         if (_o.Top == null || !TextRecognition.Available) return null;
         try { return _o.Top() is { } f ? ActiveName(f) : null; }
         catch { return null; }
@@ -1134,8 +1240,6 @@ public sealed class SosChain7
             for (int x = x0; x < x1; x++) { var (r, g, b) = f.At(x, y); px[i++] = (byte)r; px[i++] = (byte)g; px[i++] = (byte)b; }
         return TextRecognition.Read(new RgbImage(x1 - x0, y1 - y0, px), "en");
     }
-
-    private bool? ActiveIs(string name, string other) => ReadActiveName() is { } read ? CloserTo(read, name, other) : null;
 
     /// <summary>True when the read text is clearly nearer <paramref name="name"/> than <paramref name="other"/>, false when
     /// nearer the other, null when it's neither.</summary>
@@ -1353,8 +1457,12 @@ public sealed class SosChain7
         var caller = Foe(0) ?? throw new InvalidOperationException("No wild Pokémon in battle. First find and start a battle with the Pokémon you want to SOS hunt (and use an Adrenaline Orb), then press Start SOS chain.");
         var callerKey = Key(caller);
         var plan = MakePlan();
-        Chain = ReadChain();
+        _names = plan.Names;
         StartedAt = DateTime.Now;
+        // stopped in the middle of a turn: let it play out first - the screen can only be judged at the battle menu
+        if (!WaitForMenu(token, out var notReady)) { Say("Stopped: " + notReady + "."); return false; }
+        caller = Foe(0) ?? caller;
+        Chain = ReadChain();
         RefreshBag();
         Say($"Caller: {Name(caller)} Lv.{caller.CurrentLevel}. Chain {Chain}. Adrenaline Orb {(OrbActive() ? "used" : "NOT used")}.");
         if (!OrbActive())
@@ -1369,57 +1477,95 @@ public sealed class SosChain7
             if (stopNow) { Say($"★ The caller {Name(caller)} is shiny already!"); return true; }
             Say($"✦ The caller {Name(caller)} is shiny, but not your target ({why}) - chaining on (the caller is never knocked out).");
         }
-        _helperOut = Chain > 0;   // a chain already going: assume a helper may be out (it is checked on the way)
-        // the caller must be brought down to 1 HP with False Swipe first (a wild Pokémon low on HP calls far more often).
-        // Already done when the two HP bars differ (a restart mid-chain); a False Swipe too many is harmless (it stays at 1 HP)
-        // (only with a helper out: a fresh battle has just the caller's bar, which must never count as "already low")
-        bool twoFoes = HelperOnField(SafeTop()) ?? Enumerable.Range(1, 3).Any(k => Foe(k) != null);
-        try { _callerSwiped = twoFoes && HelperSideFromBars(_o.Top?.Invoke()) != null; } catch { _callerSwiped = false; }
-        if (!_callerSwiped) Say("The caller is brought down with False Swipe first (it calls for help more at low HP), then Adrenaline Orbs.");
-        var seen = new HashSet<string>(Enumerable.Range(1, 3).Select(Foe).Where(p => p != null).Select(p => Key(p!)));
-
+        // where the hunt is: read from the game now that the battle menu is up, with the note of this battle for what it doesn't show
         var steps = new Queue<string>();
-        // who is in battle: the lead at the start; the False Swipe Pokémon once the set-up is done (or with no set-up)
-        _active = plan.SetupSkillSwap >= 0 ? 0 : plan.SwiperSlot;
-        void Came(int slot) { _active = slot; int p = Array.IndexOf(_order, slot); (_order[0], _order[p]) = (_order[p], _order[0]); }
-        // the set-up already done (the False Swipe or Imprison Pokémon is the one in battle - its name on the top screen): skip
-        // it, or its first step would tap that Pokémon's first move (an attack) at the caller
+        var rec = SosResume.Load(_o.ResumeFile, callerKey, Chain, CounterRollsOver);
+        if (rec != null) Chain = rec.Chain;   // past 255 the game's counter can't tell
+        _resumeCaller = callerKey;
+        _seen.Clear();
+        var top0 = SafeTop();
+        var onField0 = HelperOnField(top0);
+        _helperOut = onField0 ?? Chain > 0;
+        // helpers in memory count as checked - but not one that is out now and wasn't checked yet, and never a shiny one
+        foreach (var h in Enumerable.Range(1, 3).Select(Foe).Where(p => p != null && Key(p) != callerKey)) _seen.Add(Key(h!));
+        if (Chain > 0 && onField0 != false)
+            foreach (var slot in rec != null ? new[] { 1, 2, 3 } : new[] { SosMap.HelperSlot(Chain) })
+                if (Foe(slot) is { } out1 && Key(out1) != callerKey
+                    && (rec != null ? !rec.Seen.Contains(Key(out1)) || onField0 == true && out1.IsShiny && slot == SosMap.HelperSlot(Chain) : onField0 == true))
+                    _seen.Remove(Key(out1));
+
         // who is in battle: the name on the top screen, matched against the whole party (the battle's copy of the party in
         // memory can't tell - on a real Sun it listed Smeargle first with Exeggutor, the lead, in battle)
-        if (ActiveFromScreen(plan.Names) is int onScreen)
+        bool canRead = _o.ReadName != null || _o.Top != null && TextRecognition.Available;
+        int? onScreen = null;
+        for (int look = 0; look < 8 && canRead && onScreen == null && !token.IsCancellationRequested; look++)
         {
-            Came(onScreen);
-            Say($"In battle now: {NameOf(_active)} (read from the screen).");
-            if (_active == plan.ImprisonSlot && plan.SwitchesToImprison) Say($"{plan.Imprisoner} is already in battle - skipping the set-up" + (plan.ImprisonMove >= 0 ? " (Imprison is used again)." : "."));
-            else if (_active == plan.SwiperSlot && plan.SetupSkillSwap >= 0) Say($"{plan.Swiper} is already in battle - skipping the Harvest set-up.");
-            else if (_active == 0 && plan.SetupSkillSwap >= 0) { steps.Enqueue("skill"); steps.Enqueue("give"); steps.Enqueue("switch"); }
-            else if (_active != plan.SwiperSlot && _active != plan.ImprisonSlot)
+            if (look > 0) Thread.Sleep(250);
+            onScreen = ActiveFromScreen(plan.Names);
+        }
+        int[]? memOrder = null;
+        if (_battleOrder is { Length: > 0 } bo && bo.All(x => x is >= 0 and < 6) && bo.Distinct().Count() == bo.Length)
+            memOrder = bo.Concat(Enumerable.Range(0, 6).Except(bo)).ToArray();
+        if (onScreen is int read) { _active = read; Say($"In battle now: {NameOf(_active)} (read from the screen)."); }
+        else if (rec != null) { _active = rec.Active; Say($"In battle: {NameOf(_active)} (as when the chain was stopped - its name couldn't be read)."); }
+        else if (canRead && Chain > 0 && plan.SetupSkillSwap >= 0)
+        {
+            // a chain is going, so it needn't be the lead: guessing would tap another Pokémon's moves (and could knock out the caller)
+            if (_map != SosMap.UltraSunMoon || memOrder == null)
             {
-                Warn($"{NameOf(_active)} is in battle, not the False Swipe Pokémon ({plan.Swiper}) - switching to it first.");
-                steps.Enqueue("switch");
+                Warn("A chain is going, but your Pokémon's name couldn't be read from the top screen - nothing was pressed. Check 3DS Capture shows the top screen, then start again.");
+                return false;
             }
+            _active = memOrder[0];
+            Say($"In battle: {NameOf(_active)} (read from the game's memory).");
         }
-        else if (plan.SwitchesToImprison && ActiveIs(plan.Imprisoner, plan.SetupSkillSwap >= 0 ? plan.Lead : plan.Swiper) == true)
+        else _active = plan.SetupSkillSwap >= 0 ? 0 : plan.SwiperSlot;   // a fresh battle: the lead (or, with no set-up, the False Swipe Pokémon)
+        // the battle's Pokémon screen: the note, else the game's memory, when they agree on who is in battle (it's read again from
+        // the screen itself at every switch)
+        var startOrder = SosResume.IsOrder(rec?.Order) && rec!.Order[0] == _active ? rec.Order : memOrder != null && memOrder[0] == _active ? memOrder
+                  : SosResume.IsOrder(rec?.Order) ? rec!.Order : new[] { 0, 1, 2, 3, 4, 5 };
+        startOrder.CopyTo(_order, 0);
+        PutInBattle(_active);
+
+        // the caller at 1 HP already? Its HP bar says; without it the note, else a helper's bar that differs from the caller's, or
+        // the knock-out Pokémon in battle (it only comes in at 1 HP)
+        // (a fresh battle always starts with False Swipe: one too many is harmless)
+        _callerSwiped = (Chain > 0 || rec != null) && (AtOneHp(caller, top0) ?? rec?.Swiped
+                        ?? (Chain > 0 && (onField0 ?? Enumerable.Range(1, 3).Any(k => Foe(k) != null)) && HelperSideFromBars(top0) != null
+                            || canRead && OnImprisoner()));
+
+        // the set-up: only with the lead in battle, and only what isn't done yet (Skill Swap a second time would take Harvest back)
+        _skillDone = _giveDone = true;
+        if (plan.SetupSkillSwap >= 0 && _active == 0)
         {
-            Say($"{plan.Imprisoner} is already in battle - skipping the set-up" + (plan.ImprisonMove >= 0 ? " (Imprison is used again)." : "."));
-            Came(plan.ImprisonSlot);
+            _skillDone = rec?.SkillDone == true; _giveDone = rec?.GiveDone == true;
+            if (Chain > 0 && GameParty()[0] is { } leadNow)
+            {
+                // no note: a move of the set-up below its full PP, or the berry gone, with a chain going = it was used
+                var livePp = LivePp(leadNow.Moves);
+                bool Spent(int k) => livePp != null && livePp[k] < leadNow.GetMovePP(leadNow.Moves[k], k switch { 0 => leadNow.Move1_PPUps, 1 => leadNow.Move2_PPUps, 2 => leadNow.Move3_PPUps, _ => leadNow.Move4_PPUps });
+                _giveDone |= leadNow.HeldItem != LeppaBerry || Spent(plan.SetupGive);
+                _skillDone |= _giveDone || Spent(plan.SetupSkillSwap);
+            }
+            if (!_skillDone) steps.Enqueue("skill");
+            if (!_giveDone) steps.Enqueue("give");
+            if (steps.Count > 0) steps.Enqueue("switch");
         }
-        else if (plan.SetupSkillSwap >= 0 && ActiveIs(plan.Swiper, plan.Lead) == true)
-        {
-            Say($"{plan.Swiper} is already in battle - skipping the Harvest set-up.");
-            Came(plan.SwiperSlot);
-        }
-        else if (plan.SetupSkillSwap >= 0) { steps.Enqueue("skill"); steps.Enqueue("give"); steps.Enqueue("switch"); }
-        else if (plan.SwiperSlot != 0 && _o.DoSetup == false)
-        {
-            Say("No set-up: the False Swipe Pokémon must be the one in battle now.");
-            Came(plan.SwiperSlot);   // it was switched in: the battle's Pokémon screen lists it first
-        }
+        bool going = rec != null || Chain > 0 || _active != 0 && plan.SetupSkillSwap >= 0;
+        _imprisoned = rec is { Imprisoned: true } && plan.ImprisonMove >= 0 && _active == plan.ImprisonSlot && rec.Active == _active;
+        _imprisonPp = _imprisoned ? rec!.ImprisonPp : -1;
+        if (going)
+            Say($"Carrying on with the chain at {Chain}: {NameOf(_active)} is in battle, " +
+                (plan.SetupSkillSwap < 0 ? "" : steps.Count == 0 ? "the set-up is done, " : _skillDone ? $"Skill Swap is done ({plan.GiveName} is next), " : "the set-up isn't done yet, ") +
+                (_callerSwiped ? "the caller is at 1 HP" : "the caller isn't at 1 HP yet") +
+                (_imprisoned ? ", Imprison is in effect" : "") + (_helperOut ? ", a helper is out." : "."));
+        NeedFighter();
+        SaveResume();
+
         if (plan.SwitchesToImprison)
             Say($"Once the caller is at 1 HP: {plan.Imprisoner} comes in, {(plan.ImprisonMove >= 0 ? "uses Imprison, then " : "")}knocks out helpers with " +
                 string.Join(", then ", plan.ImprisonKo.Select(k => MoveName(plan.ImprisonerMoves![k]))) + ".");
         else if (plan.ImprisonSlot >= 0) Say($"{plan.Swiper} uses Imprison once the caller is at 1 HP.");
-        _imprisoned = false;
 
         bool OnImprisoner() => plan.SwitchesToImprison && _active == plan.ImprisonSlot;
         string NameOf(int slot) => slot >= 0 && slot < plan.Names.Length && plan.Names[slot].Length > 0 ? plan.Names[slot]
@@ -1427,6 +1573,14 @@ public sealed class SosChain7
         string ActiveName() => NameOf(_active);
         // the move that False Swipes for the Pokémon in battle (-1 = it can't)
         int SwipeOf() => _active == plan.SwiperSlot ? plan.SwipeMove : OnImprisoner() ? plan.ImprisonSwipe : -1;
+
+        // neither the False Swipe nor the knock-out Pokémon is in battle (the lead after the set-up, or one you switched in): the
+        // False Swipe Pokémon comes in - unless the caller is at 1 HP and the knock-out Pokémon comes in next anyway
+        void NeedFighter()
+        {
+            if (steps.Count == 0 && _active != plan.SwiperSlot && !OnImprisoner() && !(_callerSwiped && plan.SwitchesToImprison && !_imprisonOff))
+                steps.Enqueue("switch");
+        }
 
         for (;;)
         {
@@ -1436,17 +1590,28 @@ public sealed class SosChain7
             {
                 if (!WaitForMenu(token, out var why)) { Say("Stopped: " + why + "."); return false; }
                 _turnNo++;
+                SaveResume();
 
                 // what changed since the last turn
                 var chain = ReadChain();
                 if (Foe(0) is not { } c || Key(c) != callerKey) { Warn("The caller is gone (fainted or caught?) - the chain is over."); return false; }
-                // after a switch: the Pokémon that came in must be the one wanted, or its moves would be tapped by the wrong list
-                if (_switchedFrom >= 0)
+                // the Pokémon in battle must be the one the bot thinks it is, or its moves would be tapped by the wrong list (a
+                // switch that didn't happen or brought in another, or one you made yourself): the screen is believed, read twice
+                if (ActiveFromScreen(plan.Names) is int shown && shown != _active)
                 {
-                    var came = ActiveIs(NameOf(_active), NameOf(_switchedFrom));
-                    _switchedFrom = -1;
-                    if (came == false) { Warn($"{NameOf(_active)} didn't come in after the switch - stopping so the wrong moves aren't used (the battle is left open)."); return false; }
+                    Thread.Sleep(200);
+                    if (ActiveFromScreen(plan.Names) == shown)
+                    {
+                        if (++_wrongIn > 3) { Warn($"{NameOf(_active)} didn't come in after 3 switches - stopping so the wrong moves aren't used (the battle is left open)."); return false; }
+                        Say($"   {NameOf(shown)} is in battle, not {NameOf(_active)} - carrying on from there.");
+                        PutInBattle(shown);
+                        _imprisoned = false;
+                        _imprisonPp = -1;
+                        if (shown != 0) steps.Clear();
+                        NeedFighter();
+                    }
                 }
+                else _wrongIn = 0;
                 // the game's counter stops at 255 (one byte; the shiny chance stays at its best from there): past it the bot counts
                 // the helpers itself, and a lower number is not taken for a broken chain (a broken chain shows as the caller gone)
                 bool rose = chain > Chain;
@@ -1456,11 +1621,13 @@ public sealed class SosChain7
                 // every foe slot, not only the newest helper's: any Pokémon not seen before is a new helper (a shiny is never missed)
                 foreach (var slot in new[] { SosMap.HelperSlot(Chain), 1, 2, 3 }.Distinct())
                 {
-                    if (Foe(slot) is not { } helper || Key(helper) == callerKey || !seen.Add(Key(helper))) continue;
+                    if (Foe(slot) is not { } helper || Key(helper) == callerKey || !_seen.Add(Key(helper))) continue;
                     if (!rose && Chain >= GameChainTop) { Chain++; _turnsSinceCall = 0; }   // past 255: counted by the bot
                     rose = false;
                     _helperOut = true;
                     if (OnHelper(helper)) return true;
+                    if (CounterRollsOver && Chain >= 256 && Chain % 256 == 0)
+                        Say($"The game's chain counter started over at {Chain}: the shiny odds are back to {SosOdds.OneIn(0, ShinyCharm)} and climb to their best again over the next 31 helpers.");
                 }
                 if (Chain >= _o.MaxChain) { Say($"Reached the chain target ({_o.MaxChain}) - stopping with the battle left open."); return false; }
 
@@ -1490,9 +1657,9 @@ public sealed class SosChain7
                     var target = _helperOut ? Target.Caller : Target.None;
                     switch (step)
                     {
-                        case "skill": Say($"Set-up: {plan.Lead} uses Skill Swap on the caller."); if (UseMove(plan.SetupSkillSwap, target)) steps.Dequeue(); break;
-                        case "give": Say($"Set-up: {plan.Lead} uses {plan.GiveName} (the Leppa Berry to the caller)."); if (UseMove(plan.SetupGive, target)) steps.Dequeue(); break;
-                        case "switch": Say($"Set-up: switching to {plan.Swiper}."); SwitchTo(plan.SwiperSlot); steps.Dequeue(); break;
+                        case "skill": Say($"Set-up: {plan.Lead} uses Skill Swap on the caller."); if (UseMove(plan.SetupSkillSwap, target)) { steps.Dequeue(); _skillDone = true; } break;
+                        case "give": Say($"Set-up: {plan.Lead} uses {plan.GiveName} (the Leppa Berry to the caller)."); if (UseMove(plan.SetupGive, target)) { steps.Dequeue(); _giveDone = true; } break;
+                        case "switch": Say($"Switching to {plan.Swiper}."); SwitchTo(plan.SwiperSlot); steps.Dequeue(); break;
                     }
                     continue;
                 }
@@ -1589,12 +1756,24 @@ public sealed class SosChain7
                         Say($"The caller isn't at 1 HP - switching back to {plan.Swiper} to False Swipe it.");
                         SwitchTo(plan.SwiperSlot);
                         _imprisoned = false;
+                        _imprisonPp = -1;
                         continue;
                     }
                     Say($"{ActiveName()} uses False Swipe on the caller.");
                     if (!UseMove(SwipeOf(), _helperOut ? Target.Caller : Target.None)) continue;
                     _callerSwiped = true;
                     continue;
+                }
+
+                // did Imprison go through? Its PP went down if it did. If not (the tap was missed, or it couldn't move), it's used
+                // again before anything else, at most twice more
+                if (_imprisoned && _imprisonPp >= 0 && _active == plan.ImprisonSlot)
+                {
+                    bool used = LivePp(plan.ImprisonerMoves!) is not { } nowPp || nowPp[plan.ImprisonMove] < _imprisonPp;
+                    _imprisonPp = -1;
+                    if (used) _imprisonMisses = 0;
+                    else if (++_imprisonMisses <= 2) { _imprisoned = false; Say("   Imprison wasn't used (its PP didn't go down) - using it again."); }
+                    else Warn("Imprison didn't go through 3 times in a row - carrying on without it.");
                 }
 
                 // the caller is at 1 HP: Imprison next (switching to its Pokémon first) - the wild Pokémon can't use any move the
@@ -1612,7 +1791,9 @@ public sealed class SosChain7
                     if (plan.ImprisonMove >= 0)
                     {
                         Say($"{plan.Imprisoner} uses Imprison.");
+                        _imprisonPp = LivePp(plan.ImprisonerMoves!)?[plan.ImprisonMove] ?? -1;
                         UseMove(plan.ImprisonMove, Target.None);
+                        if (_helperOut) ConfirmTargets();
                         continue;
                     }
                     // picked only to knock out helpers: it's in - this turn goes on (an Orb, or a helper to knock out)
@@ -1691,6 +1872,7 @@ public sealed class SosChain7
                 if (!ReconnectLink(token, TimeSpan.FromMinutes(10))) throw;
                 Say("Back on the 3DS - carrying on with the chain.");
             }
+            finally { SaveResume(); }
         }
     }
 

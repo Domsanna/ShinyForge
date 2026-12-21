@@ -25,6 +25,12 @@ public static class RunningParts
         lock (Others) Others.RemoveAll(o => ReferenceEquals(o.Owner, owner));
     }
 
+    /// <summary>The names of the registered parts that run (no process scan).</summary>
+    public static List<string> FindRegistered()
+    {
+        lock (Others) return Others.Select(o => o.Describe()).OfType<string>().ToList();
+    }
+
     /// <summary>Everything that is running now (empty = ShinyForge can just close).</summary>
     public static List<Part> Find()
     {
@@ -44,6 +50,7 @@ public static class RunningParts
                 parts.Add(new Part("The SysBot.exe hunting bot", () => HuntService.StopSysBot(p, wait: true)));
         }
         catch (Exception e) { AppPaths.Log("Looking for running hunts: " + e.Message); }
+        if (TurboService.Describe() is { } turbo) parts.Add(new Part(turbo, TurboService.Stop));
         foreach (var r in RecordingService.Running())
             parts.Add(new Part("A gameplay recording" + (r.Name.Length > 0 ? $" ({r.Name})" : ""), r.Stop));
         lock (Others)

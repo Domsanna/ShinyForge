@@ -42,7 +42,7 @@ public sealed class ThreeDSControllerWindow : Window
         [Key.Up] = "DPADUP", [Key.Down] = "DPADDOWN", [Key.Left] = "DPADLEFT", [Key.Right] = "DPADRIGHT", [Key.H] = "HOME",
     };
     private static readonly Key[] PadKeys = { Key.I, Key.J, Key.K, Key.L };
-    private readonly Canvas _canvas = new() { Width = 760, Height = 500 };
+    private readonly Canvas _canvas = new() { Width = 760, Height = 500, VerticalAlignment = VerticalAlignment.Top };
 
     public ThreeDSControllerWindow(string host)
     {
@@ -51,7 +51,7 @@ public sealed class ThreeDSControllerWindow : Window
         Title = $"ShinyForge - 3DS controller and tools ({host})";
         Icon = App.Icon;
         Width = 1300; Height = 660;
-        MinWidth = 1240; MinHeight = 520;
+        MinWidth = 1240; MinHeight = 580;
         Background = Skin.B(Skin.Bg);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -101,7 +101,7 @@ public sealed class ThreeDSControllerWindow : Window
     private void BuildController()
     {
         var help = Skin.Small("Keyboard: arrows = D-pad, I J K L = circle pad, X = A, Z = B, S = X, A = Y, Q / E = L / R, 1 / 3 = ZL / ZR, " +
-                              "Enter = START, Backspace = SELECT, H = HOME. Click the grey screen to tap it, drag across it to swipe.");
+                              "Enter = START, Backspace = SELECT, H = HOME. Click the grey screen to tap it, drag across it to swipe. POWER: click = the 3DS's power screen, hold 2 seconds = turn it off.");
         help.Width = 730;
         Place(help, 14, 6);
         // touch screen (320 x 240, same size as the 3DS bottom screen): click = tap, drag = swipe
@@ -124,11 +124,12 @@ public sealed class ThreeDSControllerWindow : Window
                 _ = Task.Run(() => Do(() => ctl.Swipe(x1, y1, x2, y2, 300), $"swipe {x1},{y1} → {x2},{y2}"));
         };
         Place(touch, 220, 56);
-        // D-pad (left) and A B X Y (right), L / R / ZL / ZR along the top, START / SELECT / HOME below the screen
+        // D-pad (left) and A B X Y (right), L / R / ZL / ZR along the top, START / SELECT / HOME below the screen, POWER at the right
         AddButton("▲", "DPADUP", 70, 110); AddButton("◀", "DPADLEFT", 20, 150); AddButton("▶", "DPADRIGHT", 120, 150); AddButton("▼", "DPADDOWN", 70, 190);
         AddButton("X", "X", 630, 110); AddButton("Y", "Y", 580, 150); AddButton("A", "A", 680, 150); AddButton("B", "B", 630, 190);
         AddButton("L", "L", 20, 60, 90); AddButton("ZL", "ZL", 120, 60, 70); AddButton("ZR", "ZR", 570, 60, 70); AddButton("R", "R", 650, 60, 90);
         AddButton("SELECT", "SELECT", 220, 310, 100); AddButton("HOME", "HOME", 330, 310, 100); AddButton("START", "START", 440, 310, 100);
+        AddPowerButton(650, 310, 90);
         // circle pad: click where the stick should point (it springs back to the centre)
         var pad = new Grid
         {
@@ -181,6 +182,7 @@ public sealed class ThreeDSControllerWindow : Window
                 Dialogs.Ui(() => { _padInfo.Text = text; _padInfo.Foreground = Skin.B(color); });
             }
             var wasActive = false;
+            bool? boxShows = null;
             while (!cts.IsCancellationRequested)
             {
                 try
@@ -189,7 +191,7 @@ public sealed class ThreeDSControllerWindow : Window
                     var on = AppSettings.Current.ThreeDSGamepad;
                     var pad = on ? XInputPad.First() : null;
                     var emulator = RetroArchService.IsPlaying();
-                    if (_usePad is { } box && (box.IsChecked == true) != on) Dialogs.Ui(() => box.IsChecked = on);   // switched on Home
+                    if (on != boxShows) { boxShows = on; Dialogs.Ui(() => { if (_usePad is { } box) box.IsChecked = AppSettings.Current.ThreeDSGamepad; }); }   // switched on Home (the box itself belongs to the window's thread)
                     if (!on) { Show("PC controller: off.", Skin.Muted); wasActive = false; continue; }
                     if (pad is not { } p)
                     {
@@ -245,6 +247,46 @@ public sealed class ThreeDSControllerWindow : Window
         // held while the mouse button is down, like the real button
         b.PointerPressed += (_, _) => Do(() => _ctl.Hold(button), "hold " + button);
         b.PointerReleased += (_, _) => Do(() => _ctl.Release(button), "release " + button);
+        Place(b, x, y);
+    }
+
+    /// <summary>POWER, like the real one: a click opens the 3DS's own power screen (the game is paused, nothing is lost), holding it
+    /// for 2 seconds turns the 3DS off. No keyboard key or PC controller button, so it can't be pressed by accident.</summary>
+    private void AddPowerButton(double x, double y, double width)
+    {
+        const string normal = "POWER";
+        var text = new TextBlock { Text = normal, FontWeight = FontWeight.SemiBold, Foreground = Skin.B(Skin.Text), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var b = new Border
+        {
+            Width = width, Height = 38, Background = Skin.B(Skin.PanelHi), BorderBrush = Skin.B(Skin.Bad), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Cursor = new Cursor(StandardCursorType.Hand), Child = text,
+        };
+        ToolTip.SetTip(b, "Click: opens the 3DS's power screen (tap Power Off there, or HOME to go back).\nHold for 2 seconds: turns the 3DS off. Save your game first.");
+        CancellationTokenSource? holding = null;
+        void LetGo()
+        {
+            if (holding is not { } h) return;
+            holding = null;
+            h.Cancel();
+            text.Text = normal;
+            Do(() => _ctl.Release("POWER"), "release POWER");
+        }
+        b.PointerPressed += async (_, e) =>
+        {
+            if (holding != null || !e.GetCurrentPoint(b).Properties.IsLeftButtonPressed) return;
+            var mine = holding = new CancellationTokenSource();
+            Do(() => _ctl.Hold("POWER"), "hold POWER");
+            text.Text = "Hold...";
+            try { await Task.Delay(2000, mine.Token); } catch (OperationCanceledException) { return; }
+            holding = null;   // letting go of the mouse sends nothing more
+            text.Text = normal;
+            _status.Text = "Turning the 3DS off...";
+            Do(() => { _ctl.PowerOff(); Dialogs.Ui(() => { _status.Text = "The 3DS was told to turn off."; if (_link != null) { _linkInfo.Text = "The 3DS is turning off. Turn it on again, run ShinyForge Link and press Connect."; _linkInfo.Foreground = Skin.B(Skin.Warn); } }); }, "turn off");
+        };
+        b.PointerReleased += (_, _) => LetGo();
+        b.PointerCaptureLost += (_, _) => LetGo();
+        Deactivated += (_, _) => LetGo();
+        Closed += (_, _) => { holding?.Cancel(); holding = null; };
         Place(b, x, y);
     }
 

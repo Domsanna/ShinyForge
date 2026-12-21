@@ -85,6 +85,7 @@ public partial class GamePage
         Target = setup.Target,
         Party = setup.Party.Where(p => p.Species > 0).Any() ? setup.Party : null,
         Layout = SosLayout.Load(),
+        ResumeFile = Path.Combine(AppPaths.DataDir, $"sos_resume_{_game.Id}.json"),   // a stopped chain goes on where it was
         Bottom = Capture3DS.Bottom,
         Top = Capture3DS.Top,
         // the screens are grabbed now (19 ms) and written to disk in the background, so a picture never slows a tap
@@ -153,7 +154,8 @@ public partial class GamePage
         Directory.CreateDirectory(trace);
 
         var bot = new SosChain7(SosOptionsFor(setup, ip, shots));
-        bot.Log += say;
+        string? ended = null;   // why the chain ended, for the notification
+        bot.Log += t => { if (t.StartsWith("Stopped: ")) ended = t["Stopped: ".Length..]; say(t); };
         bot.Warning += w => HealthMonitor.Report($"SOS chain ({_game.Title})", HealthState.Warning, w);
         bot.LowItem += m => NotifyService.Send("SOS chain: items running out", $"{_game.Title}: {m} The chain goes on until they're gone.", important: false);
         bot.Encounter += (pk, isStop) =>
@@ -192,11 +194,15 @@ public partial class GamePage
         SosChanged?.Invoke();
         _ = Task.Run(() =>
         {
-            try { bot.Run(token); }
-            catch (Exception ex) { say("SOS chain stopped: " + ex.Message); }
+            bool found = false;
+            try { found = bot.Run(token); }
+            catch (Exception ex) { ended = ex.Message; say("SOS chain stopped: " + ex.Message); }
             finally
             {
                 say($"SOS chain ended at {bot.Chain} ({bot.Helpers} helper(s) seen). Log: {Path.Combine(AppPaths.DataDir, "3ds_sos_chain.csv")}");
+                // the chain ended by itself (the caller fainted, the 3DS stopped answering...): nobody may be looking
+                if (!found && !token.IsCancellationRequested)
+                    NotifyService.Send("SOS chain ended", $"{_game.Title}: it stopped at chain {bot.Chain} without finding your target: {ended ?? "see the log."}", important: true);
                 bot.Close();
                 _sos = null;
                 Interlocked.Decrement(ref _3dsHunts);
@@ -229,8 +235,8 @@ public partial class GamePage
         var last = bot.Recent.LastOrDefault();
         var perHour = bot.SecondsPerCall is { } s && s > 0 ? (int)Math.Round(3600 / s) : 0;
         var running = DateTime.Now - bot.StartedAt;
-        return new SosLiveInfo(_game.Title, bot.Chain, SosOdds.OneIn(bot.Chain, bot.ShinyCharm), SosOdds.PerfectIvs(bot.Chain),
-            SosOdds.HiddenAbilityPercent(bot.Chain), bot.Helpers, perHour, setup.Target.Describe(),
+        return new SosLiveInfo(_game.Title, bot.Chain, SosOdds.OneIn(bot.BonusChain, bot.ShinyCharm), SosOdds.PerfectIvs(bot.BonusChain),
+            SosOdds.HiddenAbilityPercent(bot.BonusChain), bot.Helpers, perHour, setup.Target.Describe(),
             last == null ? "" : $"{(last.Pokemon.IsShiny ? "★ " : "")}{SpeciesName.GetSpeciesName(last.Pokemon.Species, 2)}", last?.Pokemon.Species ?? 0,
             $"{(int)running.TotalHours}h {running.Minutes:00}m");
     }

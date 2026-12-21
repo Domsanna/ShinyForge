@@ -22,7 +22,8 @@ public sealed class MainWindow : Window
     private readonly Stack<(Func<Control> Factory, string Crumb)> _history = new();
     private readonly NavItem _navHome = new(Skin.GlyphHome, "Home"), _navGames = new(Skin.GlyphGame, "Games"),
         _navAchievements = new(Skin.GlyphStar, "Achievements"), _navTools = new(Skin.GlyphTools, "Tools & Updates"),
-        _navHunts = new(Skin.GlyphSparkle, "Hunts"), _navSettings = new(Skin.GlyphSettings, "Settings");
+        _navHunts = new(Skin.GlyphSparkle, "Hunts"), _navSettings = new(Skin.GlyphSettings, "Settings"),
+        _navTurbo = new(Skin.GlyphRepeat, "Turbo button");
     private readonly Border _runningBox = new() { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8), Margin = new Thickness(0, 10, 0, 0), Cursor = new Cursor(StandardCursorType.Hand) };
     private readonly TextBlock _runningText = Skin.T("", 12, Skin.Good);
     private bool? _isSwitch;
@@ -62,9 +63,10 @@ public sealed class MainWindow : Window
         _navGames.Click += ShowGames;
         _navAchievements.Click += () => ShowAchievements();
         _navTools.Click += ShowTools;
+        _navTurbo.Click += ShowTurbo;
         _runningBox.Child = _runningText;
         _runningBox.PointerReleased += (_, _) => ShowHome();
-        var top = new StackPanel { Spacing = 2, Children = { brand, _navHome, _navGames, _navHunts, dex, _navAchievements } };
+        var top = new StackPanel { Spacing = 2, Children = { brand, _navHome, _navGames, _navHunts, dex, _navAchievements, _navTurbo } };
         var bottom = new StackPanel { Spacing = 2, Children = { guide, _navTools, _navSettings, _runningBox } };
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -74,7 +76,7 @@ public sealed class MainWindow : Window
             Padding = new Thickness(10, 14), Width = 214, Child = new DockPanel { Children = { top, bottom } },
         };
         // a narrow window shows the sidebar's icons only (the names become tips)
-        var navs = new[] { _navHome, _navGames, _navHunts, dex, _navAchievements, guide, _navTools, _navSettings };
+        var navs = new[] { _navHome, _navGames, _navHunts, dex, _navAchievements, _navTurbo, guide, _navTools, _navSettings };
         sidebar.LayoutUpdated += (_, _) =>
         {
             var compact = Bounds.Width < 1180;
@@ -319,6 +321,8 @@ public sealed class MainWindow : Window
 
     public void ShowTools() => ShowSection(_navTools, () => new ToolsPage(), "Tools & Updates");
 
+    public void ShowTurbo() => ShowSection(_navTurbo, () => new TurboPage(), "Turbo button");
+
     public void ShowSettings() => ShowSection(_navSettings, () => new SettingsPage(), "Settings");
 
     public void ShowHunts() => ShowSection(_navHunts, () => new HuntsPage(), "Hunts");
@@ -417,7 +421,7 @@ public sealed class MainWindow : Window
         if (root)
         {
             _history.Clear();
-            foreach (var n in new[] { _navHome, _navGames, _navHunts, _navAchievements, _navTools, _navSettings }) n.Selected = n == section;
+            foreach (var n in new[] { _navHome, _navGames, _navHunts, _navAchievements, _navTurbo, _navTools, _navSettings }) n.Selected = n == section;
         }
         _history.Push((factory, crumb));
         if (show) ShowPage(factory(), crumb);

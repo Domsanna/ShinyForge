@@ -24,6 +24,8 @@ var oldPkhex = new[] { Path.Combine(devFiles, "PKHeX (26.10.18)"),
 var uiReady = false;
 void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiReady = true; } // WinForms: once per process
 
+if (tests.Contains("turbo")) TurboTest.Run(Check);
+if (tests.Contains("turboboard")) TurboTest.Board(Check);
 if (tests.Contains("achievements"))
 {
     // ShinyForge's achievement sets: at least 50 per game, unique names, and every one possible in every version of its set
@@ -945,6 +947,7 @@ if (tests.Contains("screen7"))
 
 if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
 {
+    int powerOffs = 0;
     // ---- Simulated ShinyForge Link (the protocol of ThreeDS/sflink/source/main.c) on TCP 4960: controller states go to a fake
     // Rosalina, memory is a dictionary. Checks the client, console-timed input, memory tools, freezes, cheats, the release on
     // disconnect, and a whole Ultra Moon hunt through the Link (no debugger on 4000, no UDP 4950 from the computer).
@@ -1077,7 +1080,8 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
                         case 0x23: simTime = new DateTime(2000, 1, 1).AddMilliseconds(BitConverter.ToInt64(p, 0)); break;
                         case 0x24: rebootedTo = (BitConverter.ToUInt64(p, 0), p[8]); break;
                         case 0x25: keepAwake = p[0] != 0; break;
-                        case 0x20: case 0x21: break;
+                        case 0x21: powerOffs++; break;
+                        case 0x20: break;
                         case 0x30:
                             recArgs = (BitConverter.ToUInt32(p, 0), BitConverter.ToUInt32(p, 4), BitConverter.ToUInt32(p, 8));
                             SetState(neutral);
@@ -1166,6 +1170,12 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
         input.ReleaseAll();
         lock (states) last = states[^1].State;
         Check(last.SequenceEqual(neutral), "ReleaseAll sends the neutral state");
+        input.Hold("POWER");
+        lock (states) last = states[^1].State;
+        var pressed = last[16];
+        input.PowerOff();
+        lock (states) last = states[^1].State;
+        Check(pressed == 2 && last.SequenceEqual(neutral) && powerOffs == 1, $"POWER through the Link: a press reaches the 3DS, PowerOff lets go and asks it to turn off once ({powerOffs})");
 
         lock (states) states.Clear();
         input.Swipe(10, 120, 300, 120, 200);
@@ -4240,6 +4250,19 @@ if (tests.Contains("inputredirection"))
     ir.Hold("A"); ir.Hold("ZL"); ir.Hold("HOME");
     Check(Hex().StartsWith("fe0f0000") && Hex()[24..32] == "81028080" && Hex()[32..] == "01000000", $"A + ZL + HOME held ({Hex()})");
     ir.Release("A"); ir.Release("ZL"); ir.Release("HOME");
+    // POWER: a short press (bit 2) opens the 3DS's power screen; PowerOff sends "held long" (bit 4), lets go of the rest, then neutral
+    ir.Hold("POWER");
+    Check(Hex()[32..] == "02000000", $"POWER pressed ({Hex()[32..]})");
+    ir.Release("POWER");
+    Check(Hex()[32..] == "00000000", "POWER let go");
+    ir.Hold("B"); ir.Hold("POWER");
+    while (listener.Available > 0) { System.Net.IPEndPoint? any = null; listener.Receive(ref any); }
+    ir.PowerOff();
+    var power = new List<string>();
+    while (listener.Available > 0) { System.Net.IPEndPoint? any = null; power.Add(Convert.ToHexString(listener.Receive(ref any)).ToLowerInvariant()); }
+    var longAt = power.FindIndex(x => x[32..] == "04000000");
+    Check(longAt > 0 && power[longAt].StartsWith("ff0f0000") && power[^1] == "ff0f000000000002fff77f008100808000000000" && power.Skip(longAt).SkipWhile(x => x[32..] == "04000000").All(x => x == power[^1]),
+        $"PowerOff: lets go, POWER held long once, then neutral ({power.Count(x => x[32..] == "04000000")} of {power.Count} packets)");
     // a PC controller on top: its buttons add to the held ones, its moved stick wins, a resting one changes nothing
     var neutral = Hex();
     Check(ir.SetGamepad(ShinyForge.Services.ThreeDS.N3DSButton.B, false, true, false, 0, 0, 0, 0) && Hex().StartsWith("fd0f0000") && Hex()[26..28] == "04",
@@ -6706,7 +6729,9 @@ if (tests.Contains("sos"))
     }
 }
 
-if (tests.Contains("soshunt"))
+// "soshunt" runs all of it; "soshunt-chain", "-imprison", "-resume", "-party" and "-plan" one slow part each, to run side by side
+bool SosPart(string part) => tests.Contains("soshunt") || tests.Contains("soshunt-" + part);
+if (tests.Any(t => t.StartsWith("soshunt")))
 {
     // the SOS hunt window's parts: the target, the odds, the caller's HP bar, the Bag from memory, and the chain with a target
     var T = typeof(ShinyForge.Services.ThreeDS.SosTarget);
@@ -6908,6 +6933,8 @@ if (tests.Contains("soshunt"))
         Task.Run(() => found = bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
         return (found, bot, sim, log);
     }
+    if (SosPart("chain"))
+    {
     var picky = new ShinyForge.Services.ThreeDS.SosTarget { Species = (int)Species.Rattata, MinIvs = new[] { 31, 0, 0, 0, 0, 0 } };   // the sim's helpers have 0 IVs
     var a = Chain(picky, 9);
     Check(!a.Found && a.Bot.Chain == 9 && a.Log.Any(l => l.Contains("not your target")) && a.Bot.Recent.Any(m => m.Pokemon.IsShiny && !m.Stop) && !a.Sim.CallerFainted,
@@ -6933,6 +6960,7 @@ if (tests.Contains("soshunt"))
     Check(stuck == 4 && d.Bot.Chain == 3 && !d.Sim.CallerFainted && d.Log.Any(l => l.Contains("doesn't move")),
           $"SOS chain: a caller bar that never moves is False Swiped only 3 more times, then the chain goes on ({stuck} False Swipes, chain {d.Bot.Chain})");
 
+    }
     // ---- Imprison: once the caller is at 1 HP, the Pokémon with Imprison comes in, uses it, then knocks out the helpers with
     // its own moves (never Surf - it would hit the caller too)
     Check(ShinyForge.Services.ThreeDS.SosMoves.HitsBothFoes(57) && ShinyForge.Services.ThreeDS.SosMoves.FaintsUser(153) && !ShinyForge.Services.ThreeDS.SosMoves.HitsBothFoes(94)
@@ -6941,20 +6969,33 @@ if (tests.Contains("soshunt"))
           "SOS Imprison: Surf and Explosion are never knock-out moves; the chosen order is kept (Imprison, Surf, Psychic, Shadow Ball → Psychic, Shadow Ball)");
     // Imprison, Surf, Psychic, Teleport - the caller knows Teleport too, so the plan needs Imprison (Imprison stops only moves its Pokémon knows)
     PKM Mime() => SosSim.Make(Species.MrMime, 60, new ushort[] { 286, 57, 94, 100 }, 43, 0, false);
-    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true, int knocker = -1)
+    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true, int knocker = -1, int imprisoner = -1, bool teleport = true, int lose = -1)
     {
         var sim = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
-        sim.CallerKnows(33, 100);   // Tackle, Teleport
+        if (lose >= 0) { sim.ShowPp(2); sim.LoseImprison = lose; }
+        if (teleport) sim.CallerKnows(33, 100);   // Tackle, Teleport
         var log = new List<string>();
         var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
         {
-            Layout = layout, Screen = sim.Screen, Top = top == null ? null : () => top(sim), MaxChain = maxChain, UseImprison = useImprison, KnockerSlot = knocker,
+            Layout = layout, Screen = sim.Screen, Top = top == null ? null : () => top(sim), MaxChain = maxChain, UseImprison = useImprison, KnockerSlot = knocker, ImprisonSlot = imprisoner,
             LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test4.csv"),
         }, um, sim, sim);
         bot.Log += log.Add;
         Task.Run(() => bot.Run(new CancellationTokenSource(TimeSpan.FromSeconds(120)).Token)).Wait(TimeSpan.FromSeconds(130));
         return (bot, sim, log);
     }
+    ShinyForge.Services.ThreeDS.Frame Blank(ShinyForge.Services.ThreeDS.Frame f, bool fullBar)
+    {
+        var q = (byte[])f.Rgb.Clone();
+        for (int y = 198; y < 216; y++) for (int x = 0; x < 80; x++) { int i = (y * 400 + x) * 3; q[i] = q[i + 1] = q[i + 2] = 0; }
+        if (fullBar)
+            foreach (var y in new[] { 22, 23 })
+                for (int x = 286; x < 286 + 83; x++) { int i = (y * 400 + x) * 3; (q[i], q[i + 1], q[i + 2]) = ((byte)60, (byte)220, (byte)80); }
+        return new ShinyForge.Services.ThreeDS.Frame(400, 240, q);
+    }
+    var hOne = Blank(helperTop, false); var hFull = Blank(helperTop, true); var aOne = Blank(aloneTop, false);
+    if (SosPart("imprison"))
+    {
     var e = ImpChain(6, null);
     var afterSwipe = e.Sim.Turns.SkipWhile(t => t != "False Swipe→caller").Skip(1).ToList();
     bool eOk = afterSwipe.Count >= 4 && afterSwipe[0] == "switch 2" && afterSwipe[1] == "Imprison"
@@ -6963,6 +7004,24 @@ if (tests.Contains("soshunt"))
     if (!eOk) Console.WriteLine($"   chain {e.Bot.Chain}, turns: " + string.Join(", ", e.Sim.Turns.Take(30)));
     Check(eOk, "SOS Imprison: set-up, False Swipe, switch to Mr. Mime, Imprison, then Psychic on every helper - never Surf, never the caller (" +
                string.Join(", ", e.Sim.Turns.Take(7)) + " ...)");
+    // a caller with nothing to stop: the picked Imprison Pokémon - or, on Auto, the one picked to knock out helpers - still uses
+    // Imprison as its first move, with a helper out (the simulated caller always calls at the end of a turn)
+    foreach (var (how, pick, knock) in new[] { ("picked for Imprison", 2, -1), ("picked for both", 2, 2), ("picked to knock out helpers", -1, 2) })
+    {
+        var ic = ImpChain(6, null, knocker: knock, imprisoner: pick, teleport: false);
+        var aAfter = ic.Sim.Turns.SkipWhile(t => t != "False Swipe→caller").Skip(1).ToList();
+        Check(aAfter.Count >= 3 && aAfter[0] == "switch 2" && aAfter[1] == "Imprison" && aAfter.Skip(2).All(t => t == "Psychic→helper")
+              && ic.Sim.Imprisoned && !ic.Sim.CallerFainted && ic.Bot.Chain == 6,
+              $"SOS Imprison: Mr. Mime {how}, a caller with nothing to stop - Imprison is still its first move ({string.Join(", ", ic.Sim.Turns.Take(7))} ...)");
+    }
+    // Imprison that didn't go through (its PP stays the same) is used again before anything else, 3 times at most
+    foreach (var (lose, want) in new[] { (0, "Imprison"), (1, "Imprison lost, Imprison"), (5, "Imprison lost, Imprison lost, Imprison lost") })
+    {
+        var lost = ImpChain(7, null, imprisoner: 2, teleport: false, lose: lose);
+        var tried = string.Join(", ", lost.Sim.Turns.SkipWhile(t => t != "switch 2").Skip(1).TakeWhile(t => t.StartsWith("Imprison")));
+        Check(tried == want && !lost.Sim.Turns.SkipWhile(t => t != "Psychic→helper").Any(t => t.StartsWith("Imprison")) && lost.Bot.Chain == 7,
+              $"SOS Imprison: not going through {lose} times → {tried}, then Psychic");
+    }
     var off = ImpChain(4, null, useImprison: false);
     // the plan edited: Imprison off, Mr. Mime picked to knock out helpers - it comes in at 1 HP and uses Psychic, never Imprison
     var kn = ImpChain(6, null, useImprison: false, knocker: 2);
@@ -6978,16 +7037,6 @@ if (tests.Contains("soshunt"))
     // the caller healed above 1 HP after Imprison (it's Mr. Mime in battle, which has no False Swipe): the False Swipe Pokémon
     // comes back, False Swipes, then Mr. Mime comes in again and uses Imprison again - each switch tapping the right place on
     // the battle's Pokémon screen (the one in battle is listed first). The name box is blanked: the frames show a Scyther
-    ShinyForge.Services.ThreeDS.Frame Blank(ShinyForge.Services.ThreeDS.Frame f, bool fullBar)
-    {
-        var q = (byte[])f.Rgb.Clone();
-        for (int y = 198; y < 216; y++) for (int x = 0; x < 80; x++) { int i = (y * 400 + x) * 3; q[i] = q[i + 1] = q[i + 2] = 0; }
-        if (fullBar)
-            foreach (var y in new[] { 22, 23 })
-                for (int x = 286; x < 286 + 83; x++) { int i = (y * 400 + x) * 3; (q[i], q[i + 1], q[i + 2]) = ((byte)60, (byte)220, (byte)80); }
-        return new ShinyForge.Services.ThreeDS.Frame(400, 240, q);
-    }
-    var hOne = Blank(helperTop, false); var hFull = Blank(helperTop, true); var aOne = Blank(aloneTop, false);
     var g = ImpChain(8, sim =>
     {
         int imp = sim.Turns.IndexOf("Imprison");
@@ -7002,6 +7051,109 @@ if (tests.Contains("soshunt"))
     if (!gOk) { Console.WriteLine($"   chain {g.Bot.Chain}, turns: " + string.Join(", ", gt.Take(40))); foreach (var l in g.Log.TakeLast(12)) Console.WriteLine("   log: " + l); }
     Check(gOk, $"SOS Imprison: the caller above 1 HP after Imprison → back to Scyther, False Swipe, back to Mr. Mime, Imprison again ({string.Join(", ", back)})");
 
+    {
+        // the numbers the window shows, as published: 1 in 4,096 / 820 / 455 / 315, with the Shiny Charm 1 in 1,366 / 586 / 373 / 273
+        string O(int chain, bool charm) => ShinyForge.Services.ThreeDS.SosOdds.OneIn(chain, charm);
+        Check(new[] { 0, 10, 11, 16, 20, 21, 30, 31, 255 }.Select(c => O(c, false)).SequenceEqual(new[] { "1 in 4,096", "1 in 4,096", "1 in 820", "1 in 820", "1 in 820", "1 in 456", "1 in 456", "1 in 316", "1 in 316" })
+              && new[] { 0, 11, 21, 31 }.Select(c => O(c, true)).SequenceEqual(new[] { "1 in 1,366", "1 in 586", "1 in 373", "1 in 274" }), "SOS odds: every step, with and without the Shiny Charm");
+        int C(int chain, bool sun) => ShinyForge.Services.ThreeDS.SosOdds.PerfectIvs(ShinyForge.Services.ThreeDS.SosOdds.Counter(chain, sun));
+        // sure perfect IVs of the next helper as really logged (2026-12-14 to 20): Sun starts over after 255, Ultra Moon doesn't
+        Check(new[] { 255, 256, 260, 261, 266, 276, 286, 511, 512, 517, 542 }.Select(c => C(c, true)).SequenceEqual(new[] { 4, 0, 0, 1, 2, 3, 4, 4, 0, 1, 4 })
+              && new[] { 255, 256, 300, 512, 613 }.All(c => C(c, false) == 4), "SOS odds: past 255 Sun / Moon start over, Ultra Sun / Ultra Moon keep the best (as in real logged chains)");
+        int? R(int noted, int counter, bool sun) => ShinyForge.Services.ThreeDS.SosResume.RealChain(noted, counter, sun);
+        Check(R(300, 44, true) == 300 && R(254, 1, true) == 257 && R(300, 46, true) == 302 && R(20, 3, true) == null && R(300, 255, false) == 300 && R(20, 3, false) == null && R(14, 15, false) == 15,
+              "SOS resume: the real chain past 255 from the note and the game's counter (Sun starts over, Ultra Moon stands still)");
+    }
+    }
+
+    // ---- stopped and started again: the chain goes on where it was, nothing of the set-up is done twice
+    if (SosPart("resume"))
+    {
+        var note = Path.Combine(work, "sos_resume_test.json");
+        var resumeLog = new List<string>();
+        ShinyForge.Services.ThreeDS.SosChain7 Resumed(SosSim sim, int stopAtTurn, int maxChain, Func<ShinyForge.Services.ThreeDS.Frame?>? top = null, bool names = true, int? imprisoner = 2)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+            {
+                Layout = layout, Top = top, MaxChain = maxChain, ImprisonSlot = imprisoner ?? -1, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test7.csv"), ResumeFile = note,
+                Screen = () => { var r = sim.Screen(); if (sim.Turns.Count >= stopAtTurn) cts.Cancel(); return r; },
+                ReadName = () => names ? GameInfo.Strings.Species[sim.Party[sim.Active].Species] : null,
+            }, um, sim, sim);
+            bot.Log += resumeLog.Add;
+            var run = Task.Run(() => bot.Run(cts.Token));
+            run.Wait(TimeSpan.FromSeconds(65));
+            return bot;
+        }
+        SosSim NewSim() => new(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
+        var first = new[] { "Skill Swap→caller", "Bestow→caller", "switch 1", "False Swipe→caller", "switch 2", "Imprison" };
+        foreach (var names in new[] { true, false })
+        {
+            var wrong = new List<string>();
+            for (int at = 1; at <= 8; at++)
+            {
+                File.Delete(note);
+                var sim = NewSim();
+                Resumed(sim, at, 99, names: names);
+                int atStop = sim.Turns.Count, chainAtStop = sim.Chain;
+                var rb = Resumed(sim, int.MaxValue, chainAtStop + 5, names: names);
+                // sim.Turns holds both runs: the opening once, then only knock-outs (a set-up move needs a target with a helper out)
+                var t = sim.Turns;
+                if (!(t.Take(6).SequenceEqual(first) && t.Skip(6).All(x => x == "Psychic→helper") && !sim.CallerFainted && rb.Chain == chainAtStop + 5 && atStop == at))
+                    wrong.Add($"stopped after {at}: {string.Join(", ", t.Take(14))} (chain {rb.Chain})");
+            }
+            foreach (var w in wrong) Console.WriteLine("   " + w);
+            Check(wrong.Count == 0, $"SOS resume: stopped after any of the first 8 turns and started again, the chain goes on - no step done twice ({(names ? "names read" : "names not readable")})");
+        }
+        // the note lost (or the chain was run by an older version): still no set-up with Mr. Mime in battle
+        {
+            File.Delete(note);
+            var sim = NewSim(); Resumed(sim, 8, 99); File.Delete(note);
+            int n = sim.Turns.Count; var rb = Resumed(sim, int.MaxValue, sim.Chain + 4);
+            var t = sim.Turns.Skip(n).ToList();
+            Check(t.Count > 2 && t[0] == "Imprison" && t.Skip(1).All(x => x == "Psychic→helper") && !sim.CallerFainted, $"SOS resume: without its note, the chain still goes on from the game ({string.Join(", ", t)})");
+            // another Pokémon switched in by hand in between: the screen is believed, not the note
+            File.Delete(note);
+            sim = NewSim(); Resumed(sim, 8, 99); sim.StartWith(1); n = sim.Turns.Count;
+            Resumed(sim, int.MaxValue, sim.Chain + 4); t = sim.Turns.Skip(n).ToList();
+            Check(t.Count > 3 && t[0] == "switch 2" && t[1] == "Imprison" && t.Skip(2).All(x => x == "Psychic→helper") && !sim.CallerFainted, $"SOS resume: Scyther put in by hand while stopped - Mr. Mime comes back in and uses Imprison ({string.Join(", ", t)})");
+            // names unreadable, no note, a chain going: nothing is pressed
+            File.Delete(note);
+            sim = NewSim(); Resumed(sim, 8, 99); File.Delete(note); n = sim.Turns.Count;
+            Resumed(sim, int.MaxValue, 99, names: false);
+            Check(sim.Turns.Count == n && resumeLog.Any(l => l.Contains("nothing was pressed")), "SOS resume: no way to tell who is in battle - nothing is pressed");
+        }
+        // a real Ultra Moon, 2026-12-20: the lead back in battle with the set-up long done, the caller at 1 HP, a new helper out
+        foreach (var shiny in new[] { false, true })
+        {
+            File.Delete(note);
+            var sim = NewSim(); sim.StartAt(14); sim.HelperNow(shiny); sim.ShowPp(0);
+            var rb = Resumed(sim, int.MaxValue, 18, () => sim.HelperOut ? hOne : aOne);
+            var t = sim.Turns;
+            Check(shiny ? t.Count == 0 && rb.Chain == 14 && rb.Recent.Any(m => m.Stop)
+                        : t.Count > 3 && t[0] == "switch 2" && t[1] == "Imprison" && t.Skip(2).All(x => x == "Psychic→helper") && rb.Chain == 18 && !sim.CallerFainted,
+                  shiny ? "SOS resume: the helper out when it starts is shiny - it stops at once" : $"SOS resume: the lead in battle with the set-up done - no set-up again, Mr. Mime comes in ({string.Join(", ", t)})");
+        }
+        // past 255 the game's counter stands still: the note has the real number
+        {
+            File.Delete(note);
+            var sim = NewSim(); sim.StartAt(254); sim.StartWith(2); sim.HelperNow(false);
+            var b1 = Resumed(sim, 8, 999); var b2 = Resumed(sim, int.MaxValue, b1.Chain + 3);
+            Check(b1.Chain > 256 && b2.Chain == b1.Chain + 3, $"SOS resume: a chain past 255 keeps its number ({b1.Chain} → {b2.Chain})");
+        }
+        File.Delete(note);
+        // the battle's Pokémon list after switches (real Ultra Moon picture): Smeargle, Exeggutor, Trevenant, Scyther
+        foreach (var (file, want) in new[] { ("sos-party-switched_bot.png", new[] { 3, 0, 2, 1, -1, -1 }), ("sos-party-switched2_bot.png", new[] { 0, 3, 2, 1, -1, -1 }) })
+        {
+            var list = ShinyForge.Services.ThreeDS.Frame.Load(Path.Combine(AppContext.BaseDirectory, "frames3ds", file), 320, 240);
+            var listed = ShinyForge.Services.ThreeDS.SosChain7.PartyScreenNames(list);
+            var places = ShinyForge.Services.ThreeDS.SosChain7.PartyScreenOrder(listed, new[] { "Exeggutor", "Scyther", "Trevenant", "Smeargle", "", "" });
+            Check(places.SequenceEqual(want), $"SOS: the battle's Pokémon list is read for who is where ({string.Join(", ", listed.Select(x => x ?? "-"))} = {string.Join(" ", places)})");
+        }
+    }
+
+    if (SosPart("party"))
+    {
     // the battle's copy of the party is in battle order (Scyther switched in: Scyther, Exeggutor, Mr. Mime): "Fill from my 3DS"
     // gives the real party order, and the bot knows Scyther is in battle and where each one is on the battle's Pokémon screen
     var simP = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
@@ -7040,7 +7192,9 @@ if (tests.Contains("soshunt"))
     Check(!simN.Turns.Any(t => t == "Imprison" || t == "switch 2") && botN.Chain == 4,
           $"SOS plan: the caller knows nothing Imprison must stop - no switch to Mr. Mime ({string.Join(", ", simN.Turns.Take(5))})");
 
+    }
     // ---- the planner: target + party → who does what (the user's real Sun party, then with a Damp Parasect)
+    if (SosPart("plan"))
     {
         var P = typeof(ShinyForge.Services.ThreeDS.SosPlanMon);
         ShinyForge.Services.ThreeDS.SosPlanMon Mon(Species s, int ability, params int[] moves) => new() { Species = (int)s, Ability = ability, Moves = moves };
@@ -7073,6 +7227,38 @@ if (tests.Contains("soshunt"))
         var spore = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, Mon(Species.Parasect, 27, 147, 206, 404, 141) }, geodude, new());
         Check(spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Effect Spore")) && spore.Notes.Any(n => n.Level == 1 && n.Text.Contains("Self-Destruct")),
               "SOS plan: an Effect Spore Parasect gets a warning (it can give the caller a status), and nothing stops Self-Destruct");
+        // the user's Ultra Moon hunt (2026-12-20): Smeargle picked for Imprison and to knock out helpers, a Lv 8 Diglett
+        var um4 = new[] { exeggutor, Mon(Species.Scyther, 68, 404, 400, 206, 403), trevenant, Mon(Species.Smeargle, 101, 286, 28, 232, 53) };
+        var diglett = new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Diglett, Level = 8, Moves = ShinyForge.Services.ThreeDS.SosPlanner.WildMoves((int)Species.Diglett, 0, 8, true) };
+        var dig = ShinyForge.Services.ThreeDS.SosPlanner.Build(um4, diglett, new ShinyForge.Services.ThreeDS.SosPlanChoices
+            { KnockerSlot = 3, KnockerKoMoves = new[] { 2, 3 }, ImprisonSlot = 3, ImprisonKoMoves = new[] { 2, 3 }, UltraGame = true });
+        foreach (var t in dig.Steps) Console.WriteLine("   step: " + t);
+        Check(dig.Main == 1 && dig.Imprisoner == 3 && dig.SecondImprisons && dig.ImprisonKo.SequenceEqual(new[] { 2, 3 }) && dig.Works,
+              "SOS plan: Smeargle picked for Imprison against a Diglett - it uses Imprison first, then Metal Claw and Flamethrower");
+        // the same hunt's Lv 8 Meowth (Scratch, Growl, Bite): Imprison left it only Growl, it ran out and Struggled at chain 273
+        {
+            ShinyForge.Services.ThreeDS.SosAutoPlan Meowth(int[] smeargleMoves, bool pick, params int[] callerMoves) => ShinyForge.Services.ThreeDS.SosPlanner.Build(
+                new[] { exeggutor, um4[1], trevenant, Mon(Species.Smeargle, 101, smeargleMoves) },
+                new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Meowth, Form = 1, Level = 8, Moves = callerMoves },
+                new ShinyForge.Services.ThreeDS.SosPlanChoices { KnockerSlot = 3, ImprisonSlot = pick ? 3 : -1, UltraGame = true });
+            var all = Meowth(new[] { 286, 10, 45, 44 }, true, 10, 45, 44, 0);
+            Check(!all.Works && all.Notes.Any(n => n.Level == 2 && n.Text.Contains("every move")), "SOS plan: Imprison picked that blocks all of the caller's moves is refused: " + all.Notes.FirstOrDefault(n => n.Level == 2).Text);
+            var one = Meowth(new[] { 286, 10, 585, 44 }, true, 10, 45, 44, 0);
+            Check(one.Works && one.SecondImprisons && one.Notes.Any(n => n.Level == 1 && n.Text.Contains("only Growl left")), "SOS plan: Imprison picked that leaves one move warns: " + one.Notes.FirstOrDefault(n => n.Text.Contains("Growl left")).Text);
+            foreach (var m in new[] { new[] { 286, 10, 45, 44 }, new[] { 286, 10, 585, 44 } })
+            {
+                var auto = Meowth(m, false, 10, 45, 44, 0);
+                Check(auto.Works && auto.Imprisoner == 3 && !auto.SecondImprisons && auto.ImprisonKo.Length > 0 && auto.Notes.Count(n => n.Text.Contains("Imprison isn't")) == 1, "SOS plan: on Auto, Smeargle comes in without Imprison: " + auto.Notes.First(n => n.Text.Contains("Imprison isn't")).Text);
+            }
+            var two = Meowth(new[] { 286, 10, 585, 53 }, true, 10, 45, 44, 0);
+            Check(two.SecondImprisons && !two.Notes.Any(n => n.Text.Contains("Struggle")), "SOS plan: two moves left - Imprison is used, no warning");
+            var tele = Meowth(new[] { 286, 100, 585, 53 }, false, 100, 45, 0, 0);
+            Check(tele.SecondImprisons && tele.Notes.Any(n => n.Level == 1 && n.Text.Contains("only Growl left")), "SOS plan: a caller with Teleport still gets Imprison on Auto, with the warning");
+        }
+        var lostDamp = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevenant, kartana, parasect }, geodude,
+            new ShinyForge.Services.ThreeDS.SosPlanChoices { ImprisonSlot = 1 });
+        Check(lostDamp.Main == 4 && lostDamp.Imprisoner == 1 && lostDamp.SecondImprisons && lostDamp.Notes.Any(n => n.Level == 1 && n.Text.Contains("no longer stops Explosion")),
+              "SOS plan: picking Smeargle for Imprison over a Damp Parasect warns that Explosion isn't stopped any more");
         // the plan edited: Trevenant (slot 3, no Imprison) picked to knock out helpers, Imprison off
         var trevKo = Mon(Species.Trevenant, 139, 285, 421, 452, 275);            // Skill Swap, Shadow Claw, Wood Hammer, Ingrain
         var picked = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevKo, kartana }, lowGeodude,

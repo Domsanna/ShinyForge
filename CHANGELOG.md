@@ -2,6 +2,24 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.5
+
+### New
+- **Turbo button.** A new page in the sidebar: pick buttons from the Switch controller and ShinyForge presses them over and over until you stop it, up to 15 times a second, all at the same time or one after another. Works on any Switch or Switch 2, modded or not, through an ESP32-S3 with Pokémon Automation's firmware, or over WiFi on a modded Switch with sys-botbase (up to 8 a second). It keeps going while you use other pages, and Running now lists it.
+- **POWER in the 3DS controller.** Click it to open the 3DS's power screen, or hold it for 2 seconds to turn the 3DS off. It works with or without ShinyForge Link.
+
+### Fixed
+- **Imprison is used when you pick it.** With "Use Imprison" ticked and an Imprison Pokémon picked, the SOS plan still left Imprison out when the caller had no move that ends the battle. Now the picked Pokémon always uses Imprison as its first move when it comes in, whether a helper is out or not, then knocks out helpers as before. On Auto, a Pokémon that comes in to knock out helpers uses it first too if it knows it.
+- **A stopped SOS chain goes on where it was.** Stop the chain (or close ShinyForge) at any time and press Start again in the same battle: the bot lets the turn finish, reads the chain, who is in battle and the caller's HP from the game, and goes on from there. Set-up moves already used aren't used again, and Imprison isn't repeated while it's still in effect. Before, Start could take the Pokémon in battle for the lead and do the set-up again with the wrong Pokémon's moves.
+- **Shiny odds on Sun and Moon past a chain of 255.** Their chain counter starts over after 255, and the shiny odds, perfect IVs and Hidden Ability chance with it - the SOS window, stream overlay and remote kept showing the best odds. Now they follow the game, and the log says when it happens. Ultra Sun and Ultra Moon keep their best odds.
+- **The SOS window says whether the Shiny Charm is counted** in the odds (read from your Bag).
+- **A helper already out when the chain starts is checked too**, so a shiny one is never knocked out unseen.
+- **Switches bring in the right Pokémon after a restart.** The bot reads the battle's Pokémon list instead of assuming its order, and checks every turn who is in battle.
+- **Playing the 3DS with a PC controller works again.** The 3DS controller window stopped reading the controller with a thread error.
+- **You're told when a chain ends by itself.** If an SOS chain stops without finding your target, you get a notification with the reason.
+- **Imprison no longer leaves the caller without moves.** Imprison also blocks the caller's harmless moves when its Pokémon knows them. A Meowth left with only Growl ran out of PP before its Leppa Berry was back, used Struggle and knocked itself out at chain 273. Now the hunt doesn't start when Imprison would block every move the caller knows, the check before the start warns when only one would be left, and Auto leaves Imprison out if there's nothing it needs to stop.
+- **Imprison is checked.** If its PP didn't go down (a missed tap, or the Pokémon couldn't move), the bot uses it again before anything else.
+
 ## 3.3.4
 
 ### New

@@ -507,7 +507,7 @@ public sealed class SosHuntWindow : Window
     {
         var keep = _impSlots.Count > 0 && _imprisoner.SelectedIndex >= 0 && _imprisoner.SelectedIndex < _impSlots.Count ? _impSlots[_imprisoner.SelectedIndex] : _setup.ImprisonSlot;
         _impSlots.Clear();
-        var names = new List<string> { "Auto (only when the caller has a move it must stop)" };
+        var names = new List<string> { "Auto (pick a Pokémon here to always use Imprison)" };
         _impSlots.Add(-1);
         for (int s = 0; s < 6; s++)
             if (Enumerable.Range(0, 4).Any(k => MoveOf(_moves[s, k].Text) == SosMoves.Imprison))
@@ -541,8 +541,9 @@ public sealed class SosHuntWindow : Window
         if (_impSlots.Count <= 1) { _impNote.Text = "Teach Imprison to a party Pokémon (and enter it above) to use it."; UpdatePlan(); return; }
         if (slot < 0)
         {
-            _impNote.Text = "The plan uses Imprison only when the caller knows a move that would end the battle (Teleport, Roar, Memento...) " +
-                            "and nothing else stops it - with a Pokémon that knows that move too (Imprison stops only the moves its Pokémon knows).";
+            _impNote.Text = "Auto brings in a Pokémon for Imprison only when the caller knows a move that would end the battle (Teleport, Roar, Memento...), " +
+                            "nothing else stops it, and that Pokémon knows the move too. A Pokémon that comes in anyway uses Imprison first if it knows it. " +
+                            "Pick a Pokémon here to always bring it in and use Imprison.";
             UpdatePlan();
             return;
         }
@@ -564,7 +565,7 @@ public sealed class SosHuntWindow : Window
             if (SosMoves.Danger(mv) is { } danger) notes.Add($"{GameInfo.Strings.Move[mv]} {danger}, so it's never used.");
             _impMoves.Children.Add(box);
         }
-        notes.Insert(0, "Untick moves that don't do damage (they'd never knock a helper out). If a move fails to knock a helper out twice, the next one is tried.");
+        notes.Insert(0, "It uses Imprison first when it comes in, whether a helper is out or not. Untick moves that don't do damage (they'd never knock a helper out). If a move fails to knock a helper out twice, the next one is tried.");
         _impNote.Text = string.Join(" ", notes);
         UpdatePlan();
     }
@@ -718,9 +719,9 @@ public sealed class SosHuntWindow : Window
         var bot = _page.SosBot;
         if (bot == null) { foreach (var t in new[] { _chain, _odds, _ivsNow, _haNow, _helpers, _perCall, _running }) t.Text = "-"; return; }
         _chain.Text = bot.Chain.ToString("N0") + (running ? "" : " (ended)");
-        _odds.Text = SosOdds.OneIn(bot.Chain, bot.ShinyCharm);
-        _ivsNow.Text = SosOdds.PerfectIvs(bot.Chain).ToString();
-        _haNow.Text = SosOdds.HiddenAbilityPercent(bot.Chain) + "%";
+        _odds.Text = SosOdds.OneIn(bot.BonusChain, bot.ShinyCharm);
+        _ivsNow.Text = SosOdds.PerfectIvs(bot.BonusChain).ToString();
+        _haNow.Text = SosOdds.HiddenAbilityPercent(bot.BonusChain) + "%";
         _helpers.Text = bot.Helpers.ToString("N0");
         _perCall.Text = bot.SecondsPerCall is { } s ? $"{s:0} s" : "-";
         var r = DateTime.Now - bot.StartedAt;
@@ -730,9 +731,10 @@ public sealed class SosHuntWindow : Window
             int C(int item) => bag.GetValueOrDefault(item);
             _items.Text = $"Adrenaline Orbs {C(Bag7.AdrenalineOrb)}   •   Max Elixirs {C(Bag7.MaxElixir)}   •   Elixirs {C(Bag7.Elixir)}   •   Max Potions {C(Bag7.MaxPotion)}" +
                           $"   •   Full Restores {C(Bag7.FullRestore)}   •   Hyper Potions {C(Bag7.HyperPotion)}" +
+                          (bot.ShinyCharm ? "\nShiny Charm: yes - counted in the shiny odds." : "\nShiny Charm: none in your Bag, so the shiny odds are without it.") +
                           (bot.UsedItems.Count > 0 ? "\nUsed this run: " + string.Join(", ", bot.UsedItems.Select(kv => $"{kv.Key} {kv.Value}")) : "");
         }
-        else _items.Text = "The Bag couldn't be read from the 3DS's memory." + (bot.UsedItems.Count > 0 ? "\nUsed this run: " + string.Join(", ", bot.UsedItems.Select(kv => $"{kv.Key} {kv.Value}")) : "");
+        else _items.Text = "The Bag couldn't be read from the 3DS's memory, so the shiny odds are shown without a Shiny Charm." + (bot.UsedItems.Count > 0 ? "\nUsed this run: " + string.Join(", ", bot.UsedItems.Select(kv => $"{kv.Key} {kv.Value}")) : "");
         var recent = bot.Recent;
         if (_recent.Children.Count != Math.Min(8, recent.Count) || _recent.Tag as DateTime? != recent.LastOrDefault()?.Time)
         {

@@ -34,7 +34,7 @@ public static class Skin
     public const string GlyphBack = "\uE72B", GlyphSettings = "\uE713", GlyphSparkle = "\uF4A5", GlyphRecord = "\uE7C8", GlyphSheet = "\uE80A",
         GlyphSave = "\uE74E", GlyphTools = "\uE90F", GlyphFolder = "\uE8B7", GlyphPlay = "\uE768", GlyphStop = "\uE71A", GlyphSync = "\uE895",
         GlyphInfo = "\uE946", GlyphGame = "\uE7FC", GlyphCheck = "\uE73E", GlyphWarn = "\uE7BA", GlyphDownload = "\uE896", GlyphUsb = "\uE88E",
-        GlyphWifi = "\uE701", GlyphHelp = "\uE897", GlyphStar = "\uE734", GlyphHome = "\uE80F", GlyphLibrary = "\uE8F1", GlyphMore = "\uE712", GlyphBell = "\uEA8F", GlyphEdit = "\uE70F";
+        GlyphWifi = "\uE701", GlyphHelp = "\uE897", GlyphStar = "\uE734", GlyphHome = "\uE80F", GlyphLibrary = "\uE8F1", GlyphMore = "\uE712", GlyphBell = "\uEA8F", GlyphEdit = "\uE70F", GlyphRepeat = "\uE8EE";
 
     /// <summary>An icon from <see cref="IconFont"/> (the Glyph... constants).</summary>
     public static TextBlock Icon(string glyph, double size, Color color) => new()

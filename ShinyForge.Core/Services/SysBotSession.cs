@@ -74,7 +74,7 @@ internal sealed class SysBotSession : IDisposable
     public void Send(string cmd) => _link.Send(cmd);
 
     /// <summary>Release everything, detach and attach a fresh virtual controller (what the Python hunter does on connect).</summary>
-    private void ResetController()
+    internal void ResetController()
     {
         foreach (var b in AllButtons) Send("release " + b);
         Send("detachController");
@@ -105,6 +105,9 @@ internal sealed class SysBotSession : IDisposable
     /// <summary>Hold a button (until <see cref="Release"/>).</summary>
     public void Hold(string button) => Send("press " + button);
     public void Release(string button) => Send("release " + button);
+
+    /// <summary>Did sys-botbase refuse a press since the last look (stale virtual controller)? Doesn't wait for an answer.</summary>
+    public bool PressRefused() => _link.TakePending().Contains("hiddbg");
 
     /// <summary>The running game's title ID, or null when nothing runs.</summary>
     public string? TitleId()
@@ -294,8 +297,10 @@ internal sealed class WifiLink : SysBotLink
     /// Connects. sys-botbase-cpp rebuilds its listening socket every time a client leaves; a connection that arrives in that
     /// moment is reset at once ("forcibly closed" on the first request). So the new connection is watched for 150 ms and made
     /// again (up to 3 times) when it was reset.
+    /// <paramref name="noDelay"/>: every command leaves at once. Without it Windows may hold a release back until the press
+    /// before it is confirmed, which is too slow for the turbo button.
     /// </summary>
-    public WifiLink(string host, int port)
+    public WifiLink(string host, int port, bool noDelay = false)
     {
         Address = $"{host}:{port}";
         for (var attempt = 0; ; attempt++)
@@ -307,6 +312,7 @@ internal sealed class WifiLink : SysBotLink
                 throw new IOException($"sys-botbase doesn't answer at {host}:{port}.");
             }
             _c.ReceiveTimeout = 15000;
+            _c.NoDelay = noDelay;
             _s = _c.GetStream();
             Thread.Sleep(150);
             if (!ResetAtOnce() || attempt == 2) return;

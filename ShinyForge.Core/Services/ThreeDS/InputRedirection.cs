@@ -39,7 +39,7 @@ public sealed class InputRedirection : IDisposable
     private uint _pad = NeutralPad, _touch = NoTouch;
     private double _cx, _cy;     // C-stick, -1..1
     private byte _zlzr;          // ZL = 2, ZR = 4
-    private uint _special;       // HOME = 1, POWER = 2
+    private uint _special;       // HOME = 1, POWER = 2, POWER held long = 4
     // a PC controller's state, on top of the keyboard / mouse one (both count; a moved stick wins over the resting one)
     private N3DSButton _gpHeld;
     private byte _gpZlzr;
@@ -167,6 +167,18 @@ public sealed class InputRedirection : IDisposable
     public void Hold(string button) { Set(button, true); Flush(3); }
 
     public void Release(string button) { Set(button, false); Flush(3); }
+
+    /// <summary>POWER held long: the HOME Menu closes the game and turns the 3DS off (a short press of "POWER" only opens the
+    /// 3DS's power screen). Everything is let go first. Through ShinyForge Link it works with InputRedirection off too.</summary>
+    public void PowerOff()
+    {
+        ReleaseAll();
+        if (_link != null) { _link.PowerOff(); return; }
+        lock (_gate) _special = 4;   // Rosalina passes it on once, when it appears
+        HoldFor(150);
+        lock (_gate) _special = 0;
+        Flush(5);
+    }
 
     private void Set(string button, bool down)
     {

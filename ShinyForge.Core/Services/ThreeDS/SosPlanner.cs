@@ -283,32 +283,66 @@ public static class SosPlanner
             if (plan.Setup && lead != null && byDamp.Any(t => !AbilityStops(lead.Ability, t)))
                 Warn($"During the set-up {lead.Name} is in battle, not {main.Name}: the {caller.Name} can still use {Join(byDamp.Where(t => !AbilityStops(lead.Ability, t)))} for those turns.");
         }
-        if (open.Count > 0 && choices.UseImprison)
+        if (choices.UseImprison)
         {
             // Imprison stops only the moves its Pokémon knows too, and only while it stays in battle
             int Blocks(int s) => At(s) is { } p && p.Knows(SosMoves.Imprison) ? open.Count(p.Knows) : 0;
             var candidates = Enumerable.Range(0, party.Count).Where(s => Blocks(s) > 0).ToList();
-            int imp = choices.ImprisonSlot >= 0 && candidates.Contains(choices.ImprisonSlot) ? choices.ImprisonSlot
+            // the Pokémon picked for Imprison always uses it, whatever the caller knows. Auto: the best one against a move that
+            // ends the battle; with nothing to stop, the one that stays in anyway uses it if it knows it (nobody extra comes in)
+            bool picked = At(choices.ImprisonSlot)?.Knows(SosMoves.Imprison) == true;
+            int imp = picked ? choices.ImprisonSlot
                     : candidates.OrderByDescending(Blocks).ThenByDescending(s => s == plan.Main).ThenBy(s => s).FirstOrDefault(-1);
+            if (imp < 0)
+            {
+                int stays = At(choices.KnockerSlot) != null ? choices.KnockerSlot : plan.Main;
+                if (At(stays)!.Knows(SosMoves.Imprison)) imp = stays;
+            }
+            // Imprison takes away every move its Pokémon knows too. A caller with no move left uses Struggle, and at 1 HP its
+            // recoil knocks it out: a real Ultra Moon chain ended at 273 that way (Smeargle knew the Meowth's Scratch and Bite,
+            // so it had only Growl; the Leppa Berry wasn't back in time once), another right after Imprison (all three moves)
+            if (imp >= 0 && known)
+            {
+                var ip = At(imp)!;
+                var moves = caller.Moves!.Where(m => m > 0).Distinct().ToList();
+                var left = moves.Where(m => !ip.Knows(m)).ToList();
+                var taken = moves.Except(left).ToList();
+                string struggle = "uses Struggle, and at 1 HP that knocks it out and ends the chain";
+                if (taken.Count > 0 && left.Count == 0)
+                {
+                    if (picked) Fail($"{ip.Name}'s Imprison would block every move the {caller.Name} knows ({Join(taken)}). It then {struggle}. Turn Imprison off under Edit the plan, or give {ip.Name} other moves.");
+                    else { Warn($"Imprison isn't used: {ip.Name} knows every move of the {caller.Name} ({Join(taken)}). With all of them blocked it {struggle}."); imp = -1; }
+                }
+                else if (taken.Count > 0 && left.Count == 1)
+                {
+                    if (!picked && !open.Any(ip.Knows)) { Ok($"Imprison isn't used: it would leave the {caller.Name} only {Join(left)}, and when that runs out of PP it {struggle}."); imp = -1; }
+                    else Warn($"{ip.Name}'s Imprison blocks {Join(taken)}, so the {caller.Name} has only {Join(left)} left. If that runs out of PP before the Leppa Berry is back, it {struggle}. " +
+                              (open.Any(ip.Knows) ? $"Moves {ip.Name} doesn't share with it are safer." : $"The {caller.Name} has nothing Imprison needs to stop, so the chain is safer with Imprison off (Edit the plan)."));
+                }
+            }
             if (imp >= 0)
             {
                 var ip = At(imp)!;
                 var blocked = open.Where(ip.Knows).ToList();
+                var shared = known ? caller.Moves!.Where(m => ip.Knows(m)).Distinct().ToList() : blocked;
+                string stops = shared.Count > 0 ? $"it knows {Join(shared)} too, so the caller can't use it" : "the caller can't use any move it knows";
                 plan.Imprisoner = imp;
                 plan.SecondImprisons = true;
-                plan.ImprisonKo = imp == plan.Main ? new[] { plan.MainKo } : KnockOutChoices(ip, choices.ImprisonKoMoves);
+                plan.ImprisonKo = imp == plan.Main ? new[] { plan.MainKo } : KnockOutChoices(ip, !picked && imp == choices.KnockerSlot ? choices.KnockerKoMoves : choices.ImprisonKoMoves);
                 if (imp == plan.Main)
-                    plan.Steps.Add($"Once the caller is at 1 HP, {main.Name} uses Imprison (it knows {Join(blocked)} too, so the caller can't use it).");
+                    plan.Steps.Add($"Once the caller is at 1 HP, {main.Name} uses Imprison ({stops}).");
                 else if (plan.ImprisonKo.Length == 0)
                 {
                     Fail($"{ip.Name} (Imprison) has no move that can knock out a helper.");
                     plan.Imprisoner = -1;
                 }
                 else
-                    plan.Steps.Add($"Once the caller is at 1 HP, {ip.Name} (slot {imp + 1}) comes in, uses Imprison (it knows {Join(blocked)} too, so the caller can't use it) " +
+                    plan.Steps.Add($"Once the caller is at 1 HP, {ip.Name} (slot {imp + 1}) comes in, uses Imprison first ({stops}) " +
                                    $"and stays in, knocking out helpers with {string.Join(", then ", plan.ImprisonKo.Select(k => MoveName(ip.Moves[k])))}.");
                 open = open.Except(blocked).ToList();
-                if (plan.Imprisoner >= 0)
+                if (plan.Imprisoner >= 0 && imp != plan.Main && byDamp.Where(t => !AbilityStops(ip.Ability, t) && !ip.Knows(t)).ToList() is { Count: > 0 } lost)
+                    Warn($"Once {ip.Name} is in, {main.Name}'s {AbilityName(main.Ability)} no longer stops {Join(lost)}.");
+                if (plan.Imprisoner >= 0 && blocked.Count > 0)
                     Warn($"Until Imprison is used the {caller.Name} can still use {Join(blocked)}.");
             }
         }
@@ -341,8 +375,8 @@ public static class SosPlanner
             Ok(known ? $"The {caller.Name} has no move that ends the battle by itself." : caller.Species > 0 ? $"{caller.Name} learns no move that ends the battle by itself." : "No target picked: the plan can't tell what the caller can do yet.");
         else if (!known && caller.Species > 0)
             Ok($"Before a battle the plan goes by what {caller.Name} learns: {string.Join(", ", threatLevels.Select(kv => $"{MoveName(kv.Key)} (Lv {kv.Value})"))}. At the start it reads the caller's real moves.");
-        if (plan.Imprisoner < 0 && choices.UseImprison && party.Any(p => p?.Knows(SosMoves.Imprison) == true))
-            Ok("Imprison isn't needed" + (plan.Threats.Count == 0 ? " (nothing to stop)." : byDamp.Count > 0 && open.Count == 0 ? $" ({main.Name}'s {AbilityName(main.Ability)} covers it)." : " (no Pokémon with Imprison knows the caller's moves)."));
+        if (choices.UseImprison && !plan.Notes.Any(n => n.Text.StartsWith("Imprison isn't used")) && plan.Imprisoner < 0 && party.Any(p => p?.Knows(SosMoves.Imprison) == true))
+            Ok("Imprison isn't needed" + (plan.Threats.Count == 0 ? " (nothing to stop)." : byDamp.Count > 0 && open.Count == 0 ? $" ({main.Name}'s {AbilityName(main.Ability)} covers it)." : " (no Pokémon with Imprison knows the caller's moves).") + " To use it anyway, pick its Pokémon under Edit the plan.");
 
         // ---- the Pokémon facing the caller: no status on the caller, nothing that knocks it out at 1 HP
         foreach (var s in new[] { plan.Main, plan.Imprisoner }.Where(s => s >= 0).Distinct())

@@ -116,6 +116,8 @@ public sealed class AppSettings
     public Services.HomeSorter.HomeSorterOptions HomeSorter { get; set; } = new();
     /// <summary>The event distribution trade bot's choices (Services.EventTrade).</summary>
     public Services.EventTrade.EventTradeOptions EventTrade { get; set; } = new();
+    /// <summary>The Turbo button page's choices (Services.TurboService).</summary>
+    public Services.TurboOptions Turbo { get; set; } = new();
     [JsonIgnore] public bool SwitchUsb => SwitchConnection.Equals("USB", StringComparison.OrdinalIgnoreCase);
     /// <summary>The 3DS's IP address: saved, and asked again only when the 3DS doesn't answer there.</summary>
     public string ThreeDSIP { get; set; } = "";

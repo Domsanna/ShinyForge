@@ -239,6 +239,10 @@ public sealed class PaBotBase2 : IDisposable
         WaitCommand(b);
     }
 
+    /// <summary>Queues a state on the board without waiting for it (the turbo button); <see cref="WaitFor"/> waits until it's done.</summary>
+    public byte Queue(Button buttons, int ms) => Command(buttons, ms);
+    public void WaitFor(byte id) => WaitCommand(id);
+
     /// <summary>Queues "hold this state for ms" on the board (CMD_NS1_OEM_CONTROLLER_BUTTONS) and returns its id.</summary>
     private byte Command(Button buttons, int ms, int rightX = 0x800, int rightY = 0x800)
     {

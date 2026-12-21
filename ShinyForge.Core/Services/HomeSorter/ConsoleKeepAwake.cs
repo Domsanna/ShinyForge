@@ -41,7 +41,7 @@ public static class ConsoleKeepAwake
     /// <summary>One right-stick nudge now (if the board is free).</summary>
     public static void Nudge()
     {
-        if (!BoardGate.Wait(0)) { Set($"On - the sorter is using the controller (it keeps the console awake). {DateTime.Now:HH:mm}"); return; }
+        if (!BoardGate.Wait(0)) { Set($"On - the sorter or the turbo button is using the controller (it keeps the console awake). {DateTime.Now:HH:mm}"); return; }
         try
         {
             var o = AppSettings.Current.HomeSorter;
