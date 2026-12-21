@@ -2,6 +2,11 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.3.6
+
+### Fixed
+- **The SOS bot no longer attacks the caller by mistake.** On Ultra Sun and Ultra Moon, the trainer or a Smeargle passing the top of the screen at night could look like a helper's name box. With no helper out, the knock-out move then hit the caller and ended the chain. Now the bot looks for the helper's own HP bar, twice, and never attacks before the first helper of a chain has come. A helper that survived a hit is also seen by day now.
+
 ## 3.3.5
 
 ### New

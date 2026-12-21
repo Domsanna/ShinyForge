@@ -13,6 +13,8 @@ sealed class SosSim : I3DSMemory, ISosPad
     public bool CallerHarvest, CallerLeppa, CallerFainted, HelperOut, Untargeted;
     public int Chain, ShinyAt = 6, MissAt = 3;
     private bool _missed;
+    /// <summary>The caller's call goes unanswered at the end of these turns.</summary>
+    public Func<SosSim, bool>? NoHelp;
     public readonly List<string> Turns = new();
     public readonly PKM[] Party;
     /// <summary>The battle's Pokémon screen: the one in battle first, a switch swaps two places (position → party slot).</summary>
@@ -156,6 +158,7 @@ sealed class SosSim : I3DSMemory, ISosPad
             string target = t.Count < 2 ? "none" : At(t[1], _l.FoeLeft) ? (callerLeft ? "caller" : "helper") : At(t[1], _l.FoeRight) ? (callerLeft ? "helper" : "caller") : "?";
             if (HelperOut && target == "none") Untargeted = true;
             if (target == "none") target = HelperOut ? "?" : "caller";
+            if (target == "helper" && !HelperOut) target = "caller";   // one wild Pokémon: the game asks nothing, the move goes at it
             Turns.Add($"{GameInfo.Strings.Move[move]}→{target}");
             if (target == "caller")
             {
@@ -171,7 +174,7 @@ sealed class SosSim : I3DSMemory, ISosPad
             }
         }
         turnEnd:
-        if (!HelperOut && !CallerFainted)
+        if (!HelperOut && !CallerFainted && NoHelp?.Invoke(this) != true)
         {
             Chain++;
             _mem[_map.Orb][1] = (byte)Math.Min(Chain, 255);   // the game's counter stops at 255

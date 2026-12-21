@@ -798,9 +798,6 @@ public sealed class SosChain7
 
     private static bool White(int r, int g, int b) => r > 200 && g > 200 && b > 200;
 
-    /// <summary>Is a helper on the field? The top screen shows a name box (white name and level) for each wild Pokémon: the
-    /// caller's on the right is there in one-on-one and two-on-one battles alike, the left one only while a helper is out
-    /// (measured on Ultra Moon: 0.09 white with a helper, 0.000 alone). Null without a picture.</summary>
     /// <summary>
     /// How full your Pokémon's HP bar is (0-1) on the top screen, or null when the bar isn't there. The bar sits in the box at
     /// the bottom left, x 4-89 on rows 217-220 (measured on Ultra Moon): coloured (green, yellow, red) for the HP left, grey for
@@ -922,20 +919,71 @@ public sealed class SosChain7
         return bar.Fill <= Math.Ceiling(perHp) + 1;
     }
 
+    /// <summary>Is a helper on the field? Each wild Pokémon has its own HP bar at the top of the top screen: the caller's on the
+    /// right, a helper's left of it. The helper's bar itself is looked for - its name box (white on dark) isn't enough: at night the
+    /// trainer's white shorts or a Smeargle's hat, passing by while the camera moves at the battle menu, looked just like it, and the
+    /// caller was attacked (a real Ultra Moon). Null when neither bar can be seen.</summary>
     public static bool? HelperOnField(Frame? top)
     {
         if (top == null || top.Width != 400 || top.Height != 240) return null;
         // Sun / Moon: the helper's bar has its own box left of the caller's, which stays where it was (measured on a real Sun)
         if (HelperBarSunMoon(top) != null) return true;
         if (CallerBarSunMoon(top) != null) return false;
-        // the helper's name box: white name on the dark box (Ultra Moon: 0.09 white, 0.30 dark). White alone isn't enough -
-        // Sun's white clouds in the sky gave 0.04-0.16 white with no box (0.00 dark)
-        double white = top.Share(136, 5, 236, 16, White), dark = top.Share(136, 5, 236, 16, (r, g, b) => Math.Max(r, Math.Max(g, b)) < 60);
-        if (white > 0.03 && dark > 0.15) return true;
-        if (dark > 0.15) return false;                               // the box with no name: the helper is gone
-        if (CallerBar(top) is { Width: 70 }) return false;           // Ultra Sun / Ultra Moon's one-foe layout
-        return null;                                                 // can't tell from the picture
+        if (FoeBarUltra(top, 153)) return true;
+        return FoeBarUltra(top, 286) ? false : null;
     }
+
+    /// <summary>Ultra Sun / Ultra Moon: is there a wild Pokémon's HP bar starting at this x? 86 pixels of colour (HP left) and grey
+    /// (HP lost) between two black lines. Measured on 5 real recordings, 2240 pictures: 1.00 of it there with a bar, at most 0.67
+    /// without one.</summary>
+    private static bool FoeBarUltra(Frame top, int x0)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            int bar = 0;
+            for (int y = 22 + dy; y <= 23 + dy; y++)
+                for (int x = x0 + 2; x < x0 + 84; x++)
+                {
+                    var (r, g, b) = top.At(x, y);
+                    int mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+                    if (BarFillSunMoon(r, g, b) || mx - mn < 24 && mx is >= 30 and <= 125) bar++;
+                }
+            if (bar >= 82 * 2 * 0.9 && Line(17 + dy) && Line(26 + dy)) return true;
+        }
+        return false;
+
+        // a black line in one of these 3 rows
+        bool Line(int from)
+        {
+            for (int y = from; y < from + 3; y++)
+            {
+                int dark = 0;
+                for (int x = x0 + 2; x < x0 + 84; x++) if (Dark(top.At(x, y))) dark++;
+                if (dark >= 82 * 0.9) return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Is a helper on the field, looked at until two looks running say the same (about a second at most). Null when the
+    /// screen can't tell. Never true before the first helper of the chain: then an attack could only hit the caller.</summary>
+    private bool? LookForHelper()
+    {
+        bool? last = null;
+        for (int look = 0; look < 6; look++)
+        {
+            if (look > 0) Thread.Sleep(200);
+            var top = SafeTop();
+            if (top == null) return null;
+            var now = HelperOnField(top);
+            if (now != null && now == last) return now == true && !HelperPossible() ? false : now;
+            last = now;
+        }
+        return null;
+    }
+
+    /// <summary>Can there be a helper at all? Not with the chain at 0 and no other wild Pokémon in the game's memory.</summary>
+    private bool HelperPossible() => Chain > 0 || Enumerable.Range(1, 3).Any(k => Foe(k) != null);
 
     /// <summary>Does this box on the target screen hold a Pokémon (its white name), or is it an empty slot? Tapping an
     /// empty foe slot sends the move at the other foe - that knocked out a caller on a real Ultra Moon.</summary>
@@ -1484,7 +1532,7 @@ public sealed class SosChain7
         _resumeCaller = callerKey;
         _seen.Clear();
         var top0 = SafeTop();
-        var onField0 = HelperOnField(top0);
+        var onField0 = LookForHelper();
         _helperOut = onField0 ?? Chain > 0;
         // helpers in memory count as checked - but not one that is out now and wasn't checked yet, and never a shiny one
         foreach (var h in Enumerable.Range(1, 3).Select(Foe).Where(p => p != null && Key(p) != callerKey)) _seen.Add(Key(h!));
@@ -1633,7 +1681,7 @@ public sealed class SosChain7
 
                 // is a helper on the field? The top screen says (the left name box) - it catches a helper that survived a hit, and
                 // one already knocked out. Without the screen: what memory said (a new helper this turn)
-                if (HelperOnField(SafeTop()) is bool onField)
+                if (LookForHelper() is bool onField)
                 {
                     if (onField && !_helperOut)
                     {
@@ -1649,6 +1697,7 @@ public sealed class SosChain7
                     else if (!onField) _koMisses = 0;
                     _helperOut = onField;
                 }
+                else if (_helperOut && !HelperPossible()) _helperOut = false;
 
                 // pick this turn's move
                 if (steps.Count > 0)

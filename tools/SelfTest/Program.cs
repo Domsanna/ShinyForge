@@ -6969,9 +6969,9 @@ if (tests.Any(t => t.StartsWith("soshunt")))
           "SOS Imprison: Surf and Explosion are never knock-out moves; the chosen order is kept (Imprison, Surf, Psychic, Shadow Ball → Psychic, Shadow Ball)");
     // Imprison, Surf, Psychic, Teleport - the caller knows Teleport too, so the plan needs Imprison (Imprison stops only moves its Pokémon knows)
     PKM Mime() => SosSim.Make(Species.MrMime, 60, new ushort[] { 286, 57, 94, 100 }, 43, 0, false);
-    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true, int knocker = -1, int imprisoner = -1, bool teleport = true, int lose = -1)
+    (ShinyForge.Services.ThreeDS.SosChain7 Bot, SosSim Sim, List<string> Log) ImpChain(int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top, bool useImprison = true, int knocker = -1, int imprisoner = -1, bool teleport = true, int lose = -1, Func<SosSim, bool>? noHelp = null)
     {
-        var sim = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1 };
+        var sim = new SosSim(layout, Mime()) { ShinyAt = 999, MissAt = -1, NoHelp = noHelp };
         if (lose >= 0) { sim.ShowPp(2); sim.LoseImprison = lose; }
         if (teleport) sim.CallerKnows(33, 100);   // Tackle, Teleport
         var log = new List<string>();
@@ -6996,6 +6996,17 @@ if (tests.Any(t => t.StartsWith("soshunt")))
     var hOne = Blank(helperTop, false); var hFull = Blank(helperTop, true); var aOne = Blank(aloneTop, false);
     if (SosPart("imprison"))
     {
+    // the trainer's white shorts or a Smeargle's hat passing at the top of the screen at night were taken for a helper's name box,
+    // and the caller was attacked (a real Ultra Moon): the helper's own HP bar is looked for now
+    var shorts = F("sos-trainerpasses_top.png"); var hat = F("sos-hatpasses_top.png");
+    Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(shorts) == false && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(hat) == false,
+          "SOS helper check: the trainer or a Smeargle passing by isn't a helper (the picture from the chain that ended)");
+    Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("sos-helperday_top.png")) == true && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("sos-helpercave_top.png")) == true,
+          "SOS helper check: a helper is seen by its HP bar by day and in a cave (real Ultra Moon)");
+    var passing = Blank(shorts, false);
+    var np = ImpChain(4, sim => sim.HelperOut ? hOne : passing, noHelp: sim => sim.Turns.Count is <= 8 or 11 or 12);
+    Check(!np.Sim.CallerFainted && np.Bot.Chain == 4 && np.Sim.Turns.Any(t => t is "Psychic→helper" or "X-Scissor→helper") && !np.Sim.Turns.Any(t => t is "Psychic→caller" or "X-Scissor→caller"),
+          $"SOS chain: calls that go unanswered with the trainer passing by - the caller is never attacked (chain {np.Bot.Chain}: {string.Join(", ", np.Sim.Turns.Take(14))})");
     var e = ImpChain(6, null);
     var afterSwipe = e.Sim.Turns.SkipWhile(t => t != "False Swipe→caller").Skip(1).ToList();
     bool eOk = afterSwipe.Count >= 4 && afterSwipe[0] == "switch 2" && afterSwipe[1] == "Imprison"
@@ -7165,7 +7176,7 @@ if (tests.Any(t => t.StartsWith("soshunt")))
     var botP = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
     {
         Layout = layout, Screen = simP.Screen, MaxChain = 5, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test5.csv"),
-        Top = () => topCalls++ < 3 ? scytherTop : null,
+        Top = () => topCalls++ < 5 ? scytherTop : null,
     }, um, simP, simP);
     botP.Log += logP.Add;
     var filled = botP.ReadParty().Select(m => (Species)m.Species).ToList();
