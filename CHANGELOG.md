@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.4.1
 
 ### Changed
 - **The user guide covers Extract Pokémon and helpers with Pickup in full**: steps, what each game needs, fixes for common problems, and new pictures of the game pages, Extract Pokémon and the Turbo button.
