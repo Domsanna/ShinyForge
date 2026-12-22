@@ -394,6 +394,10 @@ public static class RetroArchService
     /// <summary>The emulator running now (one at a time), else null.</summary>
     public static Process? Running { get; private set; }
 
+    /// <summary>The game ShinyForge's emulator plays now and the emulator's copy of its save (written every 10 s), else null.</summary>
+    public static (string GameId, string Srm)? Playing => Running is { HasExited: false } ? _session : null;
+    private static (string GameId, string Srm)? _session;
+
     private static (DateTime At, bool Playing) _playing;
 
     /// <summary>ShinyForge's emulator is open - started from the Play tab now, or still open from before (any RetroArch from
@@ -444,6 +448,7 @@ public static class RetroArchService
         psi.ArgumentList.Add("--appendconfig"); psi.ArgumentList.Add(cfg);
         AppPaths.Log($"Emulator: Pokémon {game.Title} - RetroArch {Version} + {CoreTitle(game)}, save {save}, RetroAchievements {(signedIn ? $"as {s.RaEmuUser}{(s.RaHardcore ? " (hardcore)" : "")}" : "off")}");
         var p = Process.Start(psi) ?? throw new IOException("RetroArch didn't start.");
+        _session = (game.Id, srm);
         Running = p;
         status(signedIn
             ? $"Playing Pokémon {game.Title} - signed in to RetroAchievements as {s.RaEmuUser}{(s.RaHardcore ? " (hardcore)" : "")}. Save in the game as usual; your save file is updated when you close the emulator."

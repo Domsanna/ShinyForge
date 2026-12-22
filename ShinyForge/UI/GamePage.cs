@@ -209,10 +209,13 @@ public sealed partial class GamePage : UserControl, IDisposable
         {
             var dex = new FancyButton("Open Pokédex", Skin.GlyphLibrary, Color.FromArgb(255, 20, 20, 28));
             dex.Click += async (_, _) => await OpenDexTrackerForGame();
-            dex.VerticalAlignment = VerticalAlignment.Center;
-            dex.Margin = new Thickness(0, 0, 18, 0);
-            Grid.SetColumn(dex, 2);
-            grid.Children.Add(dex);
+            var extract = new FancyButton("Extract Pokémon", Skin.GlyphDownload, Color.FromArgb(255, 20, 20, 28));
+            ToolTip.SetTip(extract, "Read the party and every box of the open game and save them all in its Inspected Pokémon folder.\n" + Services.Extract.PokemonExtractor.WontWork(_game) + ".");
+            extract.Click += (_, _) => PokemonExtractWindow.ShowFor(this, _game);
+            var buttons = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0), Children = { dex, extract } };
+            dex.HorizontalAlignment = extract.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Grid.SetColumn(buttons, 2);
+            grid.Children.Add(buttons);
         }
         return new Border
         {

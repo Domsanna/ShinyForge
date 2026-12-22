@@ -59,7 +59,7 @@ public sealed class PokemonInspector
 
     // ------------------------------------------------------------------------------------------------ 3DS (ShinyForge Link)
     /// <summary>ShinyForge Link on <paramref name="host"/>, attached to the game <paramref name="v"/> (which must be running).</summary>
-    private static LinkMemory Connect3DS(GameVersion v, string host, out Game3DS game)
+    internal static LinkMemory Connect3DS(GameVersion v, string host, out Game3DS game)
     {
         var want = Games3DS.All.FirstOrDefault(g => g.Name == "Pokémon " + TradeGames.Name(v))
                    ?? throw new InvalidOperationException($"Pokémon {TradeGames.Name(v)} isn't a 3DS game ShinyForge Link can read.");
@@ -93,19 +93,28 @@ public sealed class PokemonInspector
         return list;
     });
 
+    /// <summary>What <see cref="SaveNew"/> did: new copies, copies of changed Pokémon replaced, Pokémon already saved, ones that couldn't be saved.</summary>
+    public sealed record SaveCount(int New, int Updated, int Already, int Failed);
+
+    /// <summary><see cref="SaveNew"/>, returning how many files were written.</summary>
+    public static int SaveAll(IReadOnlyList<PKM> pokemon, GameVersion v, string? trainer, Action<int, int>? progress, CancellationToken ct = default)
+    {
+        var r = SaveNew(pokemon, GameFolders.GameOf(v), trainer, progress, ct);
+        return r.New + r.Updated;
+    }
+
     /// <summary>
     /// Saves a copy and the report of every Pokémon read from the game's party and boxes, like <see cref="Save"/> one by one but
     /// reading the folder once: a Pokémon whose copy is already there unchanged (and has its report) is left alone, an older
-    /// copy of a changed one (levelled up, evolved...) is replaced with its report. Returns how many were written.
+    /// copy of a changed one (levelled up, evolved...) is replaced with its report.
     /// </summary>
-    public static int SaveAll(IReadOnlyList<PKM> pokemon, GameVersion v, string? trainer, Action<int, int>? progress, CancellationToken ct = default)
+    public static SaveCount SaveNew(IReadOnlyList<PKM> pokemon, Game game, string? trainer, Action<int, int>? progress, CancellationToken ct = default)
     {
-        InspectedTracker.Organize(v, trainer);   // copies saved before (or in the wrong folder) go where they belong first
-        var have = InspectedTracker.TreeFiles(v, trainer).GroupBy(x => (x.Pk.EncryptionConstant, x.Pk.PID))
-                                   .ToDictionary(g => g.Key, g => g.Select(x => x.File).ToList());
-        // Pokémon of this read that share an encryption constant and PID (a cloned pair) are all kept, side by side
-        var groups = pokemon.GroupBy(p => (p.EncryptionConstant, p.PID)).ToList();
-        int written = 0, done = 0;
+        InspectedTracker.Organize(game, trainer);   // copies saved before (or in the wrong folder) go where they belong first
+        var have = InspectedTracker.TreeFiles(game, trainer).GroupBy(x => InspectedTracker.Identity(x.Pk)).ToDictionary(g => g.Key, g => g.ToList());
+        // Pokémon of this read that are the same one twice (a cloned pair) are all kept, side by side
+        var groups = pokemon.GroupBy(InspectedTracker.Identity).ToList();
+        int added = 0, updated = 0, already = 0, failed = 0, done = 0;
         foreach (var g in groups)
         {
             ct.ThrowIfCancellationRequested();
@@ -113,31 +122,61 @@ public sealed class PokemonInspector
             done += g.Count();
             try
             {
-                // byte-for-byte copies of each other are one file
-                var unique = g.Select(p => (Pk: p, Data: Bytes.PlainParty(p))).DistinctBy(x => Convert.ToBase64String(x.Data)).ToList();
-                var datas = unique.Select(x => x.Data).ToList();
-                if (have.TryGetValue(g.Key, out var old))
+                // copies of each other are one file
+                var unique = g.DistinctBy(p => Convert.ToBase64String(Kept(p))).ToList();
+                already += g.Count() - unique.Count;
+                var old = have.GetValueOrDefault(g.Key) ?? new();
+                bool SavedAs(PKM p, (string File, PKM Pk) o) => o.Pk.GetType() == p.GetType() && Kept(p).AsSpan().SequenceEqual(Kept(o.Pk));
+                var fresh = unique.Where(p => !old.Any(o => SavedAs(p, o))).ToList();
+                foreach (var o in old.Where(o => !File.Exists(InspectedTracker.ReportOf(o.File))))
+                    File.WriteAllText(InspectedTracker.ReportOf(o.File), PokemonReport.Text(PokemonReport.Of(o.Pk)));
+                already += unique.Count - fresh.Count;
+                var stale = old.Where(o => !unique.Any(p => SavedAs(p, o))).ToList();
+                // a changed Pokémon replaces the one copy it can have grown from; any other copy (a clone, two Game Boy Pokémon
+                // that look like the same one) stays
+                bool noId = g.First() is { EncryptionConstant: 0, PID: 0 };
+                var replace = new List<(string File, PKM Pk)>();
+                foreach (var p in fresh)
                 {
-                    // already saved exactly like this, reports included: nothing to do
-                    var oldData = old.Select(f => { try { return File.ReadAllBytes(f); } catch { return Array.Empty<byte>(); } }).ToList();
-                    if (old.Count == datas.Count && old.All(f => File.Exists(InspectedTracker.ReportOf(f))) &&
-                        datas.All(d => oldData.Any(o => o.AsSpan().SequenceEqual(d)))) continue;
-                    foreach (var f in old) InspectedTracker.Delete(f);
+                    var o = stale.Where(o => !replace.Contains(o) && o.Pk.EXP <= p.EXP && (!noId || o.Pk.Nickname == p.Nickname || !o.Pk.IsNicknamed))
+                        .OrderByDescending(o => o.Pk.EXP).FirstOrDefault();
+                    if (o.File != null) replace.Add(o);
                 }
-                var files = new List<string>();
-                foreach (var (pk, _) in unique)
+                stale = replace;
+                // the new copy is written before the old one goes, so stopping or failing here never loses one
+                foreach (var pk in fresh)
                 {
-                    var file = GameFolders.SavePokemon(pk, Directory.CreateDirectory(InspectedTracker.PlaceFor(pk, v, trainer)).FullName);
+                    var file = GameFolders.SavePokemon(pk, Directory.CreateDirectory(InspectedTracker.PlaceFor(pk, game, trainer)).FullName);
                     File.WriteAllText(InspectedTracker.ReportOf(file), PokemonReport.Text(PokemonReport.Of(pk)));
-                    files.Add(file);
-                    written++;
+                    stale.RemoveAll(o => string.Equals(o.File, file, StringComparison.OrdinalIgnoreCase));
                 }
-                have[g.Key] = files;
+                foreach (var o in stale) InspectedTracker.Delete(o.File);
+                var replaced = Math.Min(stale.Count, fresh.Count);
+                updated += replaced;
+                added += fresh.Count - replaced;
             }
-            catch (Exception e) { AppPaths.Log($"Pokémon inspector: couldn't save {ReceivedPokemon.NameOf(g.First())}: {e.Message}"); }
+            catch (Exception e)
+            {
+                failed += g.Count();
+                AppPaths.Log($"Pokémon inspector: couldn't save {ReceivedPokemon.NameOf(g.First())}: {e.Message}");
+            }
         }
         progress?.Invoke(pokemon.Count, pokemon.Count);
-        return written;
+        return new(added, updated, already, failed);
+    }
+
+    /// <summary>
+    /// What makes a saved copy the same as a Pokémon just read: its stored data without the battle stats behind it (a box slot has
+    /// none, a party slot has) and without its HP and status condition, which newer games keep in the stored part - so moving,
+    /// hurting or healing a Pokémon changes nothing.
+    /// </summary>
+    private static byte[] Kept(PKM pk)
+    {
+        var p = pk.Clone();
+        p.Stat_HPCurrent = 0;
+        p.Status_Condition = 0;
+        p.RefreshChecksum();
+        return Bytes.PlainParty(p)[..Math.Min(p.SIZE_STORED, p.SIZE_PARTY)];
     }
 
     private void ThreeDS(GameVersion v, CancellationToken ct)
@@ -395,7 +434,7 @@ public sealed class PokemonInspector
     internal static string Save(PKM pk, GameVersion v, string? trainer)
     {
         // the newest look at a Pokémon replaces an older one (and its report), wherever in the trainer's folders it is
-        foreach (var (old, _) in InspectedTracker.TreeFiles(v, trainer).Where(x => x.Pk.EncryptionConstant == pk.EncryptionConstant && x.Pk.PID == pk.PID))
+        foreach (var (old, _) in InspectedTracker.TreeFiles(v, trainer).Where(x => InspectedTracker.Identity(x.Pk) == InspectedTracker.Identity(pk)))
             InspectedTracker.Delete(old);
         var dir = Directory.CreateDirectory(InspectedTracker.PlaceFor(pk, v, trainer)).FullName;
         var file = GameFolders.SavePokemon(pk, dir);

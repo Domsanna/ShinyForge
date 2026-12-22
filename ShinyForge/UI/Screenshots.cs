@@ -31,6 +31,21 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=extract: a game page's header and the Extract Pokémon window of each kind of game (touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "extract")
+            {
+                foreach (var id in new[] { "sw_violet", "sw_lgp", "3ds_umoon", "gb_red", "gba_emerald" })
+                {
+                    var game = GameCatalog.Get(id);
+                    main.Navigate(() => new GamePage(game), "Pokémon " + game.Title);
+                    await Settle(1200);
+                    await Snap(main, Path.Combine(dir, $"3_page_{id}.png"), log);
+                    await Window(new PokemonExtractWindow(game), Path.Combine(dir, $"6_extract_{id}.png"), log);
+                }
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=3dscontroller: only the 3DS controller window, talking to this PC instead of the 3DS
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "3dscontroller")
             {

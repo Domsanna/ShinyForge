@@ -2,6 +2,21 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### New
+- **Extract Pokémon.** A new button at the top of every game's page reads the open game's party and all its boxes, and saves a copy and a report of each Pokémon in the game's Inspected Pokémon folder. Pokémon already saved are skipped; one that levelled up or evolved replaces its old copy. Reading a console needs custom firmware: a Switch with sys-botbase, or a 3DS with ShinyForge Link (X/Y to Ultra Sun/Ultra Moon, and Red to Crystal on the Virtual Console). Gen 1-5 games are read from the save of ShinyForge's emulator (Play tab).
+  - **Some games won't work on a console that isn't hacked.** Each game's window says so. Use trade inspection (one Pokémon at a time, with the ESP32 board) for Let's Go Pikachu/Eevee, Sword/Shield, Brilliant Diamond/Shining Pearl, Legends: Arceus, Scarlet/Violet and Legends: Z-A. X/Y to Ultra Sun/Ultra Moon need a second, hacked 3DS for it.
+  - **No trade inspection:** FireRed/LeafGreen on the Switch need a hacked console. Game Boy Advance and DS games, and Japanese Green, can't be read from any console, only from the Play tab.
+
+### Changed
+- **The Pokémon inspector keeps the copy of a Pokémon that left the game** when its clone is still there. Before, reading the game again deleted it.
+
+### Fixed
+- **Game Boy Pokémon no longer count as one.** They have no encryption constant or PID, so in the Inspected Pokémon folder and the trackers each took the place of the one before. Now they're told apart by trainer, DVs and evolution family.
+- **FireRed and LeafGreen on the GBA and on the Switch** keep their inspected Pokémon apart.
+- **A hurt or healed Pokémon isn't saved again** by the inspector.
+
 ## 3.3.6
 
 ### Fixed

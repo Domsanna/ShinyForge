@@ -48,10 +48,13 @@ public static class InspectedTracker
     /// after it inside (chosen when the name is first typed, so it never clashes with what's there: "dom" next to "DOM" or an
     /// OT folder "dom" gets " (2)").
     /// </summary>
-    public static string FolderFor(GameVersion v, string? trainer)
+    public static string FolderFor(GameVersion v, string? trainer) => FolderFor(GameFolders.GameOf(v), trainer);
+
+    /// <summary>The same by game: FireRed on the GBA and on the Switch are the same version but two games with their own folders.</summary>
+    public static string FolderFor(Game game, string? trainer)
     {
-        var root = PokemonInspector.Folder(v);
-        if (string.IsNullOrEmpty(trainer) || GameOf(v) is not { } game) return root;
+        var root = GameFolders.Sub(game, GameFolders.Inspected);
+        if (string.IsNullOrEmpty(trainer)) return root;
         var map = AppSettings.Current.For(game.Id).InspectTrainerFolders;
         if (map.TryGetValue(trainer, out var sub)) return sub.Length == 0 ? root : Path.Combine(root, sub);
         return map.Count == 0 ? root : Path.Combine(root, NewTrainerFolder(game, trainer));   // not typed yet: where it would go
@@ -60,9 +63,7 @@ public static class InspectedTracker
     private static string NewTrainerFolder(Game game, string name)
     {
         var used = new HashSet<string>(AppSettings.Current.For(game.Id).InspectTrainerFolders.Values, StringComparer.OrdinalIgnoreCase);
-        foreach (var v in game.Versions.Where(v => v != 0))
-            if (Directory.Exists(PokemonInspector.Folder(v)))
-                foreach (var d in Directory.GetDirectories(PokemonInspector.Folder(v))) used.Add(Path.GetFileName(d));
+        foreach (var d in Directory.GetDirectories(GameFolders.Sub(game, GameFolders.Inspected))) used.Add(Path.GetFileName(d));
         var b = Safe(name);
         if (Reserved.Contains(b, StringComparer.OrdinalIgnoreCase)) b += " (trainer)";
         var folder = b;
@@ -78,21 +79,34 @@ public static class InspectedTracker
     }
 
     /// <summary>The other trainers' folders inside a trainer's folder (only the first trainer's, Inspected Pokémon itself, has them).</summary>
-    private static HashSet<string> OtherTrainerFolders(GameVersion v, string? trainer)
+    private static HashSet<string> OtherTrainerFolders(Game game, string? trainer)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (GameOf(v) is { } game && FolderFor(v, trainer) == PokemonInspector.Folder(v))
+        if (FolderFor(game, trainer) == GameFolders.Sub(game, GameFolders.Inspected))
             foreach (var sub in AppSettings.Current.For(game.Id).InspectTrainerFolders.Values.Where(s => s.Length > 0)) set.Add(sub);
         return set;
     }
 
-    private static readonly ConcurrentDictionary<(uint, uint, ushort, string), bool> EventCache = new();
+    private static readonly ConcurrentDictionary<(string, ushort), bool> EventCache = new();
+
+    /// <summary>
+    /// Which Pokémon this is, the same after it levels up or evolves: its encryption constant and PID. When both are 0 (every
+    /// Game Boy Pokémon, a few others) it's its trainer, DVs / IVs and evolution family.
+    /// </summary>
+    public static string Identity(PKM pk)
+    {
+        if (pk.EncryptionConstant != 0 || pk.PID != 0) return $"{pk.EncryptionConstant:X8}:{pk.PID:X8}";
+        var family = pk.Species;
+        try { family = EvolutionTree.GetEvolutionTree(pk is GBPKM ? EntityContext.Gen2 : pk.Context).GetBaseSpeciesForm(pk.Species, pk.Form).Species; } catch { }
+        var ivs = pk is GBPKM gb ? gb.DV16.ToString("X4") : $"{pk.IV_HP}.{pk.IV_ATK}.{pk.IV_DEF}.{pk.IV_SPA}.{pk.IV_SPD}.{pk.IV_SPE}";
+        return $"0:{pk.TID16:X4}{pk.SID16:X4}:{pk.OriginalTrainerName}:{ivs}:{family}";
+    }
 
     /// <summary>
     /// An event / distribution Pokémon: PKHeX matches it to a Mystery Gift (Wonder Card, Pokémon Link, serial code, HOME
     /// gift...); when PKHeX can't match it to anything, its "fateful encounter" flag decides.
     /// </summary>
-    public static bool IsEvent(PKM pk) => EventCache.GetOrAdd((pk.EncryptionConstant, pk.PID, pk.Species, pk.OriginalTrainerName), _ =>
+    public static bool IsEvent(PKM pk) => EventCache.GetOrAdd((Identity(pk) + pk.OriginalTrainerName, pk.Species), _ =>
     {
         try
         {
@@ -103,7 +117,8 @@ public static class InspectedTracker
     });
 
     /// <summary>The folder a Pokémon belongs in, inside the trainer's folder (see the class summary).</summary>
-    public static string PlaceFor(PKM pk, GameVersion v, string? trainer)
+    public static string PlaceFor(PKM pk, GameVersion v, string? trainer) => PlaceFor(pk, GameFolders.GameOf(v), trainer);
+    public static string PlaceFor(PKM pk, Game v, string? trainer)
     {
         var t = FolderFor(v, trainer);
         if (IsEvent(pk)) return Path.Combine(t, EventFolder);
@@ -135,7 +150,8 @@ public static class InspectedTracker
     }
 
     /// <summary>Every Pokémon file in a trainer's folder and its Event / Shiny / OT folders (not the reports, not other players').</summary>
-    public static List<(string File, PKM Pk)> TreeFiles(GameVersion v, string? trainer)
+    public static List<(string File, PKM Pk)> TreeFiles(GameVersion v, string? trainer) => TreeFiles(GameFolders.GameOf(v), trainer);
+    public static List<(string File, PKM Pk)> TreeFiles(Game v, string? trainer)
     {
         var top = FolderFor(v, trainer);
         var list = new List<(string, PKM)>();
@@ -159,7 +175,8 @@ public static class InspectedTracker
     /// Moves every Pokémon of a trainer's folders (and its report) to where it belongs - copies saved before the folders were
     /// sorted, or in the wrong one. Returns how many moved.
     /// </summary>
-    public static int Organize(GameVersion v, string? trainer)
+    public static int Organize(GameVersion v, string? trainer) => Organize(GameFolders.GameOf(v), trainer);
+    public static int Organize(Game v, string? trainer)
     {
         var moved = 0;
         foreach (var (file, pk) in TreeFiles(v, trainer))
@@ -195,8 +212,7 @@ public static class InspectedTracker
     public static List<PKM> Files(Game game)
     {
         var trainer = CurrentTrainer(game);
-        return game.Versions.Where(v => v != 0).DistinctBy(v => FolderFor(v, trainer).ToLowerInvariant())
-            .SelectMany(v => TreeFiles(v, trainer)).Select(x => x.Pk).Where(p => !p.IsEgg).ToList();
+        return TreeFiles(game, trainer).Select(x => x.Pk).Where(p => !p.IsEgg).ToList();
     }
 
     /// <summary>
@@ -206,11 +222,11 @@ public static class InspectedTracker
     public static int AddTo(Collection c, Game game)
     {
         var trainer = CurrentTrainer(game);
-        var have = c.Mons.Select(m => (m.Pk.EncryptionConstant, m.Pk.PID)).ToHashSet();
+        var have = c.Mons.Select(m => Identity(m.Pk)).ToHashSet();
         var n = 0;
         foreach (var pk in Files(game))
         {
-            if (!have.Add((pk.EncryptionConstant, pk.PID))) continue;
+            if (!have.Add(Identity(pk))) continue;
             c.Add(pk, trainer != null && pk.OriginalTrainerName == trainer, "Inspected Pokémon");
             n++;
         }
@@ -234,7 +250,7 @@ public static class InspectedTracker
     {
         var save = TrackerSave(game);
         if (save != null && !game.Versions.Contains(save.Save.Version)) save = null;   // another game's save: never mixed in
-        var c = save != null ? Collection.FromSave(save.Save, save.Path) : new Collection { Source = FolderFor(game.Versions[0], CurrentTrainer(game)) };
+        var c = save != null ? Collection.FromSave(save.Save, save.Path) : new Collection { Source = FolderFor(game, CurrentTrainer(game)) };
         var added = AddTo(c, game);
         if (added > 0) log?.Invoke($"Added {added} Pokémon from the inspector's Inspected Pokémon folder{(CurrentTrainer(game) is { } t ? $" ({t})" : "")}.");
         return c.Total > 0 ? c : null;

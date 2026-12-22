@@ -138,7 +138,7 @@ public static class GameFolders
 
     /// <summary>The Pokémon files in <paramref name="dir"/> holding the same Pokémon (same encryption constant and PID).</summary>
     public static List<string> SameIn(string dir, PKM pk) =>
-        PokemonFiles(dir).Where(x => x.Pk.EncryptionConstant == pk.EncryptionConstant && x.Pk.PID == pk.PID).Select(x => x.File).ToList();
+        PokemonFiles(dir).Where(x => InspectedTracker.Identity(x.Pk) == InspectedTracker.Identity(pk)).Select(x => x.File).ToList();
 
     /// <summary>Every Pokémon file in <paramref name="dir"/> (.pk9 .pb8 .pa8 .ck3 .xk3 .bk4...) that PKHeX can read.</summary>
     public static List<(string File, PKM Pk)> PokemonFiles(string dir)

@@ -26,6 +26,7 @@ void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiRe
 
 if (tests.Contains("turbo")) TurboTest.Run(Check);
 if (tests.Contains("turboboard")) TurboTest.Board(Check);
+if (tests.Contains("extract")) ExtractTest.Run(Check, work, devFiles);
 if (tests.Contains("achievements"))
 {
     // ShinyForge's achievement sets: at least 50 per game, unique names, and every one possible in every version of its set
@@ -1382,11 +1383,11 @@ if (tests.Contains("sflink") || tests.Contains("inspect3ds"))
         var cloneSave = PokemonInspector.SaveAll(withClone, GameVersion.UM, null, null);
         var cloneAgain = PokemonInspector.SaveAll(withClone, GameVersion.UM, null, null);
         var clonePair = GameFolders.SameIn(umDir, clone).Count;
-        Check(cloneSave == 2 && cloneAgain == 0 && clonePair == 2, $"a cloned pair is kept side by side ({cloneSave} written, then {cloneAgain}; {clonePair} files)");
-        PokemonInspector.SaveAll(changed, GameVersion.UM, null, null);
+        Check(cloneSave == 1 && cloneAgain == 0 && clonePair == 2, $"a cloned pair is kept side by side ({cloneSave} written, then {cloneAgain}; {clonePair} files)");
+        PokemonInspector.SaveAll(changed, GameVersion.UM, null, null);   // the clone left the game: its copy stays
         var pkFiles = Directory.GetFiles(umDir, "*.pk7");
         var txt = Directory.GetFiles(Path.Combine(umDir, "Reports"), "*.txt");
-        Check(firstSave == 5 && again0 == 0 && again1 == 1 && pkFiles.Length == 5 && txt.Length == 5
+        Check(firstSave == 5 && again0 == 0 && again1 == 1 && pkFiles.Length == 6 && txt.Length == 6
               && pkFiles.All(f => File.Exists(Path.Combine(umDir, "Reports", Path.GetFileNameWithoutExtension(f) + ".txt"))),
               $"read Pokémon saved with reports at once ({firstSave} new, then {again0} unchanged re-read, {again1} after a level up; {pkFiles.Length} files, {txt.Length} reports)");
         // the Collection Tracker and DexTracker get the inspected Pokémon too: next to the save, each Pokémon once, own OT by the

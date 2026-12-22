@@ -718,6 +718,24 @@
     <li>A copy of every Pokémon looked at is kept in the game's <b>Inspected Pokémon</b> folder (<code>Pokemon Brilliant Diamond\Inspected Pokémon</code>...), named the way PKHeX names an export (<code>0118 - Goldeen - 252807DBF5D5.pb8</code>); its report is a text file of the same name in <b>Reports</b>. Looking at a Pokémon again replaces its older copy and report, so each Pokémon is there once, as last seen. <b>Open folder</b> opens it.</li>
 
   </ul>
+  <h3 id="extract">Extract Pokémon: save the whole party and every box at once</h3>
+  <p>Press <b>Extract Pokémon</b> at the top of a game's page. ShinyForge reads the party and all boxes of the open game and saves a copy and a report of each Pokémon in the game's <b>Inspected Pokémon</b> folder. Nothing in the game is changed. Pokémon already saved are skipped, and one that levelled up or evolved replaces its old copy.</p>
+  <p><b>⚠ Reading a console needs custom firmware (a hacked console)</b>, with the game open, your save loaded and the console connected to ShinyForge:</p>
+  <ul>
+    <li><b>Switch</b>: sys-botbase running, and the game on the update the window names. Stop any hunt first.</li>
+    <li><b>3DS</b> (X/Y to Ultra Sun / Ultra Moon): ShinyForge Link running.</li>
+    <li><b>Red, Blue, Yellow, Gold, Silver, Crystal</b> on the 3DS Virtual Console (English): ShinyForge Link or Rosalina's debugger. The first read can take several minutes.</li>
+    <li><b>Gen 1-5 in the Play tab</b>: no console needed. Save in the game, wait 10 seconds, then read.</li>
+  </ul>
+  <p><b>⚠ Some games won't work with Extract Pokémon if your console isn't hacked.</b> What to use instead:</p>
+  <ul>
+    <li><b>Let's Go Pikachu / Eevee, Sword / Shield, Brilliant Diamond / Shining Pearl, Legends: Arceus, Scarlet / Violet, Legends: Z-A</b>: use trade inspection (the <a href="#inspector">Pokémon inspector</a>) with the ESP32 board. It saves the Pokémon you show it, one at a time.</li>
+    <li><b>X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon, Ultra Sun / Ultra Moon</b>: trade inspection works, but the other 3DS in the trade must be a hacked one.</li>
+    <li><b>FireRed / LeafGreen on the Switch</b>: only a hacked console works. Trade inspection doesn't support them.</li>
+    <li><b>Red, Blue, Yellow, Gold, Silver, Crystal</b>: play them in the Play tab. Trade inspection doesn't support them.</li>
+    <li><b>Green (Japanese), Game Boy Advance and DS games</b>: no console works, hacked or not. Play them in the Play tab.</li>
+  </ul>
+  <p>If the window says your party wasn't found, put those Pokémon in a box and read again.</p>
 </section>
 
 <!-- ============================================================ 10 -->

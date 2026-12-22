@@ -429,32 +429,35 @@ internal sealed class SwitchEncounters : EncounterReader
               "\"Save & read the map\" saves now. The Pokémon you walk into is one of them (Scarlet/Violet's battle Pokémon itself can't be read).");
     }
 
-    private byte[] ReadSvBlock(uint key)
+    private byte[] ReadSvBlock(uint key) => ReadSvBlock(_bot, key, ref _svBlockAddress);
+
+    /// <summary>One of Scarlet/Violet's save blocks, as of the last save; <paramref name="_svBlockAddress"/> remembers where it is (0 = look it up).</summary>
+    internal static byte[] ReadSvBlock(SysBotSession _bot, uint key, ref ulong _svBlockAddress)
     {
         if (_svBlockAddress == 0)
         {
-            var baseBlock = Walk(new long[] { 0x47350D8, 0xD8, 0x0, 0x0, 0x30, 0x0 });
+            var baseBlock = Walk(_bot, new long[] { 0x47350D8, 0xD8, 0x0, 0x0, 0x30, 0x0 });
             if (baseBlock == 0) throw new IOException("Couldn't find Scarlet/Violet's save data in memory (is the game past the title screen, version 4.0.0?).");
-            var range = Abs(baseBlock + 8, 16);
+            var range = Abs(_bot, baseBlock + 8, 16);
             ulong start = BinaryPrimitives.ReadUInt64LittleEndian(range), end = BinaryPrimitives.ReadUInt64LittleEndian(range.AsSpan(8));
             ulong found = 0;
             while (start < end)
             {
                 var count = (end - start) / 48;
                 var mid = start + (count >> 1) * 48;
-                var k = BinaryPrimitives.ReadUInt32LittleEndian(Abs(mid, 4));
+                var k = BinaryPrimitives.ReadUInt32LittleEndian(Abs(_bot, mid, 4));
                 if (k == key) { found = mid; break; }
                 if (k >= key) end = mid; else start = mid + 48;
             }
-            if (found == 0) throw new IOException("Scarlet/Violet's map list wasn't found in memory.");
-            _svBlockAddress = BinaryPrimitives.ReadUInt64LittleEndian(Abs(found + 8, 8));
+            if (found == 0) throw new IOException("Scarlet/Violet's save data wasn't found in memory.");
+            _svBlockAddress = BinaryPrimitives.ReadUInt64LittleEndian(Abs(_bot, found + 8, 8));
         }
-        var header = Decrypt(key, Abs(_svBlockAddress, 5));
+        var header = Decrypt(key, Abs(_bot, _svBlockAddress, 5));
         var size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(1));
-        if (size is 0 or > 0x40000) { _svBlockAddress = 0; throw new IOException("Scarlet/Violet's map list didn't read correctly - try again."); }
+        if (size is 0 or > 0x40000) { _svBlockAddress = 0; throw new IOException("Scarlet/Violet's save data didn't read correctly - try again."); }
         var all = new byte[5 + size];
         for (int off = 0; off < all.Length; off += 0x1000)
-            Abs(_svBlockAddress + (ulong)off, Math.Min(0x1000, all.Length - off)).CopyTo(all, off);
+            Abs(_bot, _svBlockAddress + (ulong)off, Math.Min(0x1000, all.Length - off)).CopyTo(all, off);
         return Decrypt(key, all)[5..];
     }
 
@@ -463,19 +466,21 @@ internal sealed class SwitchEncounters : EncounterReader
     /// with plain reads: sys-botbase-cpp never answers a pointerAll whose chain hits a null pointer (e.g. the battle object
     /// once the battle is over), which froze the viewer. 0 = the chain is broken right now.
     /// </summary>
-    private ulong Walk(IReadOnlyList<long> chain)
+    private ulong Walk(IReadOnlyList<long> chain) => Walk(_bot, chain);
+
+    internal static ulong Walk(SysBotSession bot, IReadOnlyList<long> chain)
     {
-        if (_bot.PeekMain((ulong)chain[0], 8) is not { } first) return 0;
+        if (bot.PeekMain((ulong)chain[0], 8) is not { } first) return 0;
         var a = BinaryPrimitives.ReadUInt64LittleEndian(first);
         for (int i = 1; i < chain.Count - 1; i++)
         {
-            if (a < 0x1000000 || _bot.PeekAbsolute(a + (ulong)chain[i], 8) is not { } next) return 0;
+            if (a < 0x1000000 || bot.PeekAbsolute(a + (ulong)chain[i], 8) is not { } next) return 0;
             a = BinaryPrimitives.ReadUInt64LittleEndian(next);
         }
         return a < 0x1000000 ? 0 : a + (ulong)chain[^1];
     }
 
-    private byte[] Abs(ulong addr, int size) => _bot.PeekAbsolute(addr, size) ?? throw new IOException("sys-botbase couldn't read the game's memory.");
+    private static byte[] Abs(SysBotSession bot, ulong addr, int size) => bot.PeekAbsolute(addr, size) ?? throw new IOException("sys-botbase couldn't read the game's memory.");
 
     private static byte[] Decrypt(uint key, byte[] block)
     {
