@@ -220,6 +220,10 @@ public sealed class SosChain7
     // Imprison's PP just before it was chosen (-1 = nothing to check), and how often in a row it didn't go through
     private int _imprisonPp = -1, _imprisonMisses;
     private int _impKoAt, _lastKo = -1, _koMisses;
+    /// <summary>The newest helper (its Pickup decides how it's knocked out).</summary>
+    private PKM? _helper;
+    /// <summary>Knock-out moves the newest helper survived.</summary>
+    private readonly HashSet<int> _survived = new();
     private readonly HashSet<string> _saved = new();
 
     public SosChain7(SosOptions o) => _o = o;
@@ -1534,6 +1538,7 @@ public sealed class SosChain7
         var top0 = SafeTop();
         var onField0 = LookForHelper();
         _helperOut = onField0 ?? Chain > 0;
+        _helper = Chain > 0 ? Foe(SosMap.HelperSlot(Chain)) : null;
         // helpers in memory count as checked - but not one that is out now and wasn't checked yet, and never a shiny one
         foreach (var h in Enumerable.Range(1, 3).Select(Foe).Where(p => p != null && Key(p) != callerKey)) _seen.Add(Key(h!));
         if (Chain > 0 && onField0 != false)
@@ -1673,6 +1678,8 @@ public sealed class SosChain7
                     if (!rose && Chain >= GameChainTop) { Chain++; _turnsSinceCall = 0; }   // past 255: counted by the bot
                     rose = false;
                     _helperOut = true;
+                    _helper = helper;
+                    _survived.Clear();
                     if (OnHelper(helper)) return true;
                     if (CounterRollsOver && Chain >= 256 && Chain % 256 == 0)
                         Say($"The game's chain counter started over at {Chain}: the shiny odds are back to {SosOdds.OneIn(0, ShinyCharm)} and climb to their best again over the next 31 helpers.");
@@ -1686,6 +1693,7 @@ public sealed class SosChain7
                     if (onField && !_helperOut)
                     {
                         Say("   A helper is still on the field - attacking it.");
+                        if (_lastKo >= 0) _survived.Add(_lastKo);
                         // the Imprison Pokémon's move didn't knock it out twice running: its next knock-out move from now on
                         if (_lastKo >= 0 && ++_koMisses >= 2 && plan.ImprisonKo.Length > 1)
                         {
@@ -1698,6 +1706,10 @@ public sealed class SosChain7
                     _helperOut = onField;
                 }
                 else if (_helperOut && !HelperPossible()) _helperOut = false;
+
+                // a helper with Pickup must be gone by the end of the turn, or it can take the caller's Leppa Berry: items wait for
+                // a turn without it, as long as that's safe
+                bool hurry = _helperOut && _callerSwiped && steps.Count == 0 && _helper?.Ability == SosMoves.Pickup;
 
                 // pick this turn's move
                 if (steps.Count > 0)
@@ -1724,7 +1736,7 @@ public sealed class SosChain7
                         if (st == null || OwnHp(st) == null) break;            // the box isn't showing
                         _status = StatusOnBox(st);
                     }
-                if (_o.CureStatus && _status is { } status)
+                if (_o.CureStatus && !hurry && _status is { } status)
                 {
                     _status = null;
                     Say($"{ActiveName()} has {status} - using a Full Restore on it.");
@@ -1739,7 +1751,7 @@ public sealed class SosChain7
                 {
                     Thread.Sleep(150);
                     var hp = Math.Max(hp1, OwnHp(SafeTop()) ?? hp1);
-                    if (hp <= _o.LowHp)
+                    if (hp <= (hurry ? Math.Min(_o.LowHp, 0.35) : _o.LowHp))
                     {
                         Say($"HP low ({hp:P0} of the bar) - using a Max Potion on {ActiveName()}.");
                         if (UseBagItem(MedicineTab, new[] { "Max Potion", "Full Restore", "Hyper Potion" }, onPokemon: true) is { } used) { Used(used); continue; }
@@ -1753,7 +1765,7 @@ public sealed class SosChain7
                 // one after another first)
                 if (_o.RestorePp && OnImprisoner() && plan.ImprisonerMoves is { } im && LivePp(im) is { } ipp)
                 {
-                    if (plan.ImprisonKo.All(k => ipp[k] <= _o.LowPp))
+                    if (plan.ImprisonKo.All(k => ipp[k] <= _o.LowPp) && !(hurry && plan.ImprisonKo.Any(k => ipp[k] > 0)))
                     {
                         Say($"PP low ({string.Join(", ", plan.ImprisonKo.Select(k => $"{MoveName(im[k])} {ipp[k]}"))}) - using a PP item on {plan.Imprisoner}.");
                         if (UseBagItem(MedicineTab, new[] { "Max Elixir", "Elixir" }, onPokemon: true) is { } used) { Used(used); continue; }
@@ -1763,7 +1775,7 @@ public sealed class SosChain7
                 else if (_o.RestorePp && _active == plan.SwiperSlot && plan.SwiperMoves is { } sm && LivePp(sm) is { } pp)
                 {
                     int ko = pp[plan.KoMove], swipe = pp[plan.SwipeMove];
-                    if ((ko <= _o.LowPp || swipe <= _o.LowPp) && (_turnNo >= _ppRetryAt || ko == 0 || swipe == 0))
+                    if ((ko <= _o.LowPp || swipe <= _o.LowPp) && !(hurry && ko > 0) && (_turnNo >= _ppRetryAt || ko == 0 || swipe == 0))
                     {
                         Say($"PP low ({plan.KoName} {ko}, False Swipe {swipe}) - using a PP item on {plan.Swiper}.");
                         if (UseBagItem(MedicineTab, new[] { "Max Elixir", "Elixir" }, onPokemon: true) is { } used) { Used(used); continue; }
@@ -1894,10 +1906,13 @@ public sealed class SosChain7
                         // its knock-out moves one after another: each until its PP runs low, then the next (then a PP item)
                         var left = plan.ImprisonerMoves is { } ims ? LivePp(ims) : null;
                         var order = Enumerable.Range(0, plan.ImprisonKo.Length).Select(i => plan.ImprisonKo[(_impKoAt + i) % plan.ImprisonKo.Length]).ToList();
+                        bool pickup = _helper?.Ability == SosMoves.Pickup && plan.ImprisonerMoves != null;
+                        if (pickup) order = SosMoves.OrderFor(_helper, plan.ImprisonerMoves!.Select(m => (int)m).ToArray(), order).OrderBy(_survived.Contains).ToList();
                         move = left == null ? order[0]
+                             : pickup ? order.FirstOrDefault(k => left[k] > 0, order[0])   // its last PP too: the surest move counts here
                              : order.FirstOrDefault(k => left[k] > _o.LowPp, order.FirstOrDefault(k => left[k] > 0, order[0]));
                         _lastKo = move;
-                        Say($"{plan.Imprisoner} uses {MoveName(plan.ImprisonerMoves![move])} on the helper.");
+                        Say($"{plan.Imprisoner} uses {MoveName(plan.ImprisonerMoves![move])} on the helper" + (pickup ? " (it has Pickup: the surest move first)." : "."));
                     }
                     if (!UseMove(move, Target.Helper)) { _helperOut = false; continue; }
                     _helperOut = false;

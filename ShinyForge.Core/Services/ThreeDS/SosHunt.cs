@@ -223,6 +223,49 @@ public static class SosMoves
     /// it never knocks out - and not a dangerous move.)</summary>
     public static bool CanKnockOut(int move) => move > 0 && move != Imprison && move != SosChain7.FalseSwipe && Danger(move) == null;
 
+    /// <summary>The ability that takes the berry another Pokémon ate this turn: a helper with it still standing at the end of the turn
+    /// the caller eats its Leppa Berry can take it, and Harvest has nothing to grow back. The caller then runs out of PP and uses Struggle
+    /// (two real Ultra Moon chains of Meowth, at 273 and 134).</summary>
+    public const int Pickup = 53;
+
+    // moves that never miss under normal conditions (accuracy 100, or none), hit one Pokémon and work every turn. The special ones
+    // first: the wild Pokémon's Growl and Leer-like moves mostly lower Attack
+    private static readonly string[] SureSpecialNames =
+    {
+        "Moonblast", "Psychic", "Psyshock", "Extrasensory", "Thunderbolt", "Shock Wave", "Ice Beam", "Flamethrower", "Shadow Ball", "Energy Ball",
+        "Giga Drain", "Magical Leaf", "Dark Pulse", "Flash Cannon", "Earth Power", "Bug Buzz", "Signal Beam", "Sludge Bomb", "Aura Sphere",
+        "Scald", "Water Pulse", "Dragon Pulse", "Power Gem", "Tri Attack", "Draining Kiss", "Oblivion Wing", "Secret Sword", "Psystrike",
+    };
+    private static readonly string[] SurePhysicalNames =
+    {
+        "X-Scissor", "Leech Life", "Lunge", "Shadow Claw", "Night Slash", "Crunch", "Bite", "Knock Off", "Leaf Blade", "Seed Bomb", "Waterfall",
+        "Liquidation", "Brick Break", "Close Combat", "Superpower", "Sacred Sword", "Poison Jab", "Psycho Cut", "Dragon Claw", "Drill Peck",
+        "Aerial Ace", "Acrobatics", "Smart Strike", "Thunder Punch", "Fire Punch", "Ice Punch", "Slash", "Strength", "Body Slam", "Return",
+        "Facade", "Extreme Speed", "Quick Attack", "Tackle", "Scratch",
+    };
+    private static HashSet<int>? _sureSpecial, _surePhysical;
+
+    /// <summary>How sure this move is to knock a helper out in one turn: 2 = never misses and special, 1 = never misses, 0 = may miss.</summary>
+    public static int Sureness(int move) => (_sureSpecial ??= Ids(SureSpecialNames)).Contains(move) ? 2 : (_surePhysical ??= Ids(SurePhysicalNames)).Contains(move) ? 1 : 0;
+
+    /// <summary>Has a move of this type no effect on this Pokémon?</summary>
+    public static bool NoEffect(int move, PKM foe)
+    {
+        int on = (MoveType)MoveInfo.GetType((ushort)move, EntityContext.Gen7) switch
+        {
+            MoveType.Normal or MoveType.Fighting => (int)MoveType.Ghost, MoveType.Poison => (int)MoveType.Steel, MoveType.Ground => (int)MoveType.Flying,
+            MoveType.Ghost => (int)MoveType.Normal, MoveType.Electric => (int)MoveType.Ground, MoveType.Psychic => (int)MoveType.Dark,
+            MoveType.Dragon => (int)MoveType.Fairy, _ => -1,
+        };
+        return on >= 0 && (foe.PersonalInfo.Type1 == on || foe.PersonalInfo.Type2 == on);
+    }
+
+    /// <summary>The knock-out moves in the order to try them on this helper: as picked - but on one with <see cref="Pickup"/> the surest
+    /// first, so it's gone before the turn ends.</summary>
+    public static int[] OrderFor(PKM? helper, IReadOnlyList<int> moves, IEnumerable<int> picked) =>
+        helper?.Ability != Pickup ? picked.ToArray()
+        : picked.OrderBy(k => NoEffect(moves[k], helper)).ThenByDescending(k => Sureness(moves[k])).ToArray();
+
     /// <summary>The knock-out moves (0-3) in use order: the chosen ones that are still allowed, else every allowed move.</summary>
     public static int[] KnockOutChoices(IReadOnlyList<int> moves, int[]? chosen)
     {

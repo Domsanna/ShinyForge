@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.4.0
 
 ### New
 - **Extract Pokémon.** A new button at the top of every game's page reads the open game's party and all its boxes, and saves a copy and a report of each Pokémon in the game's Inspected Pokémon folder. Pokémon already saved are skipped; one that levelled up or evolved replaces its old copy. Reading a console needs custom firmware: a Switch with sys-botbase, or a 3DS with ShinyForge Link (X/Y to Ultra Sun/Ultra Moon, and Red to Crystal on the Virtual Console). Gen 1-5 games are read from the save of ShinyForge's emulator (Play tab).
@@ -16,6 +16,7 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
 - **Game Boy Pokémon no longer count as one.** They have no encryption constant or PID, so in the Inspected Pokémon folder and the trackers each took the place of the one before. Now they're told apart by trainer, DVs and evolution family.
 - **FireRed and LeafGreen on the GBA and on the Switch** keep their inspected Pokémon apart.
 - **A hurt or healed Pokémon isn't saved again** by the inspector.
+- **Helpers with Pickup no longer get the time to take the caller's Leppa Berry.** A helper with Pickup that's still standing when the caller eats its berry can take it. Harvest then has nothing to grow back, and the caller later runs out of PP, uses Struggle and knocks itself out - most likely how two long Meowth chains ended (at 273 and 134). Now such a helper is knocked out with the move that never misses (Moonblast before Play Rough, for example), whatever order you picked, and healing and PP items wait for a turn without it when that's safe. The plan says when the Pokémon you hunt can have Pickup, and warns if your knock-out moves can miss.
 
 ## 3.3.6
 

@@ -7004,6 +7004,29 @@ if (tests.Any(t => t.StartsWith("soshunt")))
           "SOS helper check: the trainer or a Smeargle passing by isn't a helper (the picture from the chain that ended)");
     Check(ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("sos-helperday_top.png")) == true && ShinyForge.Services.ThreeDS.SosChain7.HelperOnField(F("sos-helpercave_top.png")) == true,
           "SOS helper check: a helper is seen by its HP bar by day and in a cave (real Ultra Moon)");
+    // helpers with Pickup can take the caller's Leppa Berry when they survive a turn (two real Meowth chains ended with Struggle):
+    // they get the surest knock-out move, the others the picked order; a move one survived isn't tried on it first again
+    const int PlayRough = 583, Moonblast = 585, Bite = 44, Psychic = 94;
+    var alola = new PK7 { Species = (ushort)Species.Meowth, Form = 1, Ability = 53, CurrentLevel = 8 }; var tech = new PK7 { Species = (ushort)Species.Meowth, Form = 1, Ability = 101, CurrentLevel = 8 };
+    var paint = new[] { 286, PlayRough, Moonblast, Bite };
+    Check(ShinyForge.Services.ThreeDS.SosMoves.OrderFor(alola, paint, new[] { 1, 2, 3 }).SequenceEqual(new[] { 2, 3, 1 })
+          && ShinyForge.Services.ThreeDS.SosMoves.OrderFor(tech, paint, new[] { 1, 2, 3 }).SequenceEqual(new[] { 1, 2, 3 })
+          && ShinyForge.Services.ThreeDS.SosMoves.OrderFor(alola, new[] { 286, Psychic, PlayRough, Bite }, new[] { 1, 2, 3 }).SequenceEqual(new[] { 3, 2, 1 }),
+          "SOS Pickup: a Pickup helper gets Moonblast before Play Rough, one without it the picked order, and never first a move that can't touch it (Psychic on a Dark type)");
+    foreach (var useless in new[] { 0, Moonblast })
+    {
+        var ps = new SosSim(layout, SosSim.Make(Species.Smeargle, 100, new ushort[] { 286, PlayRough, Moonblast, Bite }, 101, 0, false)) { ShinyAt = 999, MissAt = -1, HelperAbility = c => c % 2 == 0 ? 53 : 55, Useless = useless };
+        ps.CallerKnows(33, 44);
+        var pl = new List<string>();
+        var pb = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions { Layout = layout, Screen = ps.Screen, Top = () => ps.HelperOut ? hOne : aOne, MaxChain = 7, UseImprison = true, ImprisonSlot = 2, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test8.csv") }, um, ps, ps);
+        pb.Log += pl.Add;
+        Task.Run(() => pb.Run(new CancellationTokenSource(TimeSpan.FromSeconds(60)).Token)).Wait(TimeSpan.FromSeconds(70));
+        var kos = ps.Turns.SkipWhile(t => t != "Imprison").Skip(1).ToList();
+        var want = useless == 0 ? new[] { "Play Rough→helper", "Moonblast→helper" } : new[] { "Play Rough→helper", "Moonblast→helper", "Bite→helper" };
+        int at0 = kos.IndexOf("Play Rough→helper");
+        Check(!ps.CallerFainted && pb.Chain == 7 && at0 is 0 or 1 or 2 && kos.Skip(at0).Take(want.Length * 2).SequenceEqual(want.Concat(want)),
+              $"SOS Pickup: every other helper has it{(useless == 0 ? "" : " and survives Moonblast")} ({string.Join(", ", kos.Take(8))})");
+    }
     var passing = Blank(shorts, false);
     var np = ImpChain(4, sim => sim.HelperOut ? hOne : passing, noHelp: sim => sim.Turns.Count is <= 8 or 11 or 12);
     Check(!np.Sim.CallerFainted && np.Bot.Chain == 4 && np.Sim.Turns.Any(t => t is "Psychic→helper" or "X-Scissor→helper") && !np.Sim.Turns.Any(t => t is "Psychic→caller" or "X-Scissor→caller"),
@@ -7232,6 +7255,12 @@ if (tests.Any(t => t.StartsWith("soshunt")))
         bool okK = noParasect.Main == 3 && noParasect.Imprisoner == 1 && noParasect.ImprisonKo.SequenceEqual(new[] { 1, 2 })
                    && noParasect.Notes.Any(n => n.Level == 1 && n.Text.Contains("Explosion"));
         if (!okK) { foreach (var t in noParasect.Steps) Console.WriteLine("   step: " + t); foreach (var n in noParasect.Notes) Console.WriteLine($"   note {n.Level}: {n.Text}"); }
+        // Meowth's helpers can have Pickup: said in the plan, with the move that doesn't miss
+        var meow = new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Meowth, Form = 1, Level = 8, Moves = new[] { 10, 45, 44 }, Ability = 101 };
+        var scy = Mon(Species.Scyther, 68, 404, 400, 206, 403);
+        string? PickupNote(ShinyForge.Services.ThreeDS.SosPlanCaller c, params int[] m) => ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, scy, trevenant, Mon(Species.Smeargle, 101, m) }, c, new() { ImprisonSlot = 3, UltraGame = true }).Notes.FirstOrDefault(n => n.Text.Contains("Pickup")).Text;
+        Check(PickupNote(meow, 286, 583, 585, 44)?.Contains("with Moonblast first") == true && PickupNote(meow, 286, 583, 0, 0)?.Contains("can miss") == true && PickupNote(geodude, 286, 583, 585, 44) == null,
+              "SOS plan: Meowth's helpers can have Pickup - the plan warns and names the move that doesn't miss; Geodude's can't: " + PickupNote(meow, 286, 583, 585, 44));
         Check(okK, "SOS plan: no Damp Pokémon - Kartana False Swipes, Smeargle comes in for Imprison (it knows Self-Destruct), Explosion stays a warning");
         var lowGeodude = new ShinyForge.Services.ThreeDS.SosPlanCaller { Species = (int)Species.Geodude, Level = 20, Moves = ShinyForge.Services.ThreeDS.SosPlanner.WildMoves((int)Species.Geodude, 0, 20, false) };
         var low = ShinyForge.Services.ThreeDS.SosPlanner.Build(new[] { exeggutor, smeargle, trevenant, kartana }, lowGeodude, new());
@@ -7263,7 +7292,7 @@ if (tests.Any(t => t.StartsWith("soshunt")))
                 Check(auto.Works && auto.Imprisoner == 3 && !auto.SecondImprisons && auto.ImprisonKo.Length > 0 && auto.Notes.Count(n => n.Text.Contains("Imprison isn't")) == 1, "SOS plan: on Auto, Smeargle comes in without Imprison: " + auto.Notes.First(n => n.Text.Contains("Imprison isn't")).Text);
             }
             var two = Meowth(new[] { 286, 10, 585, 53 }, true, 10, 45, 44, 0);
-            Check(two.SecondImprisons && !two.Notes.Any(n => n.Text.Contains("Struggle")), "SOS plan: two moves left - Imprison is used, no warning");
+            Check(two.SecondImprisons && !two.Notes.Any(n => n.Text.Contains("Struggle") && !n.Text.Contains("Pickup")), "SOS plan: two moves left - Imprison is used, no Imprison warning");
             var tele = Meowth(new[] { 286, 100, 585, 53 }, false, 100, 45, 0, 0);
             Check(tele.SecondImprisons && tele.Notes.Any(n => n.Level == 1 && n.Text.Contains("only Growl left")), "SOS plan: a caller with Teleport still gets Imprison on Auto, with the warning");
         }

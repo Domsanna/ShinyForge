@@ -243,11 +243,12 @@ public static class SosPlanner
         plan.Main = chosen ? choices.SwiperSlot : swipers.OrderByDescending(Score).ThenBy(s => s).First();
         var main = At(plan.Main)!;
 
-        // ---- its knock-out move
+        // ---- its knock-out move (a surer one when a helper can take the caller's berry)
+        bool canPickUp = choices.DoSetup && CanHavePickup(caller, choices.UltraGame);
         var kos = KnockOutMoves(main);
         if (choices.KoMove is >= 0 and < 4 && main.Moves[choices.KoMove] > 0 && SosMoves.CanKnockOut(main.Moves[choices.KoMove]) && !GivesStatus(main.Moves[choices.KoMove]))
             plan.MainKo = choices.KoMove;
-        else if (kos.Length > 0) plan.MainKo = kos[0];
+        else if (kos.Length > 0) plan.MainKo = canPickUp ? kos.OrderByDescending(k => SosMoves.Sureness(main.Moves[k])).First() : kos[0];
         if (plan.MainKo < 0) Fail($"{main.Name} has no move that can knock out a helper (one that does damage to one Pokémon).");
         else if (choices.KoMove is >= 0 and < 4 && choices.KoMove != plan.MainKo && main.Moves[choices.KoMove] > 0)
             Warn($"{MoveName(main.Moves[choices.KoMove])} can't knock a helper out safely - {MoveName(main.Moves[plan.MainKo])} is used instead.");
@@ -378,6 +379,17 @@ public static class SosPlanner
         if (choices.UseImprison && !plan.Notes.Any(n => n.Text.StartsWith("Imprison isn't used")) && plan.Imprisoner < 0 && party.Any(p => p?.Knows(SosMoves.Imprison) == true))
             Ok("Imprison isn't needed" + (plan.Threats.Count == 0 ? " (nothing to stop)." : byDamp.Count > 0 && open.Count == 0 ? $" ({main.Name}'s {AbilityName(main.Ability)} covers it)." : " (no Pokémon with Imprison knows the caller's moves).") + " To use it anyway, pick its Pokémon under Edit the plan.");
 
+        // ---- helpers with Pickup: one still standing when the caller eats its Leppa Berry can take it for good
+        if (plan.Setup && canPickUp)
+        {
+            var who = plan.Imprisoner >= 0 ? At(plan.Imprisoner)! : main;
+            var ko = plan.Imprisoner >= 0 && plan.Imprisoner != plan.Main ? plan.ImprisonKo : plan.MainKo >= 0 ? new[] { plan.MainKo } : Array.Empty<int>();
+            var sure = ko.Where(k => SosMoves.Sureness(who.Moves[k]) > 0).OrderByDescending(k => SosMoves.Sureness(who.Moves[k])).Select(k => who.Moves[k]).ToList();
+            string risk = $"{caller.Name} can have Pickup: a helper with it that survives a turn can take the caller's Leppa Berry for good, and the caller later runs out of PP and knocks itself out with Struggle.";
+            Warn(risk + (sure.Count > 0 ? $" {who.Name} knocks those out with {MoveName(sure[0])} first, which doesn't miss."
+                                        : $" {who.Name}'s knock-out moves can miss - give it one that doesn't (Moonblast, Thunderbolt or X-Scissor, for example)."));
+        }
+
         // ---- the Pokémon facing the caller: no status on the caller, nothing that knocks it out at 1 HP
         foreach (var s in new[] { plan.Main, plan.Imprisoner }.Where(s => s >= 0).Distinct())
         {
@@ -391,6 +403,16 @@ public static class SosPlanner
         if (caller.Ability > 0 && CallerContact.TryGetValue(AbilityName(caller.Ability), out var effect))
             Warn($"The {caller.Name}'s {AbilityName(caller.Ability)} {effect} {main.Name} when False Swipe makes contact - the bot heals it with Max Potions / Full Restores.");
         return plan;
+    }
+
+    /// <summary>Can this wild Pokémon's species have Pickup (its helpers are mostly the same species)? Before a battle every form counts.</summary>
+    private static bool CanHavePickup(SosPlanCaller caller, bool ultra)
+    {
+        PersonalTable7? pt = ultra ? PersonalTable.USUM : PersonalTable.SM;
+        if (caller.Species <= 0 || caller.Species > pt.MaxSpeciesID) return false;
+        int forms = pt[(ushort)caller.Species].FormCount;
+        var look = caller.Moves != null && caller.Form < forms ? new[] { caller.Form } : Enumerable.Range(0, Math.Min(3, Math.Max(1, forms))).ToArray();
+        return look.Any(f => { var pi = pt[(ushort)caller.Species, (byte)f]; return pi.Ability1 == SosMoves.Pickup || pi.Ability2 == SosMoves.Pickup || pi.AbilityH == SosMoves.Pickup; });
     }
 
     private static string? RiskyAbility(SosPlanMon p) => p.Ability > 0 && RiskyOwnAbilities.TryGetValue(AbilityName(p.Ability), out var why) ? why : null;

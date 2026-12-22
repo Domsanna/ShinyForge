@@ -15,6 +15,10 @@ sealed class SosSim : I3DSMemory, ISosPad
     private bool _missed;
     /// <summary>The caller's call goes unanswered at the end of these turns.</summary>
     public Func<SosSim, bool>? NoHelp;
+    /// <summary>The ability of the helper that comes at this chain number (Rattled otherwise).</summary>
+    public Func<int, int>? HelperAbility;
+    /// <summary>Helpers survive this move.</summary>
+    public int Useless;
     public readonly List<string> Turns = new();
     public readonly PKM[] Party;
     /// <summary>The battle's Pokémon screen: the one in battle first, a switch swaps two places (position → party slot).</summary>
@@ -169,7 +173,8 @@ sealed class SosSim : I3DSMemory, ISosPad
             if (SosMoves.HitsBothFoes(move) || SosMoves.FaintsUser(move)) CallerFainted = true;
             else if (target == "helper" && HelperOut && move != SosChain7.FalseSwipe)
             {
-                if (Chain == MissAt && !_missed) _missed = true;   // missed once: the helper stays
+                if (move == Useless) { }
+                else if (Chain == MissAt && !_missed) _missed = true;   // missed once: the helper stays
                 else HelperOut = false;
             }
         }
@@ -178,7 +183,7 @@ sealed class SosSim : I3DSMemory, ISosPad
         {
             Chain++;
             _mem[_map.Orb][1] = (byte)Math.Min(Chain, 255);   // the game's counter stops at 255
-            Put(_map.Foes, SosMap.HelperSlot(Chain), Make(Species.Rattata, 3, new ushort[] { 33, 39, 0, 0 }, 55, 0, Chain == ShinyAt));
+            Put(_map.Foes, SosMap.HelperSlot(Chain), Make(Species.Rattata, 3, new ushort[] { 33, 39, 0, 0 }, HelperAbility?.Invoke(Chain) ?? 55, 0, Chain == ShinyAt));
             HelperOut = true;
         }
     }
