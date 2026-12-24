@@ -476,7 +476,7 @@ public sealed partial class GamePage
         _ = Task.Run(() =>
         {
             bool now;
-            try { now = PokemonAutomation.HuntingGame()?.Id == _game.Id; } catch { now = false; }
+            try { now = PokemonAutomation.RunningGame()?.Id == _game.Id; } catch { now = false; }
             Dialogs.Ui(() =>
             {
                 _paLooking = false;

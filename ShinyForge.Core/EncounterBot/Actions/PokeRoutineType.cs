@@ -13,5 +13,9 @@
         SWSH_EggBot = 5,
         BDSP_RNG = 6,
         FRLG_EncounterBot = 7,
+        BDSP_EggBot = 8,
+        SWSH_AlcremieBot = 9,
+        /// <summary>The Alcremie forms bot for a Switch that isn't hacked: ESP32 board and capture card, no sys-botbase.</summary>
+        SWSH_AlcremieBoard = 10,
     }
 }

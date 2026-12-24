@@ -46,6 +46,22 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=eggs: the egg box program on the Hunt tab and its settings (portable copies only: it picks that bot; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "eggs" && AppPaths.IsPortable)
+            {
+                foreach (var (id, bot) in new[] { ("sw_shield", EncounterBot.PokeRoutineType.SWSH_EggBot), ("sw_shield", EncounterBot.PokeRoutineType.SWSH_AlcremieBoard), ("sw_bd", EncounterBot.PokeRoutineType.BDSP_EggBot) })
+                {
+                    var game = GameCatalog.Get(id);
+                    AppSettings.Current.For(id).EncounterRoutine = bot.ToString();
+                    main.Navigate(() => new GamePage(game), "Pokémon " + game.Title);
+                    await Settle(2500);
+                    await Snap(main, Path.Combine(dir, $"3_eggs_{id}_{bot}.png"), log);
+                    await Window(new EncounterBotSettingsWindow(game, bot), Path.Combine(dir, $"6_eggs_settings_{id}_{bot}.png"), log);
+                }
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=3dscontroller: only the 3DS controller window, talking to this PC instead of the 3DS
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "3dscontroller")
             {

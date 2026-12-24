@@ -219,7 +219,7 @@ public static class HuntProfiles
     public static void Set3DSHunting(string gameId, bool hunting) => SetHunting(gameId, hunting, "the 3DS hunting bot");
 
     /// <summary>The game Pokémon Automation's running program hunts (read from its log), or null - set by the self-test.</summary>
-    public static Func<Game?> PaHunting = () => PokemonAutomation.HuntingGame();
+    public static Func<Game?> PaHunting = () => PokemonAutomation.RunningGame();
 
     /// <summary>Is this game being hunted right now? (Python hunter, SysBot.exe / the encounter bot, a ShinyForge 3DS bot, or Pokémon Automation.)</summary>
     public static bool IsHunting(Game g) =>

@@ -28,8 +28,10 @@ public sealed class EncounterBotSettingsWindow : Window
 
         var routineName = EncounterBotService.RoutinesFor(game).FirstOrDefault(r => r.Type == routine)?.Title ?? routine.ToString();
         body.Children.Add(Skin.Title(routineName));
-        body.Children.Add(Skin.MutedText("Sys-EncounterBot's settings for this bot, kept by ShinyForge. Each setting's own description is under it; changes are saved when this window closes."));
-        if (AppSettings.Current.For(game.Id).StopTargets.Count > 0)
+        var eggs = EncounterBotService.IsBoxBot(routine);
+        body.Children.Add(Skin.MutedText(eggs ? "ShinyForge's own bot. Each setting's description is under it; changes are saved when this window closes."
+            : "Sys-EncounterBot's settings for this bot, kept by ShinyForge. Each setting's own description is under it; changes are saved when this window closes."));
+        if (!eggs && AppSettings.Current.For(game.Id).StopTargets.Count > 0)
             body.Children.Add(Skin.T("This game has Stop targets in ShinyForge: when the bot starts, the first one fills in the species, form, gender " +
                                      "and shiny stop conditions below.", 13, Skin.Warn));
 
@@ -40,17 +42,27 @@ public sealed class EncounterBotSettingsWindow : Window
             PokeRoutineType.LGPE_EncounterBot => c.LGPE_Encounter,
             PokeRoutineType.LGPE_OverworldScan => c.LGPE_OverworldScan,
             PokeRoutineType.BDSP_RNG => c.BDSP_RNG,
+            PokeRoutineType.SWSH_AlcremieBot => c.SWSH_Alcremie,
+            PokeRoutineType.SWSH_AlcremieBoard => c.SWSH_AlcremieBoard,
+            _ when eggs => EncounterBotService.EggSettings(routine),
             _ => null,
         };
         if (botSettings != null) Section(body, routineName + " settings", botSettings);
-        Section(body, "Stop conditions", c.StopConditions);
-        Section(body, "Timings (extra time for slower Switches)", c.Timings);
+        if (!eggs)
+        {
+            Section(body, "Stop conditions", c.StopConditions);
+            Section(body, "Timings (extra time for slower Switches)", c.Timings);
+        }
+        if (!EncounterBotService.IsBoardBot(routine))
+        {
         var general = new StackPanel { Spacing = 4 };
+        if (eggs) AddProperty(general, c.Timings, typeof(TimingSettings).GetProperty(nameof(TimingSettings.KeypressTime))!, 0);
         AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ScreenDetection))!, 0);
         AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ConsoleLanguage))!, 0);
-        body.Children.Add(Header("Overworld detection"));
+        body.Children.Add(Header(eggs ? "Waiting and overworld detection" : "Overworld detection"));
         body.Children.Add(general);
         Section(body, "Files (encounter log, saved Pokémon)", c.Folder);
+        }
 
         var close = new FancyButton("Save and close", Skin.GlyphCheck, Skin.Accent);
         close.Click += (_, _) => Close();

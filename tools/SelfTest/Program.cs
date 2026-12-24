@@ -25,6 +25,13 @@ var uiReady = false;
 void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiReady = true; } // WinForms: once per process
 
 if (tests.Contains("turbo")) TurboTest.Run(Check);
+if (args is ["swsheyes", var pictures]) return AlcremieEyes.Print(pictures);
+if (args is ["swshboard", var boardIp, var boardStep]) return AlcremieEyes.Live(boardIp, boardStep);
+if (tests.Contains("eggs")) EggTest.Run(Check);
+if (tests.Contains("alcremieboard")) EggTest.RunBoard(Check);
+// EGG_IP=<Switch>: only reads the open game (party, boxes, overworld) the way the egg box program does; presses nothing
+if (tests.Contains("eggread")) await EggTest.Read(Check);
+if (tests.Contains("alcremielive")) await EggTest.Evolve(Check);
 if (tests.Contains("turboboard")) TurboTest.Board(Check);
 if (tests.Contains("extract")) ExtractTest.Run(Check, work, devFiles);
 if (tests.Contains("achievements"))
@@ -2830,7 +2837,7 @@ if (tests.Contains("encbot"))
     var bd = GameCatalog.All.First(g => g.Bot == BotKind.SysBotBDSP);
     var lg = GameCatalog.All.First(g => g.Bot == BotKind.SysBotLGPE);
     var sh = GameCatalog.All.First(g => g.Id == "sw_shield");
-    Check(EncounterBotService.RoutinesFor(sh).Count == 2 && EncounterBotService.RoutinesFor(lg).Count == 2 && EncounterBotService.RoutinesFor(bd).Count == 1,
+    Check(EncounterBotService.RoutinesFor(sh).Count == 5 && EncounterBotService.RoutinesFor(lg).Count == 2 && EncounterBotService.RoutinesFor(bd).Count == 2,
         "every Sys-EncounterBot bot is offered for its games");
 
     // ---- fake Shield over a fake sys-botbase
@@ -3796,7 +3803,7 @@ if (tests.Contains("huntsseen"))
     var st = HuntStats.Compute(new HuntStats.Source("Ultra Moon", a, 7, "Pokémon Ultra Moon", b), false);
     Check(st.Total == 4 && st.ShiniesFound == 1 && st.Phase == 1, $"Hunts: statistics read both logs ({st.Total} encounters, phase {st.Phase})");
     foreach (var src in HuntStats.Sources()) Console.WriteLine($"   log on this PC: {src.Name} - {HuntStats.Rows(src, out _).Count:N0} encounters{(src.ExtraCsv != null ? " (with the SOS chain log)" : "")}");
-    Console.WriteLine($"   Ultra Moon's log: {HuntStats.SourceFor(um)?.Name ?? "none"}; Pokémon Automation hunting now: {PokemonAutomation.HuntingGame()?.Title ?? "nothing"}");
+    Console.WriteLine($"   Ultra Moon's log: {HuntStats.SourceFor(um)?.Name ?? "none"}; Pokémon Automation hunting now: {PokemonAutomation.RunningGame()?.Title ?? "nothing"}");
 }
 
 if (tests.Contains("huntsfound"))

@@ -33,6 +33,9 @@ namespace ShinyForge.EncounterBot
         public event Action<PKM>? Encountered;
         /// <summary>Raised when the bot kept a shiny that isn't its target and goes on (Max Lair: a shiny caught on the way).</summary>
         public event Action<PKM>? Kept;
+        /// <summary>Raised when a bot with an end of its own (egg boxes) got there: what it did.</summary>
+        public event Action<string>? Done;
+        protected void OnDone(string summary) => Done?.Invoke(summary);
         protected void OnFound(PKM? pk, string? what) => Found?.Invoke(pk, what);
         protected void OnKept(PKM pk) => Kept?.Invoke(pk);
         /// <summary>Raised for one encounter of the hunt when that isn't one Pokémon read (Max Lair: one adventure started).</summary>

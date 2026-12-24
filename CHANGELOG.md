@@ -2,6 +2,23 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.5.0
+
+### New
+- **Egg boxes, for Sword/Shield and Brilliant Diamond/Shining Pearl.** A new bot on the Hunt tab for a modded Switch with an instant egg cheat. Turn the cheat on, stand in front of the person who hands out the eggs and press Start. It collects eggs until every box is full (or as many as you set in Max Eggs), saves and stops. It hatches and releases nothing.
+  - **Collects like Pokémon Automation's egg programs:** A talks to the lady and takes the egg, then only B goes through the rest of the dialogue.
+  - In Sword/Shield it walks a little beside the Nursery before each egg, because the game only makes an egg after a step, even with the cheat.
+  - Every egg is checked in the game's memory. It says so when the cheat doesn't work, for example because its code is for another version of the game.
+  - It can be stopped at any time and goes on where it was, also after a dropped connection.
+  - An earlier build of it collected eggs on a real Switch in Sword. Shield and Brilliant Diamond/Shining Pearl were only tested in a simulator.
+- **Alcremie forms, for Sword/Shield.** A new bot on the Hunt tab for a modded Switch. It finds the Milcery in your boxes, plain or shiny, and evolves them into all 63 forms: each gets the right sweet from your Bag (or, if you have none, straight in the game's memory), the Switch's clock is set to day, night or 7:30 PM over WiFi, the log names the form before the spin, and the result is checked. The Alcremie are sorted in three boxes in the order of Serebii's list. It can also leave the clock alone and wait for the real time.
+  - Three forms were made on a real Switch in Sword, all with a quick daytime spin. The night, long, counterclockwise and 7:30 PM spins have only been tested in a simulator, so try a few forms first.
+- **Alcremie forms on a Switch that isn't hacked (ESP32 board).** The same 63 forms with an ESP32-S3 board and a capture card. The bot reads the picture to find the Milcery, gives each one its sweet from the Bag, changes the time in System Settings, spins, checks the new cream by its icon and sorts the forms. It needs the game and the Switch in English, and Synchronize Clock via Internet turned off.
+  - **New, so try one form first.** Going through the menus, moving Pokémon in the boxes and giving sweets from the Bag were tried on a real Switch. Evolving, changing the clock and the board itself have only been tested in a simulator.
+
+### Fixed
+- **Saving a file no longer fails when a virus scanner holds it for a moment.** ShinyForge tries again for a second.
+
 ## 3.4.1
 
 ### Changed

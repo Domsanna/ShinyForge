@@ -84,6 +84,23 @@ public sealed class BotConnection : IDisposable
     /// </summary>
     public void Reattach() => Locked(() => { _s.Send("detachController"); Thread.Sleep(1000); });
 
+    /// <summary>Turbo presses (the turbo button's own) for a time.</summary>
+    public async Task Turbo(string button, int perSecond, TimeSpan time, CancellationToken token, double clock = 1)
+    {
+        LastInput = DateTime.Now;
+        await Task.Run(() => Locked(() => TurboService.PressFor(_s, button, perSecond, time, token, clock)), token).ConfigureAwait(false);
+        LastInput = DateTime.Now;
+    }
+
+    /// <summary>Something done with the connection itself, one at a time.</summary>
+    internal T Use<T>(Func<SysBotSession, T> f) => Locked(() => f(_s));
+
+    /// <summary>A read that must work: tried twice, then <see cref="IOException"/> (the other reads answer zeros).</summary>
+    internal byte[] Strict(Func<SysBotSession, byte[]?> read) =>
+        Use(read) ?? Use(read) ?? throw new IOException("sys-botbase couldn't read the game's memory.");
+
+    internal void Poke(uint offset, byte[] data) => Locked(() => _s.Poke(offset, data));
+
     private byte[] Read(ulong offset, int length, Func<ulong, int, byte[]?> peek)
     {
         var result = new byte[length];

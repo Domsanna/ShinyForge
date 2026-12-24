@@ -97,17 +97,17 @@ public static class PokemonAutomation
     /// says "Starting Program: PokemonBDSP:EggHatcher" and "Program State: RUNNING" until the program stops. Of a pair (Brilliant
     /// Diamond / Shining Pearl) it's the one whose page started Pokémon Automation, else the first. Checked at most every 3 s.
     /// </summary>
-    public static Game? HuntingGame()
+    public static Game? RunningGame()
     {
         if (!OsInfo.IsWindows) return null;
         if ((DateTime.Now - _hunting.At).TotalSeconds < 3) return _hunting.Game;
         Game? found = null;
-        try { found = ReadHuntingGame(); } catch { }
+        try { found = ReadRunningGame(); } catch { }
         _hunting = (DateTime.Now, found);
         return found;
     }
 
-    private static Game? ReadHuntingGame()
+    private static Game? ReadRunningGame()
     {
         foreach (var proc in Process.GetProcessesByName("SerialPrograms"))
         {

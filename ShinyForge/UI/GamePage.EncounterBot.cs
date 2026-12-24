@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.EncounterBot;
@@ -56,9 +57,10 @@ public sealed partial class GamePage
             start.IsEnabled = !running;
             stop.IsEnabled = running && EncounterBotService.RunningGame?.Id == _game.Id;
             pick.IsEnabled = !running;
+            targets.IsVisible = !EncounterBotService.IsBoxBot(Routine());
         }
 
-        start.Click += async (_, _) =>
+        async Task Run()
         {
             if (EncounterBotService.IsRunning) { Say($"The bot is already running ({EncounterBotService.RunningGame?.Title})."); return; }
             if (HuntService.IsPythonHuntRunning())
@@ -66,8 +68,13 @@ public sealed partial class GamePage
                 await Dialogs.Info(this, "The Python hunter is running on the Switch - stop it first (sys-botbase has one controller).", "Encounter bot");
                 return;
             }
-            if (!await IpPrompt.EnsureSwitch(this)) return;
             var s = AppSettings.Current;
+            if (EncounterBotService.IsBoardBot(Routine()))
+            {
+                if (await ConfirmAlcremieBoard()) await StartBot(Routine());
+                return;
+            }
+            if (!await IpPrompt.EnsureSwitch(this)) return;
             if (LdnMitmInstaller.Needed(_game) && !s.SwitchUsb && s.LdnMitmFor == "")
             {
                 const string install = "Install ldn_mitm", have = "It's already installed";
@@ -81,8 +88,15 @@ public sealed partial class GamePage
             }
             if (!await EnsureGameOpen()) return;
             var routine = Routine();
-            start.IsEnabled = false;
+            if (EncounterBotService.IsEggBot(routine) && !await ConfirmEggBoxes(routine)) return;
+            if (routine == PokeRoutineType.SWSH_AlcremieBot && !await ConfirmAlcremie()) return;
             Say("Connecting to the Switch...");
+            await StartBot(routine);
+        }
+        async Task StartBot(PokeRoutineType routine)
+        {
+            var s = AppSettings.Current;
+            start.IsEnabled = false;
             try
             {
                 HuntProfiles.NoteHuntStarted(_game);
@@ -96,7 +110,9 @@ public sealed partial class GamePage
                 await Dialogs.Info(this, ex.Message, "Encounter bot");
             }
             Buttons();
-        };
+        }
+        pick.SelectionChanged += (_, _) => Buttons();
+        start.Click += async (_, _) => await Run();
         stop.Click += (_, _) => { Say("Stopping..."); EncounterBotService.Stop(); };
 
         Action<string> logged = Say;
@@ -123,6 +139,62 @@ public sealed partial class GamePage
         card.Body.Children.Add(log);
         var logFile = EncounterBotService.Config.Folder.EncounterLogFile;
         if (!string.IsNullOrWhiteSpace(logFile)) card.Body.Children.Add(Info("Every encounter is logged to " + logFile));
+    }
+
+    /// <summary>What must be ready before Milcery are evolved. False = don't start.</summary>
+    private async Task<bool> ConfirmAlcremie()
+    {
+        const string go = "Start";
+        var c = EncounterBotService.Config.SWSH_Alcremie;
+        var n = Math.Clamp(c.HowManyForms, 1, AlcremieForms.Count);
+        return await Dialogs.Show(this,
+            $"The bot evolves {(n == 1 ? "one" : n)} of the {(c.Milcery switch { MilceryChoice.Shiny_only => "shiny Milcery", MilceryChoice.Plain_only => "Milcery that aren't shiny", _ => "Milcery (shiny ones first)" })} in your boxes into {(n == AlcremieForms.Count ? "all 63 forms" : n == 1 ? "the first form" : $"the first {n} forms")} of Alcremie. That can't be undone, so back up your save first (JKSV on the Switch does that).\n\n" +
+            "Before you press Start:\n" +
+            "•  The Milcery are in your boxes, not in your party. They hold nothing, or a sweet.\n" +
+            (c.Sweets == SweetSource.From_the_Bag
+                ? $"•  The sweets are in your Bag{(n == AlcremieForms.Count ? ": 9 of each of the seven" : "")}. The bot counts them first and names any that are missing. No sweets? Set Sweets to In the game memory in Bot settings.\n"
+                : "•  You don't need any sweets: they're put on in the game's memory, and none are taken from your Bag.\n") +
+            "•  Three boxes next to each other are free (the third only up to slot 3), and so is one slot in your party.\n" +
+            "•  You stand outside with some room around you, on foot and not in front of anyone.\n" +
+            (c.TimeOfDay == TimeChange.Over_WiFi
+                ? "•  On the Switch, Synchronize Clock via Internet is on (System Settings > System > Date and Time), and your PC is in the same time zone. The clock is set right again at the end.\n"
+                : "•  Your PC and Switch show the same time. The bot waits for day, night and 7 PM, which takes about a day.\n") +
+            "\nThe game is saved after each form. Leave the Switch alone while it runs.",
+            "Alcremie forms", Dialogs.Cancel, go) == go;
+    }
+
+    /// <summary>The same for the bot on the controller board. False = don't start.</summary>
+    private async Task<bool> ConfirmAlcremieBoard()
+    {
+        const string go = "Start";
+        var c = EncounterBotService.Config.SWSH_AlcremieBoard;
+        var n = Math.Clamp(c.HowManyForms, 1, AlcremieForms.Count);
+        return await Dialogs.Show(this,
+            $"The bot makes {(n == AlcremieForms.Count ? "all 63 forms" : n == 1 ? "the first form" : $"the first {n} forms")} of Alcremie from the Milcery in your boxes. Evolving can't be undone.\n\n" +
+            "Before you press Start:\n" +
+            "•  The ESP32-S3 board is plugged into this PC and into the Switch's dock, and your capture card shows the game.\n" +
+            "•  The game and the Switch are in English. The Switch is docked.\n" +
+            "•  On the Switch, Synchronize Clock via Internet is OFF (System Settings > System > Date and Time). The bot changes the time there and sets it right at the end.\n" +
+            $"•  The Milcery are in your boxes without nicknames, and the sweets are in your Bag{(n == AlcremieForms.Count ? ": 9 of each of the seven" : "")}.\n" +
+            "•  Every box has its own name. Three boxes next to each other are empty (the third only up to slot 3), and so is at least one slot in your party.\n" +
+            "•  You stand outside with some room around you, on foot and not in front of anyone.\n\n" +
+            "The game is saved after each group of forms. Leave the Switch alone while the bot runs.",
+            "Alcremie forms (ESP32 board)", Dialogs.Cancel, go) == go;
+    }
+
+    /// <summary>What must be ready before eggs are collected. False = don't start.</summary>
+    private async Task<bool> ConfirmEggBoxes(PokeRoutineType routine)
+    {
+        const string go = "Start";
+        var c = EncounterBotService.EggSettings(routine);
+        return await Dialogs.Show(this,
+            "The bot only collects eggs. It hatches and releases nothing.\n\nBefore you press Start:\n" +
+            "•  Your instant egg cheat is ON in EdiZon. The bot doesn't switch it on or off.\n" +
+            "•  Both parents are in the Nursery, and you stand facing " + (routine == PokeRoutineType.SWSH_EggBot ? "the lady at the Route 5 Nursery, on foot.\n" : "the man outside the Nursery.\n") +
+            "•  In the game's options: Text Speed Fast, Send to Boxes Automatic.\n\n" +
+            (c.MaxEggs > 0 ? $"It collects {c.MaxEggs} eggs" : "It fills every free slot in your boxes with eggs") + (c.SaveTheGame ? ", saves the game" : "") + " and stops. " +
+            "Leave the Switch alone while it runs.",
+            "Egg boxes", Dialogs.Cancel, go) == go;
     }
 
     private Action? _botUnsubscribe;

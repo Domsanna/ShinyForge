@@ -241,10 +241,12 @@ public sealed class PaBotBase2 : IDisposable
 
     /// <summary>Queues a state on the board without waiting for it (the turbo button); <see cref="WaitFor"/> waits until it's done.</summary>
     public byte Queue(Button buttons, int ms) => Command(buttons, ms);
+    /// <summary>Queues the left stick (12-bit values, 0x800 = centre; up and right are higher).</summary>
+    public byte QueueLeftStick(int x, int y, int ms) => Command(Button.None, ms, leftX: x, leftY: y);
     public void WaitFor(byte id) => WaitCommand(id);
 
     /// <summary>Queues "hold this state for ms" on the board (CMD_NS1_OEM_CONTROLLER_BUTTONS) and returns its id.</summary>
-    private byte Command(Button buttons, int ms, int rightX = 0x800, int rightY = 0x800)
+    private byte Command(Button buttons, int ms, int rightX = 0x800, int rightY = 0x800, int leftX = 0x800, int leftY = 0x800)
     {
         byte id;
         lock (_lock)
@@ -264,9 +266,14 @@ public sealed class PaBotBase2 : IDisposable
         BinaryPrimitives.WriteUInt16LittleEndian(body, (ushort)Math.Clamp(ms, 1, 65535));
         var bits = (uint)buttons;
         body[2] = (byte)bits; body[3] = (byte)(bits >> 8); body[4] = (byte)(bits >> 16);
-        body[5] = 0x00; body[6] = 0x08; body[7] = 0x80; // sticks centred (12-bit 0x800, 0x800)
-        rightX = Math.Clamp(rightX, 0, 0xFFF); rightY = Math.Clamp(rightY, 0, 0xFFF);
-        body[8] = (byte)rightX; body[9] = (byte)((rightX >> 8) | ((rightY & 0x0F) << 4)); body[10] = (byte)(rightY >> 4);
+        // two sticks of two 12-bit values each
+        void Stick(int at, int x, int y)
+        {
+            (x, y) = (Math.Clamp(x, 0, 0xFFF), Math.Clamp(y, 0, 0xFFF));
+            body[at] = (byte)x; body[at + 1] = (byte)((x >> 8) | ((y & 0x0F) << 4)); body[at + 2] = (byte)(y >> 4);
+        }
+        Stick(5, leftX, leftY);
+        Stick(8, rightX, rightY);
         body[11] = 0;                                    // vibrator
         SendMessage(CmdOemButtons, body, id);
         return id;

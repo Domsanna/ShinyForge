@@ -47,6 +47,22 @@ namespace ShinyForge.EncounterBot
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public EncounterSettings SWSH_Encounter { get; set; } = new();
 
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public EggBoxSettings SWSH_Eggs { get; set; } = new();
+
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public AlcremieSettings SWSH_Alcremie { get; set; } = new();
+
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public AlcremieBoardSettings SWSH_AlcremieBoard { get; set; } = new();
+
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public EggBoxSettings BDSP_Eggs { get; set; } = new();
+
 
     }
 }

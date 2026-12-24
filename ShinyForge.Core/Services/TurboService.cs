@@ -141,7 +141,7 @@ public static class TurboService
         finally { ConsoleKeepAwake.BoardGate.Release(); }
     }
 
-    private static PaBotBase2 ConnectBoard(string comPort, CancellationToken ct)
+    internal static PaBotBase2 ConnectBoard(string comPort, CancellationToken ct)
     {
         // the port the HOME sorter found is tried first; only ports with a known board on them are tried after it
         var saved = AppSettings.Current.HomeSorter.ComPort;
@@ -213,13 +213,20 @@ public static class TurboService
         if (stopFor != null && !ct.IsCancellationRequested) throw new IOException($"{stopFor} started and needs the controller.");
     }
 
-    private static void PressOverWifi(SysBotSession bot, TurboButton[][] rounds, TimeSpan period, CancellationToken ct)
+    /// <summary>Turbo presses of one button for a time, over a connection a bot has open already.</summary>
+    internal static void PressFor(SysBotSession bot, string key, int perSecond, TimeSpan time, CancellationToken ct, double clock = 1)
+    {
+        bot.NoDelay = true;
+        PressOverWifi(bot, [[TurboButton.All.First(b => b.Key == key)]], TimeSpan.FromSeconds(clock / Math.Clamp(perSecond, 1, MaxWifi)), ct, time * clock);
+    }
+
+    private static void PressOverWifi(SysBotSession bot, TurboButton[][] rounds, TimeSpan period, CancellationToken ct, TimeSpan? time = null)
     {
         var hold = TimeSpan.FromMilliseconds(Math.Min(period.TotalMilliseconds / 2, 100));
         var refused = 0;
         var clock = Stopwatch.StartNew();
         var next = TimeSpan.Zero;
-        for (long n = 0; ; n++)
+        for (long n = 0; time == null || clock.Elapsed < time; n++)
         {
             ct.ThrowIfCancellationRequested();
             var round = rounds[n % rounds.Length];

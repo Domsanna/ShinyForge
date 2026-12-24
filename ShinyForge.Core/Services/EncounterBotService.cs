@@ -43,14 +43,33 @@ public static class EncounterBotService
                 "Live stats, Max Lair (with lair path editing), eggs, soft resets (Eternatus, Regigigas, Regis, legendary dogs / Calyrex, Swords of Justice, Keldeo, Spiritomb, strong spawns, gifts, fossils, trades, Motostoke Gym), and walking a line for wild encounters."),
             new(PokeRoutineType.SWSH_OverworldScan, "Overworld scan",
                 "Reads the Pokémon around you in the overworld (Wild Area, Isle of Armor, Crown Tundra), and rerolls the Galarian birds and the Isle of Armor Wailord."),
+            new(PokeRoutineType.SWSH_EggBot, "Egg boxes", EggAbout("the lady at the Route 5 Nursery")),
+            new(PokeRoutineType.SWSH_AlcremieBot, "Alcremie forms",
+                "Finds the Milcery in your boxes, gives each its sweet and spins it into the next of Alcremie's 63 forms. The Switch's clock is changed over WiFi, so day, night and 7 PM " +
+                "come right away. The log names each form before the spin. They're checked and sorted in three boxes in the order of Serebii's list."),
+            new(PokeRoutineType.SWSH_AlcremieBoard, "Alcremie forms (ESP32 board)",
+                "The same for a Switch that isn't hacked: an ESP32-S3 board presses the buttons and the bot reads your capture card's picture. It finds the Milcery in your boxes, " +
+                "gives them the sweets from your Bag, changes the time in System Settings and spins. The game and the Switch must be in English."),
         },
         BotKind.SysBotBDSP => new EncounterRoutine[]
         {
             new(PokeRoutineType.BDSP_RNG, "RNG",
                 "Reads the game's RNG: generates upcoming results, calculates the delay, and advances to a shiny / wanted target by itself (statics, wild, eggs, events)."),
+            new(PokeRoutineType.BDSP_EggBot, "Egg boxes", EggAbout("the man outside the Nursery")),
         },
         _ => Array.Empty<EncounterRoutine>(),
     };
+
+    private static string EggAbout(string who) =>
+        "For an instant egg cheat. Turn the cheat on, stand facing " + who + " and press Start: it collects eggs until every box is full, " +
+        "saves the game and stops. It hatches and releases nothing.";
+
+    public static bool IsEggBot(PokeRoutineType type) => type is PokeRoutineType.SWSH_EggBot or PokeRoutineType.BDSP_EggBot;
+    /// <summary>ShinyForge's own bots that read and sort the boxes (not Sys-EncounterBot's): they only know one update of the game.</summary>
+    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type == PokeRoutineType.SWSH_AlcremieBot || IsBoardBot(type);
+    /// <summary>Runs without sys-botbase: a controller board and a capture card.</summary>
+    public static bool IsBoardBot(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBoard;
+    public static EggBoxSettings EggSettings(PokeRoutineType type) => type == PokeRoutineType.BDSP_EggBot ? Config.BDSP_Eggs : Config.SWSH_Eggs;
 
     // ------------------------------------------------------------------ settings
     private static PokeBotHubConfig? _config;
@@ -168,6 +187,9 @@ public static class EncounterBotService
         {
             PokeRoutineType.LGPE_EncounterBot => new EncounterBot7B(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.LGPE_OverworldScan => new BotOverworld7B(state, new PokeBotHub<PK8>(c)),
+            PokeRoutineType.SWSH_EggBot => new EggBoxBotSWSH(state, new PokeBotHub<PK8>(c)),
+            PokeRoutineType.SWSH_AlcremieBot => new EggBoxBotSWSH(state, new PokeBotHub<PK8>(c), evolve: true),
+            PokeRoutineType.BDSP_EggBot => new EggBoxBotBDSP(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.BDSP_RNG => new BDSPBotRNG(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_OverworldScan => new BotOverworld(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_EncounterBot => c.SWSH_Encounter.EncounteringType switch
@@ -200,6 +222,11 @@ public static class EncounterBotService
             PokeRoutineType.LGPE_EncounterBot => "Encounter bot: " + c.LGPE_Encounter.EncounteringType,
             PokeRoutineType.LGPE_OverworldScan => "Overworld scan: " + c.LGPE_OverworldScan.Routine,
             PokeRoutineType.BDSP_RNG => "RNG: " + c.BDSP_RNG.Routine,
+            PokeRoutineType.SWSH_AlcremieBot => "Alcremie forms: " + (c.SWSH_Alcremie.HowManyForms is > 0 and < 63 and var f ? $"the first {f}" : "all 63") +
+                                                c.SWSH_Alcremie.Milcery switch { MilceryChoice.Shiny_only => ", shiny Milcery", MilceryChoice.Plain_only => ", plain Milcery", _ => ", any Milcery" },
+            PokeRoutineType.SWSH_AlcremieBoard => "Alcremie forms (ESP32 board): " + (c.SWSH_AlcremieBoard.HowManyForms is > 0 and < 63 and var f ? $"the first {f}" : "all 63") +
+                                                  (c.SWSH_AlcremieBoard.StartWithForm > 0 ? $", from form {c.SWSH_AlcremieBoard.StartWithForm}" : ""),
+            _ when IsEggBot(type) => "Egg boxes: " + (EggSettings(type).MaxEggs is > 0 and var n ? $"{n} eggs" : "until every box is full"),
             _ => type.ToString(),
         };
     }
@@ -213,7 +240,8 @@ public static class EncounterBotService
     {
         if (IsRunning) throw new InvalidOperationException($"The encounter bot is already running ({RunningGame?.Title}).");
         if (!RoutinesFor(game).Any(r => r.Type == type)) throw new ArgumentException($"Pokémon {game.Title} has no {type} bot.");
-        ApplyStopTargets(game);
+        if (IsBoardBot(type)) { StartBoard(game, type); return; }
+        if (!IsBoxBot(type)) ApplyStopTargets(game);
         Save();
         var (conn, bot) = Connect(game, type, ip, port); // throws IOException when the Switch doesn't answer
         _cts = new CancellationTokenSource();
@@ -288,6 +316,8 @@ public static class EncounterBotService
             {
                 failure = e;
                 Say("The bot stopped: " + e.Message);
+                if (IsBoxBot(type) && AppSettings.Current.NotifyShiny)
+                    NotifyService.Send($"⚠ The {Own(type)} stopped", $"Pokémon {game.Title}: {e.Message}", important: true);
                 // the Switch isn't there any more: in these games that's local wireless taking the WiFi down
                 if (IsConnectionLoss(e) && !conn.IsUsb && LdnMitmInstaller.Needed(game) && !HealthMonitor.CanReach(ip, port, 3000))
                     Say(LdnMitmInstaller.WhyNeeded);
@@ -299,6 +329,40 @@ public static class EncounterBotService
                 Say(_frozen != null ? "Bot stopped (the game seems frozen)." : token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
                 RunningGame = null;
                 if (_frozen != null && failure == null) failure = new TimeoutException(_frozen);
+                Stopped?.Invoke(game, failure);
+            }
+        });
+    }
+
+    /// <summary>The bot on a controller board: nothing to connect to over WiFi, and nothing to attach again.</summary>
+    private static void StartBoard(Game game, PokeRoutineType type)
+    {
+        Save();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        (RunningGame, RunningRoutine, _frozen) = (game, type, null);
+        Say($"Starting {Describe(type)} for Pokémon {game.Title}.");
+        _task = Task.Run(() =>
+        {
+            Exception? failure = null;
+            try
+            {
+                var summary = AlcremieBoard.Run(Config.SWSH_AlcremieBoard, Say, token);
+                Say(summary);
+                if (AppSettings.Current.NotifyShiny) NotifyService.Send("✅ The Alcremie bot is finished", $"Pokémon {game.Title}: {summary}", important: true);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                failure = e;
+                Say("The bot stopped: " + e.Message);
+                if (AppSettings.Current.NotifyShiny) NotifyService.Send("⚠ The Alcremie bot stopped", $"Pokémon {game.Title}: {e.Message}", important: true);
+            }
+            finally
+            {
+                Save();     // Start With Form counts once
+                Say(token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
+                RunningGame = null;
                 Stopped?.Invoke(game, failure);
             }
         });
@@ -318,12 +382,33 @@ public static class EncounterBotService
 
     private static bool IsConnectionLoss(Exception e) => e is IOException or System.Net.Sockets.SocketException;
 
+    /// <summary>Why the egg box program can't run in the open game (it releases Pokémon, so the memory layout must be the known one), or null.</summary>
+    private static string Own(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBot ? "Alcremie bot" : "egg box program";
+
+    private static string? EggProblem(Game game, SysBotSession s)
+    {
+        if (s.TitleId() is not { } title) return $"No game is running on the Switch. Open Pokémon {game.Title} and load your save first.";
+        if (!Extract.SwitchBoxes.TitleIds(game).Contains(title, StringComparer.OrdinalIgnoreCase))
+            return $"Pokémon {game.Title} isn't the game running on the Switch. Open it and load your save first.";
+        return Extract.SwitchBoxes.NeededUpdate(game) is { } need && s.GameVersionText() is { Length: > 0 } has && has != need
+            ? $"Pokémon {game.Title} is on update {has}, and this bot only knows update {need}. Nothing was changed." : null;
+    }
+
     /// <summary>A new connection and bot, wired to this service's events.</summary>
     private static (BotConnection, PokeRoutineExecutorBase) Connect(Game game, PokeRoutineType type, string ip, int port)
     {
         var session = new SysBotSession(ip, port);
+        if (IsBoxBot(type) && EggProblem(game, session) is { } wrong)
+        {
+            session.Dispose();
+            throw new InvalidOperationException(wrong);
+        }
         var conn = new BotConnection(session, session.IsUsb ? "USB" : ip);
         var bot = Create(type, new PokeBotState(conn, type, Say));
+        bot.Done += summary =>
+        {
+            if (AppSettings.Current.NotifyShiny) NotifyService.Send($"The {Own(type)} finished", $"Pokémon {game.Title}: {summary}", important: true);
+        };
         bot.Found += (pk, what) =>
         {
             var name = what ?? (pk == null ? "a match" : (pk.IsShiny ? "Shiny " : "") + SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English));
@@ -347,8 +432,8 @@ public static class EncounterBotService
             var name = SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English);
             if (AppSettings.Current.NotifyShiny)
                 NotifyService.Send($"✨ Kept a shiny {name} (encounter bot)",
-                    $"Pokémon {game.Title}: {Describe(type)} caught a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
-                    " and goes on hunting the legendary.", important: true);
+                    $"Pokémon {game.Title}: {(IsEggBot(type) ? "Egg boxes hatched" : Describe(type) + " caught")} a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
+                    (IsEggBot(type) ? ". It's in your party, and collecting goes on." : " and goes on hunting the legendary."), important: true);
             Kept?.Invoke(game, pk);
         };
         return (conn, bot);

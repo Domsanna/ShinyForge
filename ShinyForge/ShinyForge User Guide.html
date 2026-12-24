@@ -127,6 +127,7 @@
     <li><a href="#hunt">5. Shiny hunting</a></li>
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
+    <li class="sub"><a href="#egg-boxes">Egg boxes (Sword/Shield, BD/SP)</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
     <li class="sub"><a href="#partner-cap">Partner Cap Pikachu (USUM)</a></li>
     <li class="sub"><a href="#sos-chain">SOS chaining (Sun/Moon)</a></li>
@@ -334,8 +335,8 @@
     <li><b>Bot</b> picks the bot (remembered per game). The line under it says what it's set to, for example <i>Max Lair (Heatran)</i>.
       <ul>
         <li><b>Let's Go</b>: <b>Encounter bot</b> (stationary Pokémon, gifts, trades, GO Park, live stats, the Fortune Teller's nature) and <b>Overworld scan</b> (spawns, catch combos, the wild birds).</li>
-        <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats) and <b>Overworld scan</b>.</li>
-        <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny).</li>
+        <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats), <b>Overworld scan</b> and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
+        <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny) and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
       </ul></li>
     <li><b>Bot settings</b> opens every setting of the bot, with Sys-EncounterBot's own description under each one: the bot's mode (for Sword/Shield <i>Encountering Type</i>), Max Lair, fossil and egg options, stop conditions, timings and overworld detection. <b>Reset to defaults</b> puts them back. The first time, ShinyForge takes over the settings of the SysBot.exe you used before.</li>
     <li><b>Start</b> / <b>Stop</b> run the bot. Its log shows under the buttons, and every Pokémon it meets is written to the encounter log shown below it. A find stops the bot, counts in the hunt profile and is sent to your alerts; shiny clips are saved as for the other hunts.</li>
@@ -344,6 +345,69 @@
   <figure class="shot"><img src="Guide images/hunt-encounter-bot.webp" alt="The encounter bot on the Hunt tab of Pokémon Shield" width="1320" height="920" loading="lazy"><figcaption>The built-in encounter bot on Pokémon Shield's Hunt tab: pick the <b>Bot</b>, then <b>Bot settings</b>, <b>Stop targets</b> and <b>Start</b>.</figcaption></figure>
   <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. <b>WiFi fix (ldn_mitm)</b> on those games' <b>Console tools</b> tab installs <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
   <p>Legends: Arceus, Scarlet/Violet and Legends: Z-A don't have a hunting bot yet. Recording, tracking and save export still work for them.</p>
+
+  <h3 id="egg-boxes">Egg boxes: Sword/Shield, Brilliant Diamond/Shining Pearl (with an instant egg cheat)</h3>
+  <p>For a modded Switch with a cheat that makes the Nursery always have an egg. <b>Egg boxes</b> collects eggs until every box is full, or until it has as many as you set in <b>Max Eggs</b>, the way Pokémon Automation's egg programs do: <kbd>A</kbd> takes the egg, <kbd>B</kbd> ends the talk. Then it saves the game and stops. In Sword/Shield it walks a little between eggs, because the game only makes an egg after a step.</p>
+  <div class="callout"><strong>It only collects</strong>The bot hatches nothing and releases nothing. The egg cheat stays on: switch it off yourself before you hatch the eggs.</div>
+  <figure class="shot"><img src="Guide images/egg-boxes.webp" alt="Egg boxes on the Hunt tab of Pokémon Shield" width="1320" height="920" loading="lazy"><figcaption><b>Egg boxes</b> on Pokémon Shield's Hunt tab.</figcaption></figure>
+  <p><b>What you need:</b> sys-botbase, a cheat that makes eggs appear at once, and the game on update 1.3.2 (Sword/Shield) or 1.3.0 (BD/SP). ShinyForge doesn't come with cheats. You turn the cheat on yourself.</p>
+  <p><b>Before each run:</b></p>
+  <ol class="steps">
+    <li>Put both parents in the Nursery. In Sword/Shield, use the one on <b>Route 5</b>.</li>
+    <li>In the game's options, set <b>Text Speed</b> to Fast, <b>Send to Boxes</b> to Automatic and <b>Give Nicknames</b> to off.</li>
+    <li>Turn the egg cheat on.</li>
+    <li>Stand facing the person who gives you the eggs: the lady at the Route 5 Nursery (on foot), or the man outside the Nursery in BD/SP. Then pick <b>Egg boxes</b> on the <b>Hunt</b> tab and press <b>Start</b>.</li>
+  </ol>
+  <p>For the first time, set <b>Max Eggs</b> to 5 in Bot settings and watch the whole run. With 0 it fills every free slot.</p>
+  <ul>
+    <li><b>Eggs that hatch while collecting:</b> the walking also hatches the eggs in your party. In Sword/Shield the program then walks back to the lady by itself.</li>
+    <li><b>Checked in the game's memory:</b> every egg that comes in. When none comes, it tries again, and then stops and says why, for example because the cheat is for another version of the game.</li>
+    <li><b>Stopping:</b> you can stop at any time and go on later. A dropped connection is reconnected by itself.</li>
+    <li><b>Your own Pokémon and eggs</b> are left alone.</li>
+  </ul>
+
+  <h3 id="alcremie">Alcremie forms: Sword/Shield</h3>
+  <p>A bot of its own for a modded Switch, on the <b>Hunt</b> tab next to Egg boxes. It finds the Milcery in your boxes, plain or shiny, and turns them into all <b>63</b> forms of Alcremie. For each form:</p>
+  <ol class="steps">
+    <li>The next Milcery joins your party and gets its sweet from your Bag. The bot finds the Pokémon menu wherever the X menu's cursor is, opens the Bag from there and looks up the right sweet, wherever you left the Bag's cursor.</li>
+    <li>The Switch's clock is set to noon, midnight or 7:30 PM over WiFi, so nothing has to wait for the real time. It's set right again at the end.</li>
+    <li>The log says which form is next, for example "Next is form 12 of 63: Ruby Cream, Flower Sweet". Then the character spins the right way for the right time.</li>
+    <li>The new Alcremie is checked. If it isn't the form it should be, the bot stops without saving, so you can close the game and have the Milcery back.</li>
+    <li>It goes to its place in three boxes next to each other, in the order of Serebii's "Alternate Forms" list: cream by cream, and for each cream Strawberry, Berry, Love, Star, Clover, Flower and Ribbon Sweet. Then the game is saved.</li>
+  </ol>
+  <div class="callout warn"><strong>Evolving can't be undone</strong>Back up your save first, for example with JKSV on the Switch. Set <b>How Many Forms</b> to 1 in Bot settings the first time. Forms that are finished are recognized, so you can raise it afterwards.</div>
+  <p><b>Before you press Start:</b></p>
+  <ul>
+    <li>Have as many Milcery in your boxes as forms are missing: 63 for all of them. They must hold nothing, or a sweet. Shiny ones are used first. To leave plain or shiny ones alone, set <b>Milcery</b> to Shiny only or Plain only.</li>
+    <li>Have the sweets in your Bag: for all 63 forms, <b>9</b> of each of the seven. The bot counts them first and names any that are missing. If you don't have them, set <b>Sweets</b> to In the game memory in Bot settings: the sweets are then put on without the Bag, and you need none.</li>
+    <li>Keep three boxes next to each other free (the third only up to slot 3), and one slot in your party.</li>
+    <li>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time, and have your PC in the same time zone as the Switch. To leave the clock alone, set <b>Time Of Day</b> to Wait for real time. The bot then makes each form when its time comes, which takes about a day.</li>
+    <li>Stand outside with some room around you, on foot and not in front of anyone.</li>
+  </ul>
+  <ul>
+    <li><b>Which forms are finished</b> is seen in the boxes themselves, so nothing is made twice or skipped after a stop. Leave the finished Alcremie where they are until all are done.</li>
+    <li><b>The first sweet takes longer.</b> The bot can't see where the Bag's cursor is, so at first it may give the Milcery another item, see which one it was and put it back. It never uses an item. From then on it counts its way to each sweet.</li>
+    <li>Every cream has the same color when it's shiny. The games and HOME still count them as different forms.</li>
+  </ul>
+
+  <h4 id="alcremie-board">Alcremie forms on a Switch that isn't hacked (ESP32 board)</h4>
+  <p><b>Alcremie forms (ESP32 board)</b> does the same without custom firmware. An ESP32-S3 board with Pokémon Automation's firmware presses the buttons, and the program reads the picture of your capture card. It changes the time of day in the Switch's System Settings.</p>
+  <div class="callout warn"><strong>New: try one form first</strong>Reading the menus, boxes and Bag was checked on a real Switch. A whole run, with the board, the evolution and the clock, has only been tested in a simulator so far. Set <b>How Many Forms</b> to 1 in Bot settings and watch it. Evolving can't be undone.</div>
+  <p><b>What you need:</b></p>
+  <ul>
+    <li>The board, plugged into the Switch's dock and your PC (see <a href="#hardware">setup</a>), and a capture card that shows this Switch in 1920x1080.</li>
+    <li>The game and the Switch in <b>English</b>.</li>
+    <li>The Milcery in your boxes and the sweets in your Bag, as above. One slot in your party must be free.</li>
+    <li>Three empty boxes next to each other for the finished forms (the third only up to slot 3), and a different name for every box: the bot tells them apart by their names. Leave Milcery and Alcremie without nicknames.</li>
+    <li><b>Synchronize Clock via Internet</b> turned <b>off</b> in System Settings &rarr; System &rarr; Date and Time. This is the other way round than for the WiFi bot. The clock is set right again at the end, and also when you press Stop. Turn the setting back on afterwards.</li>
+  </ul>
+  <p>Stand outside with some room around you, on foot and not in front of anyone, close all menus and press <b>Start</b>.</p>
+  <ul>
+    <li><b>The log names each form</b> before the spin, and the forms are sorted in the same order as above.</li>
+    <li><b>The result is checked by its icon.</b> The icon shows the cream but not the sweet, so the bot reads the game's message about which sweet was given before it spins.</li>
+    <li><b>Saving:</b> the game is saved while it works. If a cream is wrong, the bot stops before saving, so you can close the game and have the Milcery back.</li>
+    <li><b>Going on later:</b> it remembers which forms are finished. To begin somewhere else, or to make a second collection, set <b>Start With Form</b>.</li>
+  </ul>
 
   <h3 id="hunt-3ds">Nintendo 3DS: X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon, Ultra Sun/Ultra Moon</h3>
   <p>ShinyForge controls your 3DS over WiFi through Luma3DS (see <a href="#hardware">setup</a>), so no extra hardware is needed. With <b>ShinyForge Link</b> running on the 3DS the hunter reads the game without pausing it and every button press is confirmed and timed on the 3DS itself. Without it, ShinyForge uses Rosalina's debugger and InputRedirection.</p>
@@ -967,7 +1031,7 @@
     <div class="card"><b>Minor problems stay quiet</b><p>Problems that don't affect hunting or playing (stream overlay, shiny clips, recordings, collection tracker, backups, small background hiccups) don't pop up or make a sound. They're written to <code>issues.log</code> in the data folder. Tick <b>Show minor issues</b> to see them.</p></div>
     <div class="card"><b>Report to GitHub</b><p>If the fix didn't help, <b>Report to GitHub</b> opens a filled-in bug report for ShinyForge in your browser. It contains the problem, the diagnosis, the fix result, your version and the end of the log. Your user name, PC name, folders and IP / e-mail addresses are removed first. Nothing is sent until you press <b>Create</b> on GitHub (a free account is needed).</p></div>
     <div class="card"><b>Automatic backups</b><p>Before ShinyForge updates a spreadsheet or exports a save, it backs up the file (only if it changed). It keeps 20 save backups and 3 spreadsheet backups by default. Restore any of them from <b>Settings → Backups → See and restore backups</b>, which first backs up the current file too.</p></div>
-    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read, and the bot never saves your game.</p></div>
+    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, and <a href="#alcremie">Alcremie forms</a>.</p></div>
   </div>
   <figure class="shot"><img src="Guide images/backups.webp" alt="The Backups window" width="1000" height="560" loading="lazy"><figcaption><b>Settings → Backups → See and restore backups</b>: pick a copy and <b>Restore selected</b>.</figcaption></figure>
 </section>
@@ -1153,6 +1217,12 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><th>Problem</th><th>Try this</th></tr>
     <tr><td>"Couldn't connect to sys-botbase"</td><td>Is the Switch on, awake and on the same network? Check its IP in System Settings → Internet. Make sure sys-botbase is installed and the Switch was rebooted after installing it.</td></tr>
     <tr><td>The same Pokémon keeps appearing</td><td>The soft reset isn't registering. The same-Pokémon guard fixes this automatically. If it keeps happening, close other programs that use sys-botbase, then restart the Switch.</td></tr>
+    <tr><td>Egg boxes: "The game never had an egg ready"</td><td>Check that both parents are in the Route 5 Nursery and that the cheat is on. If it is, the code in your cheat file is probably wrong for your game: walk ten steps and talk to the Nursery person yourself to be sure. For Sword 1.3.2 (<code>A3B75BCD3311385A.txt</code>) the lines are <code>04000000 01401594 D503201F</code> and <code>04000000 014016E4 D503201F</code> for on, <code>04000000 01401594 7102D53F</code> and <code>04000000 014016E4 540000C2</code> for off. For Shield 1.3.2 (<code>A16802625E7826BF.txt</code>) the addresses are <code>014015C4</code> and <code>01401714</code>, with the same values. Restart the game after changing the file.</td></tr>
+    <tr><td>Egg boxes: "No egg came in for a while"</td><td>Check that the cheat is on, that both parents are in the Nursery, that you face the person who gives the eggs, and that <b>Send to Boxes</b> is Automatic. If presses get lost, lower <b>Presses Per Second</b> in Bot settings.</td></tr>
+    <tr><td>Alcremie forms: "The Switch's clock couldn't be changed"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time. It also needs sys-botbase 3 or newer. Or set <b>Time Of Day</b> to Wait for real time in Bot settings.</td></tr>
+    <tr><td>Alcremie forms: "The Milcery became ... instead of ..."</td><td>Close the game without saving: the Milcery is back. Check that your PC and your Switch are in the same time zone, then press <b>Start</b>.</td></tr>
+    <tr><td>Alcremie forms (ESP32 board): "The Switch sets its clock over the internet"</td><td>Turn <b>Synchronize Clock via Internet</b> off in System Settings &rarr; System &rarr; Date and Time, go back to the game and press <b>Start</b>. Turn it on again when the forms are finished.</td></tr>
+    <tr><td>Alcremie forms (ESP32 board): the bot stops at a menu, or presses get lost</td><td>Check that the game and the Switch are in English and that the capture card shows this Switch in 1920x1080. Then raise <b>Extra Wait</b> in Bot settings to 100.</td></tr>
     <tr><td>Extract Pokémon: "No game is running on the Switch"</td><td>Open the game and load your save, past the title screen, then read again.</td></tr>
     <tr><td>Extract Pokémon: "ShinyForge only knows where update ... keeps your Pokémon"</td><td>The game is on another update than the one the window names. Put the game on that update. On a newer one, wait for a ShinyForge update; nothing was read or saved.</td></tr>
     <tr><td>Extract Pokémon doesn't work on my console</td><td>It needs custom firmware. On a console that isn't hacked, use the <a href="#inspector">Pokémon inspector</a> where the game supports it: see <a href="#extract">Extract Pokémon</a> for every game.</td></tr>
@@ -1325,7 +1395,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
     "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump",
-    "emulator mgba fulldex rom roms", "slow lag fast speed"];
+    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
 

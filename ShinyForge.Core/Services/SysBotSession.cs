@@ -70,6 +70,8 @@ internal sealed class SysBotSession : IDisposable
     }
 
     public bool IsUsb => _link.IsUsb;
+    /// <summary>Every command leaves at once (see <see cref="WifiLink"/>).</summary>
+    public bool NoDelay { set => _link.NoDelay = value; }
 
     public void Send(string cmd) => _link.Send(cmd);
 
@@ -214,6 +216,12 @@ internal sealed class SysBotSession : IDisposable
         return reply != null && reply.Length == size ? reply : null;
     }
 
+    /// <summary>Sets the console's network clock (sys-botbase-cpp 3.x; the clock games see follows it while it's synchronized via the internet).</summary>
+    public bool SetTime(long unixSeconds) => _link.Request($"setSwitchTime {unixSeconds}", SysBotReply.Bytes) is { Length: >= 1 } r && r[0] == 1;
+
+    /// <summary>The clock that games see, in Unix seconds, or null.</summary>
+    public long? GetTime() => _link.Request("getSwitchTime", SysBotReply.Bytes) is { Length: 8 } r && BinaryPrimitives.ReadInt64LittleEndian(r) is > 0 and var t ? t : null;
+
     /// <summary>Writes bytes at an absolute address (sys-botbase "pokeAbsolute").</summary>
     public void PokeAbsolute(ulong address, ReadOnlySpan<byte> data) => Send($"pokeAbsolute 0x{address:X16} 0x{Convert.ToHexString(data)}");
 
@@ -277,6 +285,7 @@ internal abstract class SysBotLink : IDisposable
     public abstract string Address { get; }
     /// <summary>How long a request waits for its answer.</summary>
     public abstract int ReadTimeoutMs { set; }
+    public virtual bool NoDelay { set { } }
     public abstract void Send(string cmd);
     /// <summary>The decoded answer (WiFi: the hex line turned into bytes; USB: the raw bytes), or null for an error answer.</summary>
     public abstract byte[]? Request(string cmd, SysBotReply kind);
@@ -331,6 +340,7 @@ internal sealed class WifiLink : SysBotLink
     public override bool IsUsb => false;
     public override string Address { get; }
     public override int ReadTimeoutMs { set => _c.ReceiveTimeout = value; }
+    public override bool NoDelay { set => _c.NoDelay = value; }
 
     public override void Send(string cmd)
     {

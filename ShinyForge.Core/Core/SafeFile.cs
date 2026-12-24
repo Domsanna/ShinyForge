@@ -15,6 +15,9 @@ public static class SafeFile
     {
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, text, encoding ?? Utf8NoBom);
-        File.Move(tmp, path, overwrite: true);
+        // a virus scanner or the search index may hold a file open for a moment right after it was written
+        for (var i = 0; ; i++)
+            try { File.Move(tmp, path, overwrite: true); return; }
+            catch (Exception e) when (i < 20 && (e is IOException or UnauthorizedAccessException) && File.Exists(tmp)) { Thread.Sleep(50); }
     }
 }

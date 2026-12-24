@@ -76,9 +76,11 @@ internal static class SwitchBoxes
     /// The party in a piece of save data: the games keep six party slots and right behind them how many are used. Both must
     /// agree, so a daycare, a rental team or a leftover Pokémon isn't taken for the party.
     /// </summary>
-    internal static List<PKM>? FindParty(byte[] d, int stored, int slot, Func<byte[], PKM> make)
+    internal static List<PKM>? FindParty(byte[] d, int stored, int slot, Func<byte[], PKM> make) => FindParty(d, stored, slot, make, out _);
+
+    internal static List<PKM>? FindParty(byte[] d, int stored, int slot, Func<byte[], PKM> make, out int at)
     {
-        for (var at = 0; at + 6 * slot < d.Length; at += 4)
+        for (at = 0; at + 6 * slot < d.Length; at += 4)
         {
             int n = d[at + 6 * slot];
             if (n is < 1 or > 6 || At(d, at, stored, make) is not { } first) continue;
