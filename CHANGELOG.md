@@ -2,6 +2,14 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Changed
+- **The SOS bot stops before the caller uses Struggle.** When one of the caller's moves stays at 0 PP, its Leppa Berry is gone: the bot warns you, and stops with the battle open before the last PP is used, so you can give it another berry. Tested in the simulator only.
+
+### Fixed
+- **The SOS hunt window keeps your ticked knock-out moves.** Opening and closing it ticked every move again for the Pokémon that knocks out helpers and for the Imprison Pokémon, so the next chain used moves you had unticked.
+
 ## 3.5.0
 
 ### New

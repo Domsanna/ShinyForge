@@ -454,9 +454,9 @@ public sealed class SosHuntWindow : Window
     private void FillKnockerMoves()
     {
         int slot = KnockerSlot();
-        var ticked = _knockerShownFor == slot
+        var ticked = _knockerShownFor == slot && _knockerMoves.Children.Count > 0
             ? _knockerMoves.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToHashSet()
-            : (_knockerShownFor == -2 && slot == _setup.KnockerSlot && _setup.KnockerKoMoves is { } saved ? saved.ToHashSet() : null);
+            : (slot == _setup.KnockerSlot && _setup.KnockerKoMoves is { } saved ? saved.ToHashSet() : null);
         _knockerShownFor = slot;
         _knockerMoves.Children.Clear();
         if (slot < 0)
@@ -531,10 +531,11 @@ public sealed class SosHuntWindow : Window
         int slot = ImprisonSlot();
         bool on = _useImprison.IsChecked == true;
         _imprisoner.IsEnabled = on && _impSlots.Count > 1;
-        // keep what was ticked while the same Pokémon is shown; the saved choice the first time; every safe move otherwise
-        var ticked = _impShownFor == slot
+        // keep what was ticked while the same Pokémon is shown; the saved choice for the saved one (the lists are filled several
+        // times while the window opens, at first without a party); every safe move otherwise
+        var ticked = _impShownFor == slot && _impMoves.Children.Count > 0
             ? _impMoves.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag!).ToHashSet()
-            : (_impShownFor == -2 && slot == _setup.ImprisonSlot && _setup.ImprisonKoMoves is { } saved ? saved.ToHashSet() : null);
+            : (slot == _setup.ImprisonSlot && _setup.ImprisonKoMoves is { } saved ? saved.ToHashSet() : null);
         _impShownFor = slot;
         _impMoves.Children.Clear();
         if (!on) { _impNote.Text = "Imprison isn't used."; UpdatePlan(); return; }

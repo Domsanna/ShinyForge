@@ -6737,7 +6737,7 @@ if (tests.Contains("sos"))
     }
 }
 
-// "soshunt" runs all of it; "soshunt-chain", "-imprison", "-resume", "-party" and "-plan" one slow part each, to run side by side
+// "soshunt" runs all of it; "soshunt-chain", "-imprison", "-resume", "-party", "-struggle" and "-plan" one slow part each, to run side by side
 bool SosPart(string part) => tests.Contains("soshunt") || tests.Contains("soshunt-" + part);
 if (tests.Any(t => t.StartsWith("soshunt")))
 {
@@ -7192,6 +7192,60 @@ if (tests.Any(t => t.StartsWith("soshunt")))
             var places = ShinyForge.Services.ThreeDS.SosChain7.PartyScreenOrder(listed, new[] { "Exeggutor", "Scyther", "Trevenant", "Smeargle", "", "" });
             Check(places.SequenceEqual(want), $"SOS: the battle's Pokémon list is read for who is where ({string.Join(", ", listed.Select(x => x ?? "-"))} = {string.Join(" ", places)})");
         }
+    }
+
+    // the caller's PP: it stops before a caller that lost its Leppa Berry uses Struggle
+    if (SosPart("struggle"))
+    {
+        var note = Path.Combine(work, "sos_struggle_test.json");
+        var giftLog = new List<string>();
+        PKM Smeargle() => SosSim.Make(Species.Smeargle, 100, new ushort[] { 286, 76, 363, 141 }, 101, 0, false);
+        SosSim GiftSim() { var s = new SosSim(layout, SosSim.Make(Species.Trevenant, 60, new ushort[] { 285, 271, 241, 275 }, 139, 0, false), Smeargle()) { ShinyAt = 999, MissAt = -1 }; s.CallerKnows(93, 388, 363, 76); return s; }
+        ShinyForge.Services.ThreeDS.SosChain7 Gift(SosSim sim, int stopAtTurn, int maxChain, Func<SosSim, ShinyForge.Services.ThreeDS.Frame?>? top = null)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var bot = new ShinyForge.Services.ThreeDS.SosChain7(new ShinyForge.Services.ThreeDS.SosOptions
+            {
+                Layout = layout, Top = top == null ? null : () => top(sim), MaxChain = maxChain, ImprisonSlot = 3, ImprisonKoMoves = new[] { 3 }, LogFile = Path.Combine(Path.GetTempPath(), "sf_sos_test8.csv"), ResumeFile = note,
+                Screen = () => { var r = sim.Screen(); if (sim.Turns.Count >= stopAtTurn) cts.Cancel(); return r; },
+                ReadName = () => GameInfo.Strings.Species[sim.Party[sim.Active].Species],
+            }, um, sim, sim);
+            bot.Log += giftLog.Add;
+            Task.Run(() => bot.Run(cts.Token)).Wait(TimeSpan.FromSeconds(65));
+            return bot;
+        }
+        // the caller's PP: with its berry the chain goes on; without it the bot stops before Struggle
+        {
+            File.Delete(note);
+            var with = GiftSim(); with.ShowCallerPp(6, 3, 15, 10);
+            var b1 = Gift(with, int.MaxValue, 40);
+            Check(b1.Chain == 40 && !with.Struggled, $"SOS struggle: a caller with its Leppa Berry chains on past its own PP (chain {b1.Chain})");
+            File.Delete(note); giftLog.Clear();
+            var noBerry = GiftSim(); noBerry.ShowCallerPp(8, 12, 15, 10); noBerry.LoseLeppaAt = 9;
+            var b2 = Gift(noBerry, int.MaxValue, 60);
+            foreach (var l in giftLog.Where(l => l.Contains("PP left"))) Console.WriteLine("   log: " + l);
+            var firstTurns = noBerry.Turns.Take(6).ToArray();
+            Check(firstTurns.SequenceEqual(new[] { "Skill Swap→caller", "Bestow→caller", "switch 1", "False Swipe→caller", "switch 3", "Imprison" }), $"SOS struggle: the order of the set-up is the usual one for a caller with Natural Gift ({string.Join(", ", firstTurns)})");
+            Check(!noBerry.Struggled && !noBerry.CallerFainted && b2.Chain is > 5 and < 40 && giftLog.Count(l => l.Contains("seems to be gone")) == 1 && giftLog.Count(l => l.Contains("almost no PP left")) == 1,
+                  $"SOS struggle: the berry is lost for good - a warning, then it stops before Struggle with the battle open (chain {b2.Chain})");
+            // stopped by hand and started again (with its note, and without it): the berry counts as given, so it still stops in time
+            foreach (var keepNote in new[] { true, false })
+            {
+                File.Delete(note); giftLog.Clear();
+                var again = GiftSim(); again.ShowCallerPp(8, 12, 15, 10); again.LoseLeppaAt = 9;
+                Gift(again, 12, 60);
+                if (!keepNote) File.Delete(note);
+                var b3 = Gift(again, int.MaxValue, 60);
+                Check(!again.Struggled && !again.CallerFainted && b3.Chain < 40 && giftLog.Count(l => l.Contains("almost no PP left")) == 1, $"SOS struggle: also after a stop and a new start {(keepNote ? "with" : "without")} the saved note (chain {b3.Chain})");
+            }
+            // given another berry after that stop: it goes on
+            File.Delete(note);
+            noBerry.LoseLeppaAt = int.MaxValue; noBerry.CallerLeppa = true;
+            int was = noBerry.Chain;
+            var b4 = Gift(noBerry, int.MaxValue, was + 15);
+            Check(b4.Chain == was + 15 && !noBerry.Struggled, $"SOS struggle: with a new Leppa Berry the same chain goes on ({was} to {b4.Chain})");
+        }
+        File.Delete(note);
     }
 
     if (SosPart("party"))

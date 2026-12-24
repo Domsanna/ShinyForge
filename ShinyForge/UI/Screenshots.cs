@@ -62,6 +62,20 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=sos: the SOS hunt window with the saved setup, and what closing it saves (portable copies only; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "sos" && AppPaths.IsPortable)
+            {
+                var game = GameCatalog.Get("3ds_umoon");
+                string Picks() { var s = Services.ThreeDS.SosHuntSetup.Load(game.Id); return $"Imprison slot {s.ImprisonSlot} moves [{string.Join(",", s.ImprisonKoMoves ?? new[] { -1 })}], knock-out slot {s.KnockerSlot} moves [{string.Join(",", s.KnockerKoMoves ?? new[] { -1 })}]"; }
+                var before = Picks();
+                await Window(new SosHuntWindow(new GamePage(game), game), Path.Combine(dir, "6_sos.png"), log);
+                log.Add($"picks before: {before}");
+                log.Add($"picks after:  {Picks()}");
+                log.Add(before == Picks() ? "SAME" : "CHANGED");
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=3dscontroller: only the 3DS controller window, talking to this PC instead of the 3DS
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "3dscontroller")
             {

@@ -306,7 +306,7 @@ public sealed class SosChain7
                     link.ReconnectFor = TimeSpan.FromMinutes(2);
                     if (Games3DS.FindProcess(procs, Game!) is not { } proc) { Warn("The 3DS is back but the game isn't running - stopping."); return false; }
                     _mem.Attach(proc.Pid);
-                    _ppBlock = null;   // found again on the next turn
+                    _ppBlocks.Clear();   // found again on the next turn
                     return true;
                 }
             }
@@ -363,8 +363,8 @@ public sealed class SosChain7
     private int MedicineTab => SunMoonBag ? 0 : _o.Layout.MedicineTab;
     private int StatusTab => SunMoonBag ? 1 : 2;
     private int BattleItemsTab => SunMoonBag ? 3 : _o.Layout.BattleItemsTab;
-    private uint? _ppBlock;
-    private ushort[]? _ppMoves;
+    /// <summary>Where the live PP of the Pokémon with these moves was found.</summary>
+    private readonly Dictionary<string, uint> _ppBlocks = new();
 
     /// <summary>Live PP of the Pokémon with these moves in this battle, or null when it can't be found. The battle keeps
     /// each party Pokémon's moves as 14-byte entries (move, PP, max PP, PP Ups, flag, the same again, 1) - found by the
@@ -374,13 +374,14 @@ public sealed class SosChain7
     {
         try
         {
-            if (_ppBlock is { } at && _ppMoves != null && _ppMoves.SequenceEqual(moves) && Matches(Mem(at, 56), 0, moves) is var ok && ok) return Pp(Mem(at, 56));
-            _ppBlock = null; _ppMoves = moves;
+            var key = string.Join(",", moves);
+            if (_ppBlocks.TryGetValue(key, out var at) && Mem(at, 56) is var now && Matches(now, 0, moves)) return Pp(now);
+            _ppBlocks.Remove(key);
             for (uint a = 0x30000000; a < 0x30010000; a += 0x7F00)
             {
                 var b = _mem!.Read(a, 0x8000);
                 for (int i = 0; i + 56 <= b.Length; i += 2)
-                    if (Matches(b, i, moves)) { _ppBlock = a + (uint)i; return Pp(b.AsSpan(i, 56).ToArray()); }
+                    if (Matches(b, i, moves)) { _ppBlocks[key] = a + (uint)i; return Pp(b.AsSpan(i, 56).ToArray()); }
             }
         }
         catch (IOException) { throw; }
@@ -1860,6 +1861,9 @@ public sealed class SosChain7
                     // picked only to knock out helpers: it's in - this turn goes on (an Orb, or a helper to knock out)
                 }
 
+                // the caller running out of moves: with no move left it uses Struggle, which knocks it out at 1 HP
+                if (CallerOutOfMoves(c, plan)) return false;
+
                 // no helper: an Adrenaline Orb from the Bag instead of a move. The first one makes helpers come more often; any
                 // later one "had no effect" - tested on a real Ultra Moon: the turn passes, the Orb is NOT used up and no PP is
                 // spent, so it is a free turn (False Swipe on the caller would cost PP)
@@ -1938,6 +1942,33 @@ public sealed class SosChain7
             }
             finally { SaveResume(); }
         }
+    }
+
+    // the caller's PP: turns in a row with a move at 0 (its Leppa Berry would fill that up at once), and how often it wasn't found
+    private int _callerDry, _callerPpMisses;
+
+    /// <summary>The caller's Leppa Berry is gone and its last usable PP is about to go: true = stop now, with the battle left open.
+    /// A held Leppa Berry fills a move up the moment it reaches 0, so a move that stays at 0 for turns means there's no berry.</summary>
+    private bool CallerOutOfMoves(PKM caller, Plan plan)
+    {
+        if (plan.SetupGive < 0 || !_giveDone || _callerPpMisses >= 3) return false;
+        var moves = caller.Moves.ToArray();
+        if (LivePp(moves) is not { } pp) { _callerPpMisses++; return false; }
+        _callerPpMisses = 0;
+        bool Sealed(ushort m) => _imprisoned && plan.ImprisonMove >= 0 && plan.ImprisonerMoves!.Contains(m);
+        var usable = Enumerable.Range(0, 4).Where(k => moves[k] > 0 && !Sealed(moves[k])).ToList();
+        _callerDry = usable.Any(k => pp[k] == 0) ? _callerDry + 1 : 0;
+        if (_callerDry < 3) return false;
+        int left = usable.Sum(k => pp[k]);
+        var list = string.Join(", ", usable.Select(k => $"{MoveName(moves[k])} {pp[k]}"));
+        if (left > 1)
+        {
+            if (_callerDry == 3) Warn($"The caller's Leppa Berry seems to be gone ({list} PP left). The bot stops before it runs out of moves.");
+            return false;
+        }
+        Warn($"The caller has almost no PP left ({list}) and its Leppa Berry is gone. Next it would use Struggle and knock itself out - stopping with the battle left open. " +
+             "Give it another Leppa Berry (Bestow or Trick) to go on, or run.");
+        return true;
     }
 
     /// <summary>A new helper: log it, stop on a shiny / stop rule.</summary>

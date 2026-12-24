@@ -27,6 +27,25 @@ sealed class SosSim : I3DSMemory, ISosPad
     /// <summary>Imprison fails to go through this many times (its PP stays), with <see cref="ShowPp"/> called first.</summary>
     public int LoseImprison;
     private byte[]? _pp;
+    /// <summary>The caller's live PP by move place (null = not in memory). It uses the first one left that Imprison doesn't
+    /// block each turn; with <see cref="CallerLeppa"/> a move at 0 is filled up at once.</summary>
+    public int[]? CallerPp;
+    public bool Struggled;
+    /// <summary>The caller's berry is gone for good from this turn on.</summary>
+    public int LoseLeppaAt = int.MaxValue;
+    private ushort[] _callerMoves = { 33, 39, 0, 0 };
+    public void ShowCallerPp(params int[] pp)
+    {
+        CallerPp = pp;
+        if (_pp == null) _mem[0x30000000] = _pp = new byte[0x18000];
+        for (int k = 0; k < 4; k++)
+        {
+            int e = 0x2964 + 0x330 * 6 + k * 14;
+            BitConverter.GetBytes(_callerMoves[k]).CopyTo(_pp, e);
+            BitConverter.GetBytes(_callerMoves[k]).CopyTo(_pp, e + 6);
+            _pp[e + 2] = (byte)pp[k]; _pp[e + 3] = 40;
+        }
+    }
     /// <summary>Puts the battle's live PP entries of party slot <paramref name="slot"/> in memory, 10 PP each.</summary>
     public void ShowPp(int slot)
     {
@@ -64,7 +83,8 @@ sealed class SosSim : I3DSMemory, ISosPad
     }
 
     /// <summary>Gives the caller these moves (the planner reads them at the start).</summary>
-    public void CallerKnows(params ushort[] moves) => Put(_map.Foes, 0, Make(Species.Rattata, 2, moves, 82, 0, false));
+    public void CallerKnows(params ushort[] moves) { _callerMoves = moves.Concat(new ushort[4]).Take(4).ToArray(); PutCaller(moves); }
+    private void PutCaller(ushort[] moves) => Put(_map.Foes, 0, Make(Species.Rattata, 2, moves, 82, 0, false));
 
     private static uint _pid = 0x12345678;
     public static PKM Make(Species s, int level, ushort[] moves, int ability, int item, bool shiny)
@@ -179,6 +199,16 @@ sealed class SosSim : I3DSMemory, ISosPad
             }
         }
         turnEnd:
+        if (Turns.Count >= LoseLeppaAt) CallerLeppa = false;
+        if (CallerPp != null && !CallerFainted)
+        {
+            int k = Enumerable.Range(0, 4).FirstOrDefault(i => CallerPp[i] > 0 && !(Imprisoned && Party[Active].Moves.Contains(_callerMoves[i])), -1);
+            if (k < 0) { Struggled = CallerFainted = true; }
+            else CallerPp[k]--;
+            // like the game: a held Leppa Berry fills a move at 0, also one that was empty before the berry came (one a turn)
+            if (CallerLeppa && !Struggled && Array.FindIndex(CallerPp, x => x == 0) is >= 0 and var dry) CallerPp[dry] = 10;
+            ShowCallerPp(CallerPp);
+        }
         if (!HelperOut && !CallerFainted && NoHelp?.Invoke(this) != true)
         {
             Chain++;
