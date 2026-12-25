@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### New
+- **Your Pokémon in OpenHome, one bank per game (Windows).** If you use [OpenHome](https://github.com/andrewbenington/OpenHome), every finished scan (Extract Pokémon, Read my Pokémon, trade inspection) now also puts that game's Pokémon in its own OpenHome bank. For X and Y and every later game.
+  - It uses the bank you already have for the game (like "Pokemon Shield"), or makes one.
+  - OpenHome has to be closed while its bank is filled. If it's open, ShinyForge waits and fills it when you close it.
+  - Scanning again never adds a Pokémon twice. One that levelled up or evolved is updated, one you released or moved in OpenHome isn't put back, and one that left the game stays in the bank.
+  - Pokémon you put in OpenHome yourself are never changed. OpenHome's bank file is backed up before every change.
+  - Turn it off, or fill a bank right away, on the game's **Collection** tab.
+
 ## 3.5.1
 
 ### Changed

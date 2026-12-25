@@ -34,6 +34,7 @@
 | 🧪 **Optional extras** | Auto-catch and shiny RNG manipulation (FRLG). Both are **off by default** and only run when you turn them on. |
 | 🎥 **Recording & shiny clips** | Gap-free recordings in numbered segments, plus an automatic clip and screenshot of every shiny. |
 | 📋 **Collection tracker** | Marks every Pokémon in your save in DexTracker (National, Shiny, Form and the game's own Pokédex), and in your Excel Pokédex spreadsheet if you already have one. |
+| 🏠 **OpenHome banks** | If you use [OpenHome](https://github.com/andrewbenington/OpenHome) on Windows, every scan of a game's Pokémon (X and Y and later) also fills that game's own bank in it. Nothing is added twice, and your own Pokémon there aren't touched. |
 | 📦 **HOME Box Sorter** | Sorts your Pokémon HOME boxes (or only your shinies) and builds a living dex on an unmodded Switch or Switch 2, through an [ESP32-S3 board](https://www.amazon.com/dp/B0BVVGNBB3?th=1) with Pokémon Automation's firmware and your capture card. Names empty boxes too. |
 | 🎮 **Turbo button** | Presses the controller buttons you pick over and over, on any Switch or Switch 2 through an ESP32-S3 board, or over WiFi on a modded Switch. |
 | 🔎 **Pokémon inspector** | Trade a Pokémon to ShinyForge and get PKHeX's report on it (legal or not, the encounter it matches, form, size and more), then get it back unchanged. |
@@ -174,6 +175,7 @@ ShinyForge is built on the work of many people. Thank you!
 - **[Checkpoint](https://github.com/BernardoGiordano/Checkpoint)**: Bernardo Giordano (FlagBrew). The save backups ShinyForge reads, on the SD card or over WiFi.
 - **[ftpd](https://github.com/mtheall/ftpd)**: Michael Theall. The FTP server (inside Checkpoint and as its own app) ShinyForge reads the console's SD card through.
 - **[DexTracker](https://github.com/TheNinjask/DexTracker)**: TheNinjask (Tiago Bica), MIT. The Living Dex and Pokédex. Built with [Vite](https://vitejs.dev), [vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa), [PeerJS](https://peerjs.com) and [node-qrcode](https://github.com/soldair/node-qrcode).
+- **[OpenHome](https://github.com/andrewbenington/OpenHome)**: Andrew Benington, GPL-3.0. ShinyForge fills its banks by writing its file format; none of its code or files are included.
 - **[TPPFLUSH](https://github.com/u93132/TPPFLUSH)**: hlixed (original) and u93132, MIT, building on TuxSH's and Stary2001's InputRedirection clients. ShinyForge's 3DS controller follows its packet layout.
 - **[Serebii.net](https://www.serebii.net)** (Joe Merrick) and **[Bulbapedia](https://bulbapedia.bulbagarden.net)** (Bulbagarden): the Pokémon pictures and links DexTracker shows.
 - **[PokeAPI](https://github.com/PokeAPI/pokeapi)** and **[PokeAPI/sprites](https://github.com/PokeAPI/sprites)**: sprites for the stream overlay.

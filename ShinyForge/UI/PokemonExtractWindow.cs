@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using ShinyForge.Core;
 using ShinyForge.Services;
+using ShinyForge.Services.OpenHome;
 using ShinyForge.Services.EventTrade;
 using ShinyForge.Services.Extract;
 using ShinyForge.Services.ThreeDS;
@@ -189,6 +190,8 @@ public sealed class PokemonExtractWindow : Window
                 Say("Updating the Collection Tracker and DexTracker...");
                 await InspectedTracker.SyncAsync(_game, Say);
             }
+            // nothing new to save, but OpenHome may still miss some (it was open last time, or was installed since)
+            else await OpenHomeBanks.FillAsync(_game, Say);
         }
         catch (OperationCanceledException) { _status.Text = "Stopped. Pokémon saved before you stopped are kept."; Say(_status.Text); }
         catch (Exception e)

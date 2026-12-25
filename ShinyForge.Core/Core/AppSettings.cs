@@ -188,6 +188,8 @@ public sealed class AppSettings
     // ---- safety / convenience
     public bool KeepAwake { get; set; } = true;
     public bool AutoBackups { get; set; } = true;
+    /// <summary>A finished scan of a game's Pokémon also fills that game's bank in OpenHome, when the user has OpenHome.</summary>
+    public bool OpenHomeFill { get; set; } = true;
     public int BackupsToKeepSaves { get; set; } = 20;
     public int BackupsToKeepSheets { get; set; } = 3;
 

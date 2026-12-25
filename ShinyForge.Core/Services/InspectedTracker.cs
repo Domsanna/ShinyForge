@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services.EventTrade;
+using ShinyForge.Services.OpenHome;
 
 namespace ShinyForge.Services;
 
@@ -258,9 +259,16 @@ public static class InspectedTracker
 
     /// <summary>
     /// After the inspector saved Pokémon: fills DexTracker and the game's tracker spreadsheet (when there is one and Excel can
-    /// update it) from the save and the inspected Pokémon. Only empty slots / N cells are filled, as with Sync now. Never throws.
+    /// update it) from the save and the inspected Pokémon, and the game's bank in OpenHome from the inspected Pokémon. Only empty
+    /// slots / N cells are filled, as with Sync now. Never throws.
     /// </summary>
     public static async Task SyncAsync(Game game, Action<string> log)
+    {
+        await SyncTrackersAsync(game, log);
+        await OpenHomeBanks.FillAsync(game, log);
+    }
+
+    private static async Task SyncTrackersAsync(Game game, Action<string> log)
     {
         try
         {

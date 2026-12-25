@@ -617,7 +617,24 @@
     <li><b>Monitor automatically</b> syncs whenever a new save appears in the game folder (or every 5 minutes for the live Switch game).</li>
     <li><b>Pokémon the <a href="#inspector">Pokémon inspector</a> looked at count too</b> (Switch trades and the 3DS <b>Read my Pokémon</b>), and so do the ones saved with <a href="#extract">Extract Pokémon</a>: Sync now and Open Pokédex in DexTracker add the game's <b>Inspected Pokémon</b> folder next to the save - a Pokémon in both counts once - and fill the tracker spreadsheet and DexTracker from them. With no save at all, the inspected Pokémon alone are used. Every inspection starts by asking your <b>trainer name</b> in that game (the last one is filled in): Pokémon with that OT get OT = Y, the others In Box = Y and OT = N, and DexTracker keeps them all. A name you haven't used for the game before (capitals count) is taken as another player or save file: its Pokémon go in a folder of their own inside Inspected Pokémon, and the trackers use the folder of the name typed last. Inside it the Pokémon are sorted: event / distribution Pokémon (shiny or not) in <b>Event</b>, your own shiny ones in <b>Shiny</b>, another trainer's in a folder with their OT name (for example <b>Fred</b>) and another trainer's shiny ones in <b>Shiny\Fred</b>; your own other Pokémon stay in the folder itself. This also happens by itself after every Read my Pokémon and Extract Pokémon, and when an inspection is stopped.</li>
   </ul>
-  <figure class="shot"><img src="Guide images/tab-collection.webp" alt="The Collection tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Collection</b> tab: <b>Sync now</b> fills DexTracker from your save; <b>Monitor automatically</b> keeps it up to date.</figcaption></figure>
+  <figure class="shot"><img src="Guide images/tab-collection.webp" alt="The Collection tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Collection</b> tab: <b>Sync now</b> fills DexTracker from your save; <b>Monitor automatically</b> keeps it up to date. <b>OpenHome</b> at the bottom shows the game's bank.</figcaption></figure>
+  <h3 id="openhome">OpenHome banks (Windows)</h3>
+  <p><a href="https://github.com/andrewbenington/OpenHome">OpenHome</a> by Andrew Benington is a free program that keeps Pokémon from every game in banks on your PC, like Pokémon HOME. If you have it, ShinyForge puts each game's Pokémon in that game's own bank:</p>
+  <ol class="steps">
+    <li>Install OpenHome and open it once, then close it.</li>
+    <li>Scan a game's Pokémon: <a href="#extract">Extract Pokémon</a>, the 3DS <b>Read my Pokémon</b> or the <a href="#inspector">trade inspection</a>. When the scan is done, the window says how many Pokémon went into the bank.</li>
+    <li>Open OpenHome and choose the game's bank.</li>
+  </ol>
+  <ul>
+    <li><b>Close OpenHome first.</b> It only reads its files when it starts, and would write over new ones. If it's open when a scan finishes, ShinyForge waits and fills the bank as soon as you close it (also after ShinyForge was restarted).</li>
+    <li><b>Which bank</b>: the one named after the game, like "Pokemon Shield" or "Ultra Moon" (capitals, spaces and punctuation don't matter). If there is none, ShinyForge makes it. Pokémon go into the empty slots; a full bank gets another box.</li>
+    <li><b>Scanning again</b> never adds a Pokémon twice. One that levelled up or evolved is updated in its slot, and your notes, tags and favorite mark on it stay.</li>
+    <li><b>Your changes count</b>: a Pokémon you put in OpenHome yourself is never changed, one you released or moved out isn't put back, and one OpenHome has moved into another game's save is left as OpenHome has it.</li>
+    <li><b>A Pokémon that left the game stays</b> in the bank, as it does in the Inspected Pokémon folder.</li>
+    <li><b>Which games</b>: X and Y and every later game. Pokémon from the Game Boy to Nintendo DS games, and FireRed/LeafGreen on the Switch, aren't added yet.</li>
+    <li>The game's <b>Collection</b> tab shows how many are in the bank. <b>Fill OpenHome now</b> adds everything scanned before, and <b>Fill this game's bank after every scan</b> turns the automatic part on or off for all games.</li>
+    <li>OpenHome's bank file, and every Pokémon that's updated, are copied to <code>Data folder\Backups\OpenHome</code> first (the last 20 times are kept). To go back, close OpenHome and copy <code>banks.json</code> from there to <code>%AppData%\OpenHome\storage</code>, and what's in <code>mons_v2</code> to the folder with that name there.</li>
+  </ul>
   <h3>Excel spreadsheets (if you already have them)</h3>
   <p>The Excel Pokédex trackers are no longer downloaded, because DexTracker replaced them. If you already have one, ShinyForge still keeps it up to date on every sync:</p>
   <ul>
@@ -794,7 +811,7 @@
     <li>Open the game, load your save (past the title screen) and connect the console as described below.</li>
     <li>On the game's page in ShinyForge, press <b>Extract Pokémon</b> at the top right. The window says what this game needs and where it won't work.</li>
     <li>Press <b>Read and save my Pokémon</b> and enter your <b>trainer name</b> in that game. It decides which Pokémon count as your own and which folder they go in (see <a href="#tracker">Collection tracker</a>).</li>
-    <li>When it's done, the window says how many are new, updated and already saved. Click a Pokémon in the list to see its report; <b>Open folder</b> opens the folder. The game's Collection tracker and DexTracker are filled in too.</li>
+    <li>When it's done, the window says how many are new, updated and already saved. Click a Pokémon in the list to see its report; <b>Open folder</b> opens the folder. The game's Collection tracker, DexTracker and <a href="#openhome">OpenHome bank</a> (if you have OpenHome) are filled in too.</li>
   </ol>
   <figure class="shot"><img src="Guide images/extract-pokemon.webp" alt="The Extract Pokémon window" width="1240" height="900" loading="lazy"><figcaption>The <b>Extract Pokémon</b> window of Pokémon Violet: where it won't work at the top, what to do first, then <b>Read and save my Pokémon</b>.</figcaption></figure>
   <p><b>⚠ Reading a console needs custom firmware (a hacked console)</b>, with the game open, your save loaded and the console connected to ShinyForge:</p>
@@ -1195,7 +1212,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><th>What</th><th>Where</th></tr>
     <tr><td>Settings</td><td><code>Data folder\settings.json</code></td></tr>
     <tr><td>Program log</td><td><code>Data folder\shinyforge.log</code> (also under <b>System check → Open log</b>)</td></tr>
-    <tr><td>Backups</td><td><code>Data folder\Backups\Saves</code> and <code>…\Spreadsheets</code></td></tr>
+    <tr><td>Backups</td><td><code>Data folder\Backups\Saves</code> and <code>…\Spreadsheets</code>; OpenHome's bank file in <code>…\OpenHome</code></td></tr>
     <tr><td>DexTracker (your dex)</td><td><code>Data folder\DexTracker\savefile.json</code>, backups in <code>DexTracker\Backups</code></td></tr>
     <tr><td>Achievements (what you've earned)</td><td><code>Data folder\achievements.json</code></td></tr>
     <tr><td>HOME Box Sorter (logs, plans, remembered boxes)</td><td><code>Documents\ShinyForge\HOME Sorter</code></td></tr>

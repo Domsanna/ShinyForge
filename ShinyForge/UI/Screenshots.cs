@@ -62,6 +62,22 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=openhome: the Collection tab after filling the bank of a demo OpenHome in Data\OpenHome demo (portable copies only, never the user's own)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "openhome" && AppPaths.IsPortable)
+            {
+                var game = GameCatalog.Get("sw_shield");
+                Services.OpenHome.OpenHomeBanks.TestDataDir = Path.Combine(AppPaths.DataDir, "OpenHome demo");
+                await Services.InspectedTracker.SyncAsync(game, log.Add);
+                var page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                await Settle(1500);
+                page.SelectTab(2);
+                await Settle(2000);
+                await Snap(main, Path.Combine(dir, "3_openhome_collection.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=sos: the SOS hunt window with the saved setup, and what closing it saves (portable copies only; touches no console)
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "sos" && AppPaths.IsPortable)
             {

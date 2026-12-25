@@ -199,6 +199,7 @@ public sealed class MainWindow : Window
             StartRecheckTimer();
             Services.Achievements.AchievementTracker.Start();
             Services.Achievements.RetroAchievements.StartWatching();
+            Services.OpenHome.OpenHomeBanks.Start();
         };
         // Closing ShinyForge stops everything it runs (the hunter used to keep pressing buttons on the Switch on its own) -
         // after asking, when something is running.

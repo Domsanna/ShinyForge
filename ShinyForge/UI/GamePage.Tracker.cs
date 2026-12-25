@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using PKHeX.Core;
 using ShinyForge.Core;
 using ShinyForge.Services;
+using ShinyForge.Services.OpenHome;
 using ShinyForge.Services.ThreeDS;
 
 namespace ShinyForge.UI;
@@ -76,11 +77,41 @@ public sealed partial class GamePage
         _resetTracker = new FancyButton("Start over (reset tracker)", Skin.GlyphWarn, Skin.StopRed);
         _resetTracker.Click += async (_, _) => await ResetTracker();
         card.Body.Children.Add(Skin.Wrap(_resetTracker));
+        if (OpenHomeBanks.Supported(_game)) AddOpenHome(card);
         card.Body.Children.Add(Skin.Section("Sync log", 14));
         _trackLog = Skin.LogBox(140);
         card.Body.Children.Add(_trackLog);
         Dispatcher.UIThread.Post(UpdateTrackerSaveLabel);
         return card;
+    }
+
+    /// <summary>OpenHome: this game's bank there, filled after every scan of the game's Pokémon.</summary>
+    private void AddOpenHome(Card card)
+    {
+        card.Body.Children.Add(Skin.Section("OpenHome", 14));
+        var status = Info("Looking for OpenHome...");
+        async Task Refresh() { var line = await Task.Run(() => OpenHomeBanks.StatusLine(_game)); status.Text = line; }
+        var auto = Skin.Check("Fill this game's bank after every scan (all games)", AppSettings.Current.OpenHomeFill);
+        auto.IsCheckedChanged += async (_, _) =>
+        {
+            AppSettings.Current.OpenHomeFill = auto.IsChecked == true;
+            AppSettings.Current.Save();
+            if (!AppSettings.Current.OpenHomeFill) await Task.Run(OpenHomeBanks.StopWaiting);
+            await Refresh();
+        };
+        var fill = new FancyButton("Fill OpenHome now", Skin.GlyphSync, Skin.PanelHi);
+        fill.Click += async (_, _) =>
+        {
+            fill.IsEnabled = false;
+            try { await OpenHomeBanks.FillAsync(_game, Log, asked: true); await Refresh(); }
+            finally { fill.IsEnabled = true; }
+        };
+        card.Body.Children.Add(Info("Extract Pokémon, Read my Pokémon and the trade inspection put this game's Pokémon in its own OpenHome bank. " +
+                                    "OpenHome has to be closed for that; if it's open, they're added when you close it. Pokémon you put there yourself aren't touched."));
+        card.Body.Children.Add(status);
+        card.Body.Children.Add(Skin.Wrap(fill, auto));
+        // what's shown is from before the last scan or before OpenHome was closed: read again every time the tab is opened
+        status.AttachedToVisualTree += async (_, _) => { auto.IsChecked = AppSettings.Current.OpenHomeFill; await Refresh(); };
     }
 
     private FancyButton _resetTracker = null!;

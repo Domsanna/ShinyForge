@@ -9,6 +9,9 @@ if (PkhexLibrary.IsCheckRun(args)) return PkhexLibrary.RunCheckProcess(args);
 var work = args[0];
 // every test keeps the per-game folders in the work folder, never the user's games folder
 AppSettings.Current.GamesRoot = Path.Combine(Path.GetFullPath(work), "ShinyForge Games");
+// and never fills the user's own OpenHome
+ShinyForge.Services.OpenHome.OpenHomeBanks.TestDataDir = Path.Combine(Path.GetFullPath(work), "OpenHome");
+ShinyForge.Services.OpenHome.OpenHomeBanks.TestStateDir = Path.Combine(Path.GetFullPath(work), "OpenHome state");
 Directory.CreateDirectory(work);
 var tests = args.Skip(1).ToHashSet();
 int failures = 0;
@@ -34,6 +37,8 @@ if (tests.Contains("eggread")) await EggTest.Read(Check);
 if (tests.Contains("alcremielive")) await EggTest.Evolve(Check);
 if (tests.Contains("turboboard")) TurboTest.Board(Check);
 if (tests.Contains("extract")) ExtractTest.Run(Check, work, devFiles);
+if (tests.Contains("openhome")) OpenHomeTest.Run(Check, work);
+if (tests.Contains("openhomecopy")) OpenHomeTest.Copy(Check);
 if (tests.Contains("achievements"))
 {
     // ShinyForge's achievement sets: at least 50 per game, unique names, and every one possible in every version of its set
