@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.6.0
 
 ### New
 - **Your Pokémon in OpenHome, one bank per game (Windows).** If you use [OpenHome](https://github.com/andrewbenington/OpenHome), every finished scan (Extract Pokémon, Read my Pokémon, trade inspection) now also puts that game's Pokémon in its own OpenHome bank. For X and Y and every later game.

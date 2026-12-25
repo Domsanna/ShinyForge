@@ -137,6 +137,7 @@
     <li class="sub"><a href="#rng">Shiny RNG</a></li>
     <li><a href="#record">7. Recording &amp; shiny clips</a></li>
     <li><a href="#tracker">8. Collection tracker</a></li>
+    <li class="sub"><a href="#openhome">OpenHome banks</a></li>
     <li><a href="#saves">9. Saves, HOME folder &amp; Game Info</a></li>
     <li class="sub"><a href="#checkpoint">Checkpoint saves</a></li>
     <li class="sub"><a href="#fulldex">FullDex</a></li>
@@ -173,7 +174,7 @@
 <header class="hero">
   <h1>ShinyForge User Guide</h1>
   <p>Your all-in-one companion for shiny hunting, recording, collection tracking and save management on the Nintendo Switch and Nintendo 3DS.</p>
-  <div class="meta">Version 3.4 · For Windows 10 / 11 · <a style="color:#fff" href="https://github.com/Domsanna/ShinyForge">github.com/Domsanna/ShinyForge</a></div>
+  <div class="meta">Version 3.6 · For Windows 10 / 11 · <a style="color:#fff" href="https://github.com/Domsanna/ShinyForge">github.com/Domsanna/ShinyForge</a></div>
 </header>
 
 <!-- ============================================================ 1 -->
@@ -186,6 +187,7 @@
     <div class="card"><b>📋 Collection tracker</b><p>Marks every Pokémon in your save in DexTracker (and in your Excel Pokédex spreadsheet, if you have one).</p></div>
     <div class="card"><b>💾 Saves &amp; Game Info</b><p>Exports every Pokémon from a save into a folder ready for Pokémon HOME tools, with a readable Game Info report.</p></div>
     <div class="card"><b>📥 Extract Pokémon</b><p>Saves the open game's whole party and every box at once, skipping what's already saved. Needs a hacked console, or the Play tab for Gen 1-5. See <a href="#extract">which games work</a>.</p></div>
+    <div class="card"><b>🏠 OpenHome banks</b><p>Puts every Pokémon you scan in that game's own bank in OpenHome, a free program that keeps your Pokémon on your PC. See <a href="#openhome">OpenHome banks</a>.</p></div>
     <div class="card"><b>🧬 DexTracker</b><p>Your Living Dex, Shiny Dex, Form Dex and each Switch game's Pokédex in one place, filled in from your saves.</p></div>
     <div class="card"><b>🏆 Achievements</b><p>Bronze to Platinum achievements for every 3DS and Switch game, tracked from your saves, with pop-ups on screen and on stream - plus your RetroAchievements.</p></div>
     <div class="card"><b>📦 HOME Box Sorter</b><p>Sorts your Pokémon HOME boxes or builds a living dex on an unmodded Switch or Switch 2, with an ESP32-S3 board and your capture card.</p></div>
@@ -288,7 +290,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.4.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -1412,7 +1414,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "stop rule rules target targets", "3ds rosalina luma luma3ds", "switch atmosphere sysbotbase sys-botbase", "install installer setup download",
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
-    "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump",
+    "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks",
     "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
