@@ -620,8 +620,8 @@ public sealed class HomeSorterWindow : Window
 }
 
 /// <summary>
-/// When the HOME Box Sorter fails: its run log is kept, and the user is asked whether to send a report to GitHub as an
-/// issue titled "[Error report] HOME Box Sorter: ..." - the title ShinyForge's scheduled issue check looks for. Personal
+/// When the HOME Box Sorter fails: its run log is kept, and the user is asked whether to report it. The whole report is shown
+/// first, to read and change, and only sent when they press the send button. It becomes a GitHub issue titled "[Error report] HOME Box Sorter: ..." - the title ShinyForge's scheduled issue check looks for. Personal
 /// details are removed (ErrorDoctor.Sanitize, plus OT names and IDs).
 /// </summary>
 public static class HomeSorterReport
@@ -645,12 +645,58 @@ public static class HomeSorterReport
         var shortError = error.Length <= 400 ? error : error[..400] + "…";
         if (!await Dialogs.YesNo(owner,
                 $"The HOME Box Sorter stopped:\n\n{shortError}\n\nThe log was saved{(logFile != null ? $" as {Path.GetFileName(logFile)}" : "")} in Documents/ShinyForge/HOME Sorter.\n\n" +
-                "Send this error report to GitHub as an issue, so it gets fixed in the next update?\n" +
-                "(Your user name, PC name, folders, IP addresses, OT names and IDs are removed. Screenshots stay on this PC.)",
+                "Report it on GitHub, so it can be fixed in an update?\n" +
+                "You'll see the whole report first, and nothing is sent until you say so. (Your user name, PC name, folders, " +
+                "IP addresses, OT names and IDs are removed. Screenshots stay on this PC.)",
                 "HOME Box Sorter - report the problem?")) return;
-        var (filed, url) = await Task.Run(() => ErrorDoctor.SendReport(item, ErrorDoctor.Diagnose(item), null));
+        var (title, body) = ErrorDoctor.PrepareReport(item, ErrorDoctor.Diagnose(item), null);
+        var review = new ReportReviewWindow(title, body);
+        if (Dialogs.Owner(owner) is not { IsVisible: true } window) return;
+        await review.ShowDialog(window);
+        if (review.Report is not { } report) return;
+        var (filed, url) = await Task.Run(() => ErrorDoctor.SendReport(title, report));
         await Dialogs.Info(owner, filed
             ? $"Thank you - the report was filed on GitHub:\n{url}"
             : "GitHub's \"New issue\" page opened in your browser with the report filled in - press \"Create\" there to send it. Thank you!", "HOME Box Sorter");
+    }
+}
+
+/// <summary>Shows a whole error report before it's sent, to read and change. <see cref="Report"/> is the text to send, null = don't.</summary>
+public sealed class ReportReviewWindow : Window
+{
+    public string? Report { get; private set; }
+
+    public ReportReviewWindow(string title, string body)
+    {
+        Title = "Read the report before it's sent";
+        Width = 760; Height = 620; MinWidth = 480; MinHeight = 360;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Skin.B(Skin.Panel); ShowInTaskbar = false; Icon = App.Icon;
+
+        var text = new TextBox
+        {
+            Text = body, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"),
+            FontSize = 12, Background = Skin.B(Skin.PanelHi), Foreground = Skin.B(Skin.Text), BorderBrush = Skin.B(Skin.Border),
+            VerticalContentAlignment = VerticalAlignment.Top,
+        };
+        var about = new SelectableTextBlock
+        {
+            Text = title + "\n\nThis is everything that will be sent. You can change or delete any of it. Reports are public on GitHub: anyone can " +
+                   "read them. If the GitHub CLI is signed in on this PC, the report is posted from your GitHub account right away. " +
+                   "Otherwise GitHub opens in your browser, and you press \"Create\" there.",
+            TextWrapping = TextWrapping.Wrap, Foreground = Skin.B(Skin.Text), FontSize = 13.5, Margin = new Thickness(0, 0, 0, 12),
+        };
+        var send = new FancyButton("Send to GitHub", "", Skin.Accent) { MinWidth = 90 };
+        send.Click += (_, _) => { Report = text.Text ?? ""; Close(); };
+        var cancel = new FancyButton("Don't send", "", Skin.PanelHi) { MinWidth = 90 };
+        cancel.Click += (_, _) => Close();
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0), Children = { send, cancel },
+        };
+        DockPanel.SetDock(about, Dock.Top);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        Content = new DockPanel { Margin = new Thickness(22, 20, 22, 18), Children = { about, buttons, text } };
     }
 }

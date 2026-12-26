@@ -2,6 +2,19 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.6.1
+
+### New
+- **Shiny Antique Sinistea, for Sword/Shield.** A new bot on the Hunt tab for a modded Switch. It stands in front of a Crown Tundra den that can have the rare Antique Form, works out the den's next shiny raid from the game's memory, skips the days to it with the Switch's clock over WiFi, and rolls until that raid is an Antique Sinistea. Then it saves, fights the raid and catches it. It stops after two, or as many as you set.
+  - A lost raid or an escaped Sinistea costs nothing: the bot goes back to the save in front of the raid.
+  - It can also stop in front of the shiny raid, so you can catch it yourself.
+  - After a Wishing Piece, the game can count skipped days late, and more of them than were skipped. The bot waits for the den to follow, and works out the way to the shiny raid again if it went past it.
+  - **Not proven on a real Switch yet: it has never caught one there.** Skipping a day and the Wishing Piece worked there, the rest has only run in a simulator. Back up your save and watch the first run.
+
+### Changed
+- **The HOME Box Sorter shows its error report before sending it.** You can read the whole report and change or delete anything in it, and nothing is sent until you press **Send to GitHub**. Before, it was posted without being shown when the GitHub CLI was signed in on your PC. The privacy page now describes this too.
+- **Clearer guide and README.** The guide says SysBot.exe only has to be up to date if you still have it, the update size is the same everywhere (about 130 MB), and the README's long shiny hunting box is split up.
+
 ## 3.6.0
 
 ### New

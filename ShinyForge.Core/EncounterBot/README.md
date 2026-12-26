@@ -10,3 +10,7 @@ Changes made for ShinyForge: namespace `ShinyForge.EncounterBot`; FRLG, Discord 
 `Compat.cs` connects the bots to ShinyForge's sys-botbase session (WiFi or USB) instead of SysBot.Base; updated to the
 current PKHeX.Core API; System.Text.Json instead of Newtonsoft; the fossil count reads the treasure pouch directly; hooks
 report encounters and finds to ShinyForge (`EncounterBotService`).
+
+The Antique Sinistea bot (`Dens`) is ShinyForge's own. Its way of skipping days follows the DenBot of
+[ForkBot.NET](https://github.com/Koi-3088/ForkBot.NET) by Koi-3088 (AGPL-3.0); the den numbers were checked against
+[pkTeraRaid](https://github.com/Insektaure/pkTeraRaid) and [PKHeX_Raid_Plugin](https://github.com/Leanny/PKHeX_Raid_Plugin).

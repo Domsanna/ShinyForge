@@ -128,6 +128,7 @@
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#egg-boxes">Egg boxes (Sword/Shield, BD/SP)</a></li>
+    <li class="sub"><a href="#antique-sinistea">Shiny Antique Sinistea (Sword/Shield)</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
     <li class="sub"><a href="#partner-cap">Partner Cap Pikachu (USUM)</a></li>
     <li class="sub"><a href="#sos-chain">SOS chaining (Sun/Moon)</a></li>
@@ -290,7 +291,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.1</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -337,7 +338,7 @@
     <li><b>Bot</b> picks the bot (remembered per game). The line under it says what it's set to, for example <i>Max Lair (Heatran)</i>.
       <ul>
         <li><b>Let's Go</b>: <b>Encounter bot</b> (stationary Pokémon, gifts, trades, GO Park, live stats, the Fortune Teller's nature) and <b>Overworld scan</b> (spawns, catch combos, the wild birds).</li>
-        <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats), <b>Overworld scan</b> and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
+        <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats), <b>Overworld scan</b>, <a href="#egg-boxes"><b>Egg boxes</b></a> and <a href="#antique-sinistea"><b>Shiny Antique Sinistea</b></a>.</li>
         <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny) and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
       </ul></li>
     <li><b>Bot settings</b> opens every setting of the bot, with Sys-EncounterBot's own description under each one: the bot's mode (for Sword/Shield <i>Encountering Type</i>), Max Lair, fossil and egg options, stop conditions, timings and overworld detection. <b>Reset to defaults</b> puts them back. The first time, ShinyForge takes over the settings of the SysBot.exe you used before.</li>
@@ -368,6 +369,38 @@
     <li><b>Your own Pokémon and eggs</b> are left alone.</li>
   </ul>
 
+  <h3 id="antique-sinistea">Shiny Antique Sinistea: Sword/Shield</h3>
+  <p>A bot for a modded Switch, on the <b>Hunt</b> tab: <b>Shiny Antique Sinistea (raid den)</b>. It catches shiny Sinistea in the rare Antique Form, two unless you set another number.</p>
+  <figure class="shot"><img src="Guide images/antique-sinistea.webp" alt="Shiny Antique Sinistea on the Hunt tab of Pokémon Shield" width="1320" height="735" loading="lazy"><figcaption><b>Shiny Antique Sinistea (raid den)</b> on Pokémon Shield's Hunt tab.</figcaption></figure>
+  <p><b>Why a raid den?</b> Eggs always hatch into the Phony Form, even from Antique parents. In the wild, the Antique Form is rare and shiny is rare on top of that. A den's shiny days can be worked out from the game's memory, so only the Antique Form has to be rolled for:</p>
+  <ol class="steps">
+    <li>The bot reads the den and works out its next shiny raid. On average that's about 4,100 days away.</li>
+    <li>It skips the days with the Switch's clock over WiFi, and saves three days before the shiny one.</li>
+    <li>Which Pokémon the raid has is only decided three days ahead. The bot skips the last three days, looks, and restarts the game until it's an Antique Sinistea. That's 3 to 5 in 100 raids with three or more stars and a normal beam, and up to 7 in 100 with a purple one.</li>
+    <li>It saves in front of the raid, fights it with the computer's trainers and catches the Sinistea. If the raid is lost or the Sinistea gets away, it goes back to that save and tries again.</li>
+    <li>It checks the catch in your party or boxes, saves, and goes on with the next one.</li>
+  </ol>
+  <div class="callout warn"><strong>Not proven on a real Switch yet</strong>The bot has never caught a Sinistea on a real Switch. On a real Switch, skipping a day and throwing in a Wishing Piece have worked so far. The rest of the hunt has only run in a simulator. Back up your save first, for example with JKSV on the Switch, and watch the first run up to the first catch.</div>
+  <p><b>Before you press Start:</b></p>
+  <ul>
+    <li>You need the Crown Tundra, the game on update 1.3.2, and sys-botbase 3 or newer.</li>
+    <li>Stand right in front of one of the three dens that can have it, off your bike, and pick its place under <b>Den</b> in Bot settings. The bot checks the den before it skips far. As seen on the game's map:
+      <ul>
+        <li><b>Old Cemetery</b>, the easiest to find: the right one of the two dens there.</li>
+        <li><b>Giant's Bed</b>: on the high ground in the north, the den furthest left along the cliff, by the ruins.</li>
+        <li><b>Ballimere Lake</b>: southwest of the lake, just above the ruins. Two dens are close together there; it's the lower one.</li>
+      </ul></li>
+    <li>In the game's options, turn <b>Autosave</b> off and set <b>Text Speed</b> to Fast.</li>
+    <li>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time. The clock is set right again at the end.</li>
+    <li>Have a few <b>Wishing Pieces</b>. A den without a beam gets one, for example after a catch.</li>
+    <li>Put a strong Lv. 100 Pokémon first in your party, with a strong attack as its first move. Dark, Ghost and Steel moves work; Normal and Fighting moves don't. Have plenty of good Poké Balls and a free slot in your boxes.</li>
+  </ul>
+  <ul>
+    <li><b>Fight And Catch</b> off: the bot saves in front of the shiny raid and stops, so you can catch it yourself. Press <b>Start</b> again for the next one.</li>
+    <li><b>Polteageist Too</b>: also takes a shiny Antique Polteageist, which a purple beam's 5-star raids can have.</li>
+    <li>You can stop at any time and go on later.</li>
+  </ul>
+
   <h3 id="alcremie">Alcremie forms: Sword/Shield</h3>
   <p>A bot of its own for a modded Switch, on the <b>Hunt</b> tab next to Egg boxes. It finds the Milcery in your boxes, plain or shiny, and turns them into all <b>63</b> forms of Alcremie. For each form:</p>
   <ol class="steps">
@@ -377,7 +410,7 @@
     <li>The new Alcremie is checked. If it isn't the form it should be, the bot stops without saving, so you can close the game and have the Milcery back.</li>
     <li>It goes to its place in three boxes next to each other, in the order of Serebii's "Alternate Forms" list: cream by cream, and for each cream Strawberry, Berry, Love, Star, Clover, Flower and Ribbon Sweet. Then the game is saved.</li>
   </ol>
-  <div class="callout warn"><strong>Evolving can't be undone</strong>Back up your save first, for example with JKSV on the Switch. Set <b>How Many Forms</b> to 1 in Bot settings the first time. Forms that are finished are recognized, so you can raise it afterwards.</div>
+  <div class="callout warn"><strong>Evolving can't be undone</strong>Back up your save first, for example with JKSV on the Switch. Set <b>How Many Forms</b> to 1 in Bot settings the first time. Forms that are finished are recognised, so you can raise it afterwards.</div>
   <p><b>Before you press Start:</b></p>
   <ul>
     <li>Have as many Milcery in your boxes as forms are missing: 63 for all of them. They must hold nothing, or a sweet. Shiny ones are used first. To leave plain or shiny ones alone, set <b>Milcery</b> to Shiny only or Plain only.</li>
@@ -389,7 +422,7 @@
   <ul>
     <li><b>Which forms are finished</b> is seen in the boxes themselves, so nothing is made twice or skipped after a stop. Leave the finished Alcremie where they are until all are done.</li>
     <li><b>The first sweet takes longer.</b> The bot can't see where the Bag's cursor is, so at first it may give the Milcery another item, see which one it was and put it back. It never uses an item. From then on it counts its way to each sweet.</li>
-    <li>Every cream has the same color when it's shiny. The games and HOME still count them as different forms.</li>
+    <li>Every cream has the same colour when it's shiny. The games and HOME still count them as different forms.</li>
   </ul>
 
   <h4 id="alcremie-board">Alcremie forms on a Switch that isn't hacked (ESP32 board)</h4>
@@ -427,7 +460,7 @@
   <figure class="shot"><img src="Guide images/hunt-3ds.webp" alt="The Hunt tab of Pokémon Ultra Moon" width="1320" height="920" loading="lazy"><figcaption>A 3DS game's Hunt tab: <b>Mode</b>, <b>Walk</b>, <b>Teach movement</b>, and <b>Test connection</b> under <b>More</b>.</figcaption></figure>
   <p><b>Stop rules</b> and <b>Statistics</b> work for 3DS hunts too.</p>
   <h3 id="partner-cap">Partner Cap Pikachu: Ultra Sun, Ultra Moon</h3>
-  <p>The <b>Partner Cap Pikachu (QR code gift)</b> part of an Ultra Sun or Ultra Moon Hunt tab shiny hunts the Pikachu in Ash's cap from the <i>I Choose You!</i> movie QR code. The QR code is shown right there (pick your game's region: North America / Europe / Australia, Japan, Korea or Hong Kong / Taiwan), so you don't have to look for it online. The steps to set up are next to it:</p>
+  <p>The <b>Partner Cap Pikachu (QR code gift)</b> part of an Ultra Sun or Ultra Moon Hunt tab lets you shiny hunt the Pikachu in Ash's cap from the <i>I Choose You!</i> movie QR code. The QR code is shown right there (pick your game's region: North America / Europe / Australia, Japan, Korea or Hong Kong / Taiwan), so you don't have to look for it online. The steps to set up are next to it:</p>
   <ol>
     <li>Get to Akala Island in the game, then scan the QR code with the game's QR Scanner and follow its message. Don't pick the Pikachu up yet.</li>
     <li>Have 5 Pokémon or fewer in your party, stand in front of the deliveryman (the man in the orange uniform who brings the gift; facing him, no text box open) and save there.</li>
@@ -581,7 +614,7 @@
     <li><b>Audio</b> is picked for you: 3DS games record the sound 3DS Capture plays (it arrives over the USB cable), Switch games the capture card's own audio device. You can still choose another device or <i>no audio</i>.</li>
     <li><b>Frame</b>: puts the recording (and shiny clips) inside a picture of the console so it looks like a real console. <b>Automatic</b> (the default) always uses the console the game belongs to: Game Boy, Game Boy Color, Game Boy Advance, DS or 3DS, and for Switch games the Switch 2 picture when the video comes from the Switch 2 capture card ("USB Video") and the Switch 1 picture otherwise. You can also pick a frame yourself or choose <b>No frame</b>. The game picture is fitted exactly into the console's screen(s). If you record the <b>Streamlabs Desktop</b> window instead, ShinyForge opens Streamlabs, switches it to the console's scene (made with the <b>Streamlabs scenes</b> button) and adds no second frame. The PNGs live in <code>Desktop\Console Frames</code> if you have that folder, otherwise in <code>Documents\ShinyForge\Console Frames</code> (portable: <code>Console Frames</code> next to ShinyForge.exe); Settings can point somewhere else. A <code>screen_positions.json</code> there tells ShinyForge where each screen is. Missing pictures are downloaded from ShinyForge's GitHub page automatically when you start recording or make the Streamlabs scenes (pictures you already have are never replaced).</li>
     <li><b>Cut the black border</b> (DS and Game Boy games): 3DS Capture shows these games with black bars inside the 3DS screen; this keeps only the game picture.</li>
-    <li>3DS Capture's screen windows must not be minimized (a minimized window shows nothing). ShinyForge brings them back by itself when a recording starts.</li>
+    <li>3DS Capture's screen windows must not be minimised (a minimised window shows nothing). ShinyForge brings them back by itself when a recording starts.</li>
     <li><b>Streamlabs scenes</b>: with Streamlabs Desktop open (ShinyForge offers to start it), this button makes one scene per console — Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, 3DS, Switch 1 and Switch 2 — with the game fitted into the console picture, the same way as the recordings. Scenes that already have a console's name are updated instead of copied, your existing capture sources are reused, and the Switch capture devices are chosen in the window. With Dual Output, the vertical canvas is laid out too. Missing console pictures are downloaded first, and afterwards every scene is checked: each game window must fill its console screen exactly (a scene that doesn't fit is laid out again), and the result is listed per scene. Starting a recording also makes the console's scene by itself when Streamlabs doesn't have it yet.</li>
     <li><b>Segment length</b>: 5–30 minutes per file.</li>
     <li><b>YouTube title</b>: when a recording stops, a text file is saved next to its videos (e.g. <code>Recording_0012-0015 - YouTube title.txt</code>) with a catchy title and a few more ideas based on what happened: how long it ran, how many encounters the hunter logged and whether a shiny (or stop target) showed up. The titles tease without naming the Pokémon. Below them the file lists what really happened, with the video file and time of each find, to help with editing.</li>
@@ -630,7 +663,7 @@
   <ul>
     <li><b>Close OpenHome first.</b> It only reads its files when it starts, and would write over new ones. If it's open when a scan finishes, ShinyForge waits and fills the bank as soon as you close it (also after ShinyForge was restarted).</li>
     <li><b>Which bank</b>: the one named after the game, like "Pokemon Shield" or "Ultra Moon" (capitals, spaces and punctuation don't matter). If there is none, ShinyForge makes it. Pokémon go into the empty slots; a full bank gets another box.</li>
-    <li><b>Scanning again</b> never adds a Pokémon twice. One that levelled up or evolved is updated in its slot, and your notes, tags and favorite mark on it stay.</li>
+    <li><b>Scanning again</b> never adds a Pokémon twice. One that levelled up or evolved is updated in its slot, and your notes, tags and favourite mark on it stay.</li>
     <li><b>Your changes count</b>: a Pokémon you put in OpenHome yourself is never changed, one you released or moved out isn't put back, and one OpenHome has moved into another game's save is left as OpenHome has it.</li>
     <li><b>A Pokémon that left the game stays</b> in the bank, as it does in the Inspected Pokémon folder.</li>
     <li><b>Which games</b>: X and Y and every later game. Pokémon from the Game Boy to Nintendo DS games, and FireRed/LeafGreen on the Switch, aren't added yet.</li>
@@ -887,7 +920,7 @@
     <li><b>Fast re-scan</b> (on by default). Opening every summary is the slow part (a full HOME took about 3½ hours). ShinyForge remembers what every box icon looked like, so on later runs one look at a box tells it whether anything changed: an unchanged box comes from memory in a few seconds (about 8 s, against about 2 minutes to read a full box), a box with a few changed slots has only those read, and only a box that changed a lot is read in full. The comparison is strict (it tells every shiny from its regular look), and every swap still checks the Pokémon on screen first. Markings, nicknames and OT details don't show on the icons: if you changed those in HOME, turn the fast re-scan off for one run. Searching all boxes for missing Pokémon uses it too.</li>
     <li><b>Searches all boxes for missing Pokémon</b> (on by default). If a living dex slot has no fitting Pokémon in the dex and reject boxes, it reads the other boxes of HOME - all 300 if it has to - before leaving the slot empty. Boxes it remembers holding a match are read first, then the rest in order from where the cursor is; it stops as soon as every slot is found. A Pokémon found this way goes straight to its dex slot; nothing else in those boxes is moved. Searching boxes it has never read takes time (every summary is opened), so the first full run can be long; after that, the fast re-scan only reads what changed.</li>
     <li><b>Every Pokémon is read, and every form is told apart.</b> Two Pokémon that look exactly alike are still two Pokémon: after each R the summary's previous/next icons must change, and when the box is done HOME's cursor must be on the box's last Pokémon - if not, a press was lost and the box is read again, slower. HOME's summary never says which form a Pokémon is (Minior's core, Alcremie's cream and sweet, Vivillon's pattern, Unown's letter...), so each Pokémon's box icon is compared with Pokémon Automation's HOME sprites of its species (shape and colours). Only a clear match fills a slot for a particular form; gender differences come from the ♂/♀ on the summary, regional forms from their types. Where every Pokémon is - with its form - is remembered.</li>
-    <li><b>If something goes wrong</b> the run's log is kept and ShinyForge asks whether to send an error report to GitHub as an issue (filed directly when the GitHub CLI is signed in on this PC, otherwise GitHub's new-issue page opens filled in). Your user name, PC name, folders, IP addresses, OT names and IDs are removed.</li>
+    <li><b>If something goes wrong</b> the run's log is kept and ShinyForge asks whether to report it on GitHub. It shows you the <b>whole report first</b>, and you can change or delete anything in it. Nothing is sent until you press <b>Send to GitHub</b>. If the GitHub CLI is signed in on this PC, the report is then posted from your GitHub account right away; otherwise GitHub's new-issue page opens filled in, and you press <b>Create</b> there. Reports on GitHub are public. Your user name, PC name, folders, IP addresses, OT names and IDs are removed.</li>
     <li><b>Reads boxes in one sweep.</b> The dex and reject boxes are read in a single pass, left or right - whichever is shorter from where the cursor is.</li>
     <li><b>No detours through the reject boxes.</b> A Pokémon that's already in the living dex boxes and fits all your settings goes straight to its dex slot - it's never parked in a reject box and brought back. Only Pokémon that don't belong (duplicates, ones that don't fit the template or your filters) are moved to the reject boxes.</li>
     <li><b>Fewer swaps.</b> It plans the whole sort first. A Pokémon already in a slot it may stay in isn't moved (equal Pokémon and empty slots are interchangeable). Every swap puts at least one Pokémon in its final slot, and the next swap starts where the last one ended, so the cursor never travels back.</li>
@@ -903,7 +936,7 @@
 <section id="stats">
   <h2><span class="num">12</span> Hunt profiles, timer &amp; statistics</h2>
   <h3>Hunts and the hunt timer</h3>
-  <p>Click <b>Hunts</b> in the sidebar (or, on a game's Hunt tab, <b>More → Hunt profiles</b>, which opens them in a window of their own so the game page keeps running). Your hunts are listed on the left - active, paused and finished - and the one you pick is shown on the right with its hunting time, encounters and start date. Each hunt is one hunt, for example "Shiny Deoxys in LeafGreen", with its own timer and its own encounters. You can keep as many as you like: start a different hunt and come back to the first one later.</p>
+  <p>Click <b>Hunts</b> in the sidebar (or, on a game's Hunt tab, <b>More → Hunt profiles</b>, which opens them in a window of their own so the game page keeps running). Your hunts are listed on the left - active, paused and finished - and the one you pick is shown on the right with its hunting time, encounters and start date. Each one is a separate hunt, for example "Shiny Deoxys in LeafGreen", with its own timer and its own encounters. You can keep as many as you like: start a different hunt and come back to the first one later.</p>
   <ul>
     <li><b>New hunt</b>: give it a name, the game and the <b>target Pokémon</b> (or leave the target empty for any shiny).</li>
     <li>Each game has one <b>active</b> hunt. <b>Make active</b> on another hunt switches to it, and the first one waits, paused, with its time and encounters kept. The two versions of a game share one active hunt (Sword and Shield, Brilliant Diamond and Shining Pearl, Let's Go Pikachu and Eevee, FireRed and LeafGreen). Different games are hunted side by side, for example Sword with the encounter bot on one Switch and Brilliant Diamond with Pokémon Automation on another: each shiny finishes only its own game's hunt.</li>
@@ -1051,7 +1084,7 @@
     <div class="card"><b>Minor problems stay quiet</b><p>Problems that don't affect hunting or playing (stream overlay, shiny clips, recordings, collection tracker, backups, small background hiccups) don't pop up or make a sound. They're written to <code>issues.log</code> in the data folder. Tick <b>Show minor issues</b> to see them.</p></div>
     <div class="card"><b>Report to GitHub</b><p>If the fix didn't help, <b>Report to GitHub</b> opens a filled-in bug report for ShinyForge in your browser. It contains the problem, the diagnosis, the fix result, your version and the end of the log. Your user name, PC name, folders and IP / e-mail addresses are removed first. Nothing is sent until you press <b>Create</b> on GitHub (a free account is needed).</p></div>
     <div class="card"><b>Automatic backups</b><p>Before ShinyForge updates a spreadsheet or exports a save, it backs up the file (only if it changed). It keeps 20 save backups and 3 spreadsheet backups by default. Restore any of them from <b>Settings → Backups → See and restore backups</b>, which first backs up the current file too.</p></div>
-    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, and <a href="#alcremie">Alcremie forms</a>.</p></div>
+    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, <a href="#alcremie">Alcremie forms</a> and <a href="#antique-sinistea">Shiny Antique Sinistea</a>.</p></div>
   </div>
   <figure class="shot"><img src="Guide images/backups.webp" alt="The Backups window" width="1000" height="560" loading="lazy"><figcaption><b>Settings → Backups → See and restore backups</b>: pick a copy and <b>Restore selected</b>.</figcaption></figure>
 </section>
@@ -1061,7 +1094,7 @@
   <h2><span class="num">17</span> Tools &amp; updates</h2>
   <p><b>Tools &amp; Updates</b> lists every helper program, whether it was found, where, and <b>which version you have</b> (shown next to its name a moment after the page opens). Updates waiting are listed first, then the programs, missing ones at the top.</p>
   <figure class="shot"><img src="Guide images/tools.webp" alt="The Tools & Updates page" width="1320" height="822" loading="lazy"><figcaption><b>Tools &amp; Updates</b>: ShinyForge itself, then every program it uses, with <b>Install</b> for missing ones.</figcaption></figure>
-  <div class="callout warn"><strong>SysBot must be up to date</strong>Before a hunt or a tool starts (recording, sys-botbase, Pokémon Automation, PKHeX, wireless trades, the Checkpoint save reader), ShinyForge checks that SysBot.exe is on its latest release. If it isn't, it asks you to update first: <b>Yes</b> updates it (or, for a copy you built yourself, opens the download page to rebuild), <b>No</b> carries on this time, <b>Cancel</b> stops.</div>
+  <div class="callout warn"><strong>Still have SysBot.exe? Keep it up to date</strong>You don't need SysBot.exe any more, and without it you can skip this. If it's still on your PC, then before a hunt or a tool starts (recording, sys-botbase, Pokémon Automation, PKHeX, wireless trades, the Checkpoint save reader), ShinyForge checks that it's on its latest release. If it isn't, it asks you to update first: <b>Update now</b> updates it (for a copy you built yourself, <b>Open the download page</b> takes you to the new source to rebuild), <b>Continue without updating</b> carries on this time, <b>Cancel</b> stops.</div>
   <ul>
     <li><b>Install all updates</b> installs every update ShinyForge can install itself, one after the other, and then lists what happened to each. Updates that need you (such as a SysBot you built yourself) are listed instead.</li>
     <li><b>Install</b> or <b>Install all missing</b> downloads programs from their official sources where that's allowed. PKHeX is only offered on Project Pokémon's site, so that page opens for you instead.</li>
@@ -1084,7 +1117,7 @@
   <ul>
     <li>When ShinyForge starts, it checks the <a href="https://github.com/Domsanna/ShinyForge/releases">ShinyForge GitHub page</a> for a newer release. If there is one, a window shows <b>what's new</b> with these options:
       <ul>
-        <li><b>Download and install</b>: downloads the new program files (about 125 MB). ShinyForge closes, the new files replace the old ones, and it starts again. This works the same for installed and portable copies. Your settings, DexTracker, achievements, spreadsheets, Checkpoint copies, Backup Tools and the hunter's <code>config.yaml</code> are kept.</li>
+        <li><b>Download and install</b>: downloads the new program files (about 130 MB). ShinyForge closes, the new files replace the old ones, and it starts again. This works the same for installed and portable copies. Your settings, DexTracker, achievements, spreadsheets, Checkpoint copies, Backup Tools and the hunter's <code>config.yaml</code> are kept.</li>
         <li><b>View on GitHub</b>: opens the release page.</li>
         <li><b>Skip this version</b> or <b>Later</b>.</li>
       </ul></li>
@@ -1239,6 +1272,10 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>The same Pokémon keeps appearing</td><td>The soft reset isn't registering. The same-Pokémon guard fixes this automatically. If it keeps happening, close other programs that use sys-botbase, then restart the Switch.</td></tr>
     <tr><td>Egg boxes: "The game never had an egg ready"</td><td>Check that both parents are in the Route 5 Nursery and that the cheat is on. If it is, the code in your cheat file is probably wrong for your game: walk ten steps and talk to the Nursery person yourself to be sure. For Sword 1.3.2 (<code>A3B75BCD3311385A.txt</code>) the lines are <code>04000000 01401594 D503201F</code> and <code>04000000 014016E4 D503201F</code> for on, <code>04000000 01401594 7102D53F</code> and <code>04000000 014016E4 540000C2</code> for off. For Shield 1.3.2 (<code>A16802625E7826BF.txt</code>) the addresses are <code>014015C4</code> and <code>01401714</code>, with the same values. Restart the game after changing the file.</td></tr>
     <tr><td>Egg boxes: "No egg came in for a while"</td><td>Check that the cheat is on, that both parents are in the Nursery, that you face the person who gives the eggs, and that <b>Send to Boxes</b> is Automatic. If presses get lost, lower <b>Presses Per Second</b> in Bot settings.</td></tr>
+    <tr><td>Shiny Antique Sinistea: "The Switch's clock couldn't be changed" or "The den doesn't change when the day does"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time, and connect the Switch to the internet.</td></tr>
+    <tr><td>Shiny Antique Sinistea: "The den stopped following the days, though the Switch's clock works"</td><td>Open and close the game's menu, stand in front of the den and press <b>Start</b>. Right after a Wishing Piece, the game can take a while to count the days. The bot waits up to about a minute and a half for that.</td></tr>
+    <tr><td>Shiny Antique Sinistea: "The game was saved by something else than the bot"</td><td>Turn <b>Autosave</b> off in the game's options, then press <b>Start</b>.</td></tr>
+    <tr><td>Shiny Antique Sinistea: "The raid couldn't be won and caught in 10 tries"</td><td>The shiny raid is saved in front of you. Put a stronger Pokémon first in your party, or catch it yourself, then press <b>Start</b>.</td></tr>
     <tr><td>Alcremie forms: "The Switch's clock couldn't be changed"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time. It also needs sys-botbase 3 or newer. Or set <b>Time Of Day</b> to Wait for real time in Bot settings.</td></tr>
     <tr><td>Alcremie forms: "The Milcery became ... instead of ..."</td><td>Close the game without saving: the Milcery is back. Check that your PC and your Switch are in the same time zone, then press <b>Start</b>.</td></tr>
     <tr><td>Alcremie forms (ESP32 board): "The Switch sets its clock over the internet"</td><td>Turn <b>Synchronize Clock via Internet</b> off in System Settings &rarr; System &rarr; Date and Time, go back to the game and press <b>Start</b>. Turn it on again when the forms are finished.</td></tr>

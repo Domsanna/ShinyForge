@@ -50,6 +50,9 @@ public static class EncounterBotService
             new(PokeRoutineType.SWSH_AlcremieBoard, "Alcremie forms (ESP32 board)",
                 "The same for a Switch that isn't hacked: an ESP32-S3 board presses the buttons and the bot reads your capture card's picture. It finds the Milcery in your boxes, " +
                 "gives them the sweets from your Bag, changes the time in System Settings and spins. The game and the Switch must be in English."),
+            new(PokeRoutineType.SWSH_AntiqueDen, "Shiny Antique Sinistea (raid den)",
+                "NOT PROVEN on a real Switch yet - back up your save and watch the first run. Reads a Crown Tundra den, skips the days to its next shiny raid with the Switch's clock over WiFi, rolls until that raid is an Antique Sinistea, and catches it. " +
+                "Stand in front of the den at the Old Cemetery, Giant's Bed or Ballimere Lake that the guide shows. It stops after two, or as many as you set."),
         },
         BotKind.SysBotBDSP => new EncounterRoutine[]
         {
@@ -65,8 +68,8 @@ public static class EncounterBotService
         "saves the game and stops. It hatches and releases nothing.";
 
     public static bool IsEggBot(PokeRoutineType type) => type is PokeRoutineType.SWSH_EggBot or PokeRoutineType.BDSP_EggBot;
-    /// <summary>ShinyForge's own bots that read and sort the boxes (not Sys-EncounterBot's): they only know one update of the game.</summary>
-    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type == PokeRoutineType.SWSH_AlcremieBot || IsBoardBot(type);
+    /// <summary>ShinyForge's own bots (not Sys-EncounterBot's): they only know one update of the game.</summary>
+    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type is PokeRoutineType.SWSH_AlcremieBot or PokeRoutineType.SWSH_AntiqueDen || IsBoardBot(type);
     /// <summary>Runs without sys-botbase: a controller board and a capture card.</summary>
     public static bool IsBoardBot(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBoard;
     public static EggBoxSettings EggSettings(PokeRoutineType type) => type == PokeRoutineType.BDSP_EggBot ? Config.BDSP_Eggs : Config.SWSH_Eggs;
@@ -189,6 +192,7 @@ public static class EncounterBotService
             PokeRoutineType.LGPE_OverworldScan => new BotOverworld7B(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_EggBot => new EggBoxBotSWSH(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_AlcremieBot => new EggBoxBotSWSH(state, new PokeBotHub<PK8>(c), evolve: true),
+            PokeRoutineType.SWSH_AntiqueDen => new AntiqueDenBot(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.BDSP_EggBot => new EggBoxBotBDSP(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.BDSP_RNG => new BDSPBotRNG(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_OverworldScan => new BotOverworld(state, new PokeBotHub<PK8>(c)),
@@ -226,6 +230,7 @@ public static class EncounterBotService
                                                 c.SWSH_Alcremie.Milcery switch { MilceryChoice.Shiny_only => ", shiny Milcery", MilceryChoice.Plain_only => ", plain Milcery", _ => ", any Milcery" },
             PokeRoutineType.SWSH_AlcremieBoard => "Alcremie forms (ESP32 board): " + (c.SWSH_AlcremieBoard.HowManyForms is > 0 and < 63 and var f ? $"the first {f}" : "all 63") +
                                                   (c.SWSH_AlcremieBoard.StartWithForm > 0 ? $", from form {c.SWSH_AlcremieBoard.StartWithForm}" : ""),
+            PokeRoutineType.SWSH_AntiqueDen => $"Shiny Antique Sinistea: {Math.Max(1, c.SWSH_AntiqueDen.HowMany)}, den at {AntiqueDens.Name(c.SWSH_AntiqueDen.Den)}",
             _ when IsEggBot(type) => "Egg boxes: " + (EggSettings(type).MaxEggs is > 0 and var n ? $"{n} eggs" : "until every box is full"),
             _ => type.ToString(),
         };
@@ -383,7 +388,12 @@ public static class EncounterBotService
     private static bool IsConnectionLoss(Exception e) => e is IOException or System.Net.Sockets.SocketException;
 
     /// <summary>Why the egg box program can't run in the open game (it releases Pokémon, so the memory layout must be the known one), or null.</summary>
-    private static string Own(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBot ? "Alcremie bot" : "egg box program";
+    private static string Own(PokeRoutineType type) => type switch
+    {
+        PokeRoutineType.SWSH_AlcremieBot => "Alcremie bot",
+        PokeRoutineType.SWSH_AntiqueDen => "Antique Sinistea bot",
+        _ => "egg box program",
+    };
 
     private static string? EggProblem(Game game, SysBotSession s)
     {
@@ -433,7 +443,7 @@ public static class EncounterBotService
             if (AppSettings.Current.NotifyShiny)
                 NotifyService.Send($"✨ Kept a shiny {name} (encounter bot)",
                     $"Pokémon {game.Title}: {(IsEggBot(type) ? "Egg boxes hatched" : Describe(type) + " caught")} a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
-                    (IsEggBot(type) ? ". It's in your party, and collecting goes on." : " and goes on hunting the legendary."), important: true);
+                    (IsEggBot(type) ? ". It's in your party, and collecting goes on." : type == PokeRoutineType.SWSH_AntiqueDen ? " and goes on with the next one." : " and goes on hunting the legendary."), important: true);
             Kept?.Invoke(game, pk);
         };
         return (conn, bot);

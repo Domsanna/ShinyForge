@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ShinyForge.Core;
+using ShinyForge.Services;
 
 namespace ShinyForge.UI;
 
@@ -27,6 +28,17 @@ public static class Screenshots
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "turbo")
             {
                 await TurboShots(main, dir, log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=report: the window that shows an error report before it's sent, with a made-up error (sends nothing)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "report")
+            {
+                var item = new HealthItem("HOME Box Sorter", HealthState.Error, "The cursor didn't reach row 2, column 3", DateTime.Now,
+                                          "The cursor didn't reach row 2, column 3\n\nRun log (last lines):\nReading box 1...");
+                var (title, body) = ErrorDoctor.PrepareReport(item, ErrorDoctor.Diagnose(item), null);
+                await Window(new ReportReviewWindow(title, body), Path.Combine(dir, "6_report.png"), log);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;
@@ -74,6 +86,28 @@ public static class Screenshots
                 page.SelectTab(2);
                 await Settle(2000);
                 await Snap(main, Path.Combine(dir, "3_openhome_collection.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=antique: the Shiny Antique Sinistea bot on the Hunt tab, its settings and the question before it starts (portable copies only; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "antique" && AppPaths.IsPortable)
+            {
+                var game = GameCatalog.Get("sw_shield");
+                AppSettings.Current.For(game.Id).EncounterRoutine = nameof(EncounterBot.PokeRoutineType.SWSH_AntiqueDen);
+                var page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                await Settle(2500);
+                await Snap(main, Path.Combine(dir, "3_antique.png"), log);
+                await Window(new EncounterBotSettingsWindow(game, EncounterBot.PokeRoutineType.SWSH_AntiqueDen), Path.Combine(dir, "6_antique_settings.png"), log);
+                var question = page.ConfirmAntiqueDen();
+                await Settle(1200);
+                if (main.OwnedWindows.LastOrDefault() is { } asked)
+                {
+                    await Snap(asked, Path.Combine(dir, "6_antique_question.png"), log);
+                    asked.Close();
+                }
+                log.Add("closing the question starts the bot: " + await question);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;

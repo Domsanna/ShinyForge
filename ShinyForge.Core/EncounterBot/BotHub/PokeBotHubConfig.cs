@@ -61,6 +61,10 @@ namespace ShinyForge.EncounterBot
 
         [Category(Bots)]
         [TypeConverter(typeof(ExpandableObjectConverter))]
+        public AntiqueDenSettings SWSH_AntiqueDen { get; set; } = new();
+
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
         public EggBoxSettings BDSP_Eggs { get; set; } = new();
 
 

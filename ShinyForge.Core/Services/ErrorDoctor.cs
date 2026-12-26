@@ -376,23 +376,40 @@ public static class ErrorDoctor
         return $"{AppInfo.RepoUrl}/issues/new?title={Uri.EscapeDataString(ReportTitle(item))}&body={Uri.EscapeDataString(Shorten(ReportBody(item, d, fixResult, Shorten(userNote ?? "", 400), 0), 4000))}";
     }
 
-    /// <summary>
-    /// Sends a report to GitHub: filed directly with the GitHub CLI (gh) when it's installed and signed in, else GitHub's
-    /// "new issue" page opens in the browser, filled in, for the user to press Create. Returns the issue's address (Filed) or
-    /// that the page was opened (not Filed). The report has personal details removed (<see cref="Sanitize"/>).
-    /// </summary>
-    public static (bool Filed, string Url) SendReport(HealthItem i, Diagnosis d, string? fixResult, string? userNote = null)
+    /// <summary>The report's title and text (personal details removed, see <see cref="Sanitize"/>), for the user to read and change
+    /// before <see cref="SendReport"/>.</summary>
+    public static (string Title, string Body) PrepareReport(HealthItem i, Diagnosis d, string? fixResult) =>
+        (ReportTitle(i), ReportBody(i, d, fixResult, logLines: 10));
+
+    /// <summary>A link to GitHub's "new issue" form with this text; the end is cut when the link would be too long for GitHub.</summary>
+    public static string ReportUrl(string title, string body)
     {
-        var title = ReportTitle(i);
-        var body = ReportBody(i, d, fixResult, userNote, logLines: 10);
+        string Url(string text) => $"{AppInfo.RepoUrl}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(text)}";
+        var url = Url(body);
+        for (var length = body.Length; url.Length > 7500 && length > 200;)
+        {
+            length = length * 9 / 10;
+            url = Url(Shorten(body, length));
+        }
+        return url;
+    }
+
+    /// <summary>
+    /// Sends a report the user has read, exactly as given: filed directly with the GitHub CLI (gh) when it's installed and
+    /// signed in, else GitHub's "new issue" page opens in the browser, filled in, for the user to press Create. Returns the
+    /// issue's address (Filed) or that the page was opened (not Filed). Issues are public, so never call this with text the
+    /// user hasn't been shown (PRIVACY.md promises it).
+    /// </summary>
+    public static (bool Filed, string Url) SendReport(string title, string body)
+    {
         if (TryFileWithGitHubCli(title, body) is { } issue)
         {
             AppPaths.Log($"[report] filed on GitHub: {issue}");
             return (true, issue);
         }
-        var url = ReportUrl(i, d, fixResult, userNote);
+        var url = ReportUrl(title, body);
         Browser.Open(url);
-        AppPaths.Log($"[report] opened GitHub's new-issue page for {i.Feature}");
+        AppPaths.Log($"[report] opened GitHub's new-issue page: {title}");
         return (false, url);
     }
 

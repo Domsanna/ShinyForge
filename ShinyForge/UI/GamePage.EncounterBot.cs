@@ -90,6 +90,7 @@ public sealed partial class GamePage
             var routine = Routine();
             if (EncounterBotService.IsEggBot(routine) && !await ConfirmEggBoxes(routine)) return;
             if (routine == PokeRoutineType.SWSH_AlcremieBot && !await ConfirmAlcremie()) return;
+            if (routine == PokeRoutineType.SWSH_AntiqueDen && !await ConfirmAntiqueDen()) return;
             Say("Connecting to the Switch...");
             await StartBot(routine);
         }
@@ -163,7 +164,27 @@ public sealed partial class GamePage
             "Alcremie forms", Dialogs.Cancel, go) == go;
     }
 
-    /// <summary>The same for the bot on the controller board. False = don't start.</summary>
+    /// <summary>What must be ready before the days are skipped. False = don't start.</summary>
+    internal async Task<bool> ConfirmAntiqueDen()
+    {
+        const string go = "Start";
+        var c = EncounterBotService.Config.SWSH_AntiqueDen;
+        var n = Math.Max(1, c.HowMany);
+        return await Dialogs.Show(this,
+            "This bot is NOT PROVEN yet: it has never caught a Sinistea on a real Switch, only in a simulator. Watch the first run.\n\n" +
+            $"The bot catches {(n == 1 ? "one shiny Antique Sinistea" : $"{n} shiny Antique Sinistea, one after the other")}. It saves the game several times and skips thousands of days, so back up your save first (JKSV on the Switch does that).\n\n" +
+            "Before you press Start:\n" +
+            $"•  You stand right in front of the den at {AntiqueDens.Name(c.Den)}, off your bike. Another one of the three dens? Pick it in Bot settings. The guide shows where they are.\n" +
+            "•  In the game's options, Autosave is OFF and Text Speed is Fast.\n" +
+            "•  On the Switch, Synchronize Clock via Internet is ON (System Settings > System > Date and Time). The clock is set right again at the end.\n" +
+            (c.UseWishingPieces ? $"•  You have some Wishing Pieces, {n} or more. A den without a beam gets one.\n" : "") +
+            (c.FightAndCatch ? "•  A strong Lv. 100 Pokémon is first in your party, with a strong attack as its first move. Dark, Ghost and Steel moves work, Normal and Fighting ones don't.\n" +
+                               "•  You have plenty of good Poké Balls, and a free slot in your boxes.\n" : "") +
+            "\nLeave the Switch alone while the bot runs.",
+            "Shiny Antique Sinistea", Dialogs.Cancel, go) == go;
+    }
+
+    /// <summary>The same as for the Alcremie forms, for the bot on the controller board. False = don't start.</summary>
     private async Task<bool> ConfirmAlcremieBoard()
     {
         const string go = "Start";

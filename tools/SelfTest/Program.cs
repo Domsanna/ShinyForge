@@ -31,6 +31,7 @@ if (tests.Contains("turbo")) TurboTest.Run(Check);
 if (args is ["swsheyes", var pictures]) return AlcremieEyes.Print(pictures);
 if (args is ["swshboard", var boardIp, var boardStep]) return AlcremieEyes.Live(boardIp, boardStep);
 if (tests.Contains("eggs")) EggTest.Run(Check);
+if (tests.Contains("dens")) AntiqueDenTest.Run(Check);
 if (tests.Contains("alcremieboard")) EggTest.RunBoard(Check);
 // EGG_IP=<Switch>: only reads the open game (party, boxes, overworld) the way the egg box program does; presses nothing
 if (tests.Contains("eggread")) await EggTest.Read(Check);
@@ -3579,6 +3580,10 @@ if (tests.Contains("health"))
               && decoded.Contains("I pressed Start hunt") && decoded.Contains("latest version"), "report has the title tag, diagnosis, version, user note and fix result");
         Check(!decoded.Contains(home, StringComparison.OrdinalIgnoreCase) && !decoded.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase)
               && !decoded.Contains("192.168.0.16"), "report link has no personal details");
+        var (reportTitle, reportBody) = ErrorDoctor.PrepareReport(crash, ErrorDoctor.Diagnose(crash), null);
+        Check(reportTitle.StartsWith(ErrorDoctor.ReportTitlePrefix) && ErrorDoctor.Sanitize(reportBody) == reportBody, "the report shown before sending has no personal details");
+        Check(Uri.UnescapeDataString(ErrorDoctor.ReportUrl("title", "my own words")).EndsWith("&body=my own words"), "the browser gets the text the user approved");
+        Check(ErrorDoctor.ReportUrl("title", new string('\n', 20000)).Length <= 7500, "a long report still fits in GitHub's link");
         Check(ErrorDoctor.ReportPrompt(crash, ErrorDoctor.Diagnose(crash), null).Contains("Nothing is sent until you press"), "the user confirms before anything opens");
     }
 

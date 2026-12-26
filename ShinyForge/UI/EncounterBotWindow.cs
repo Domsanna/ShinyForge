@@ -44,6 +44,7 @@ public sealed class EncounterBotSettingsWindow : Window
             PokeRoutineType.BDSP_RNG => c.BDSP_RNG,
             PokeRoutineType.SWSH_AlcremieBot => c.SWSH_Alcremie,
             PokeRoutineType.SWSH_AlcremieBoard => c.SWSH_AlcremieBoard,
+            PokeRoutineType.SWSH_AntiqueDen => c.SWSH_AntiqueDen,
             _ when eggs => EncounterBotService.EggSettings(routine),
             _ => null,
         };

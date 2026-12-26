@@ -17,5 +17,7 @@
         SWSH_AlcremieBot = 9,
         /// <summary>The Alcremie forms bot for a Switch that isn't hacked: ESP32 board and capture card, no sys-botbase.</summary>
         SWSH_AlcremieBoard = 10,
+        /// <summary>Shiny Antique Sinistea from a Crown Tundra den.</summary>
+        SWSH_AntiqueDen = 11,
     }
 }
