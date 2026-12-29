@@ -99,8 +99,7 @@ public static class SwitchGameLauncher
         }
 
         progress?.Invoke($"Starting Pokémon {game.Title}...");
-        bot.Tap("A", 300);
-        var started = WaitForStart(bot, ct);
+        var started = StartSelected(bot, ct);
         if (started == null) throw new IOException($"Pokémon {game.Title} didn't start - start it yourself.");
         if (!ids.Contains(started))
         {
@@ -518,27 +517,64 @@ public static class SwitchGameLauncher
     }
 
     // ------------------------------------------------------------------ starting the game
-    /// <summary>After A on a tile: the title ID once the game runs (asking which user plays if the Switch asks), or null if nothing started.</summary>
-    private static string? WaitForStart(SysBotSession bot, CancellationToken ct)
+    /// <summary>
+    /// A on the selected tile: the title ID once the game runs (asking which user plays if the Switch asks), or null if nothing
+    /// started. Nothing is sent for <see cref="EncounterBot.GameLaunch.QuietMs"/> after a press that can start the game, not even
+    /// when it's cancelled or fails (closing the connection lets go of the buttons): see <see cref="EncounterBot.GameLaunch"/> for
+    /// the crash. The capture card shows the user picker meanwhile; sys-botbase's own screenshot has to wait.
+    /// </summary>
+    private static string? StartSelected(SysBotSession bot, CancellationToken ct)
     {
-        var until = DateTime.Now.AddSeconds(25);
-        while (DateTime.Now < until)
+        var card = bot.ScreenIsCard;            // may ask for the version, so before the press
+        var picked = false;
+        var quiet = System.Diagnostics.Stopwatch.StartNew();
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            Thread.Sleep(700);
-            if (bot.TitleId() is { } id) return id;
-            if (PickUserIfAsked(bot)) until = DateTime.Now.AddSeconds(25);
+            bot.Tap("A", 300);
+            quiet.Restart();
+            var until = DateTime.Now.AddSeconds(35);
+            while (DateTime.Now < until)
+            {
+                if (quiet.ElapsedMilliseconds < EncounterBot.GameLaunch.QuietMs)
+                {
+                    // only until a user is picked: the card's next picture can still show the picker while the game starts already
+                    if (card && !picked && CaptureCard.GrabSwitch1() is { } shot && PickUserIfAsked(bot, shot))
+                    {
+                        picked = true;
+                        quiet.Restart();
+                        until = DateTime.Now.AddSeconds(35);
+                    }
+                    Thread.Sleep(250);
+                    continue;
+                }
+                ct.ThrowIfCancellationRequested();
+                if (bot.TitleId() is { } id) return id;
+                if (PickUserIfAsked(bot))
+                {
+                    quiet.Restart();
+                    until = DateTime.Now.AddSeconds(35);
+                }
+                else Thread.Sleep(2000);
+            }
+            return null;
         }
-        return null;
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            var left = EncounterBot.GameLaunch.QuietMs - (int)quiet.ElapsedMilliseconds;
+            if (left > 0) Thread.Sleep(left);
+            throw;
+        }
     }
 
     /// <summary>
     /// "Who is using the software?" on screen? Then the user chooses who plays (<see cref="ChooseUser"/>) and that user is
     /// selected (far left, then right). Detected on a screenshot - never pressed blindly. Cancelling backs out (B) and stops.
     /// </summary>
-    internal static bool PickUserIfAsked(SysBotSession bot)
+    internal static bool PickUserIfAsked(SysBotSession bot) => bot.Screenshot() is { } shot && PickUserIfAsked(bot, shot);
+
+    private static bool PickUserIfAsked(SysBotSession bot, byte[] shot)
     {
-        if (bot.Screenshot() is not { } shot || Images.DecodeScreen(shot) is not { } img ||
+        if (Images.DecodeScreen(shot) is not { } img ||
             !ConsoleFtpLauncher.IsUserPicker(img))
             return false;
         var users = CountUsers(img);

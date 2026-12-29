@@ -19,5 +19,7 @@
         SWSH_AlcremieBoard = 10,
         /// <summary>Shiny Antique Sinistea from a Crown Tundra den.</summary>
         SWSH_AntiqueDen = 11,
+        /// <summary>Picnic eggs in Scarlet / Violet, with the instant egg mod.</summary>
+        SV_EggBot = 12,
     }
 }

@@ -21,6 +21,8 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
     private long _time;
     private int _slips, _passed;
     private bool _clockWorks;
+    /// <summary>The save to go back to was made or found in this run. If it's gone then, something else saves the game meanwhile.</summary>
+    private bool _saveSeen;
 
     public AntiqueDenBot(PokeBotState cfg, PokeBotHub<PK8> hub) : base(cfg)
     {
@@ -103,8 +105,11 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
     }
 
     // ------------------------------------------------------------------ the field, saving, restarting
-    /// <summary>Closes whatever is open. Only B, and now and then A for "Stop searching?" and "Quit?".</summary>
-    private async Task ToField(CancellationToken token)
+    /// <summary>
+    /// Closes whatever is open. Only B, and now and then A for "Stop searching?" and "Quit?": seven times B gets out of every menu
+    /// before that. A battle is fought to its end when <paramref name="fight"/> is set.
+    /// </summary>
+    private async Task ToField(CancellationToken token, bool fight = false)
     {
         for (var i = 1; i <= 60; i++)
         {
@@ -112,6 +117,11 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             {
                 await EggInput.Wait(600, token).ConfigureAwait(false);
                 if (await InField(token).ConfigureAwait(false)) return;
+            }
+            if (await IsInBattle(token).ConfigureAwait(false) && fight)
+            {
+                await Battle(token).ConfigureAwait(false);
+                return;
             }
             if (await IsInBattle(token).ConfigureAwait(false)) throw new InvalidOperationException("The game is in a battle. Finish it, stand in front of the den and press Start again.");
             await _in.Press(i % 8 == 0 ? A : B, 900, token).ConfigureAwait(false);
@@ -134,33 +144,76 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
         throw new InvalidOperationException("The game couldn't be saved. Stand in front of the den and press Start again.");
     }
 
+    /// <summary>Whether a game is running, as the Switch itself says.</summary>
+    private Task<bool> Running(CancellationToken token) => GameRuns(token);
+
+    /// <summary>Waits until the player can walk, and looks often: an A that's pressed later would already do something there.</summary>
+    private async Task<bool> FieldWithin(int ms, CancellationToken token)
+    {
+        for (var i = 0; i < ms; i += 100)
+        {
+            if (await InField(token).ConfigureAwait(false)) return true;
+            await EggInput.Wait(100, token).ConfigureAwait(false);
+        }
+        return await InField(token).ConfigureAwait(false);
+    }
+
     /// <summary>Closes the game without saving and loads the last save, with the clock back at the time it was made.</summary>
     private async Task Reload(CancellationToken token)
     {
-        await _in.Press(HOME, 2000 + _c.Timings.ExtraTimeReturnHome, token).ConfigureAwait(false);
-        await _in.Press(X, 1200, token).ConfigureAwait(false);
-        await _in.Press(A, 5000 + _c.Timings.ExtraTimeCloseGame, token).ConfigureAwait(false);
+        await QuitGame(token).ConfigureAwait(false);
         SetClock(_s.SavedTime);
-        await _in.Press(A, 1200 + _c.Timings.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-        if (_c.Timings.AvoidSystemUpdate)
+        await LoadGame(token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Closes the game, and goes on only once it's closed. On a real Switch (2026-12-29) the game stayed open: X opened its menu,
+    /// and every A after that did something in the Bag. The first press after the controller connects can get lost, so that's a B
+    /// now. When X takes the player out of the overworld, HOME didn't arrive, and A isn't pressed.
+    /// </summary>
+    private async Task QuitGame(CancellationToken token)
+    {
+        for (var i = 0; i < 6; i++)
         {
-            await _in.Press(DUP, 600, token).ConfigureAwait(false);
-            await _in.Press(A, 1200 + _c.Timings.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-        }
-        await _in.Press(A, 1200 + _c.Timings.ExtraTimeCheckDLC, token).ConfigureAwait(false);
-        await _in.Press(DUP, 600, token).ConfigureAwait(false);
-        await _in.Press(A, 600, token).ConfigureAwait(false);
-        await EggInput.Wait(12_000 + _c.Timings.ExtraTimeLoadGame, token).ConfigureAwait(false);
-        for (var i = 0; i < 100; i++)
-        {
-            if (await InField(token).ConfigureAwait(false))
+            if (!await Running(token).ConfigureAwait(false)) return;
+            await ToField(token).ConfigureAwait(false);
+            await _in.Press(B, 700, token).ConfigureAwait(false);
+            await _in.Press(HOME, 2000 + _c.Timings.ExtraTimeReturnHome, token).ConfigureAwait(false);
+            var still = await InField(token).ConfigureAwait(false);     // the game is only paused, so this doesn't change on the HOME menu
+            await _in.Press(X, 1800, token).ConfigureAwait(false);
+            if (still && !await InField(token).ConfigureAwait(false))
             {
-                await ToField(token).ConfigureAwait(false);
-                return;
+                Log("The HOME button didn't work. Closing the menu and trying again.");
+                continue;
             }
             await _in.Press(A, 1000, token).ConfigureAwait(false);
+            for (var j = 0; j < 40; j++)
+            {
+                if (!await Running(token).ConfigureAwait(false))
+                {
+                    await EggInput.Wait(2500 + _c.Timings.ExtraTimeCloseGame, token).ConfigureAwait(false);
+                    return;
+                }
+                await EggInput.Wait(500, token).ConfigureAwait(false);
+            }
+            Log("The game is still open. Trying to close it again.");
         }
-        throw new InvalidOperationException("The game didn't load again. Open it, load your save and press Start again: the hunt goes on where it was.");
+        throw new InvalidOperationException("The bot couldn't close the game. Close it yourself without saving, open it, load your save and press Start again: the hunt goes on where it was.");
+    }
+
+    /// <summary>Opens the closed game and loads the save. Never A twice in a row once it runs: B closes what an A too many opened.</summary>
+    private async Task LoadGame(CancellationToken token)
+    {
+        const string help = "The game didn't load again. Open it, load your save and press Start again: the hunt goes on where it was.";
+        await OpenClosedGame(_c.Timings, token, b => _in.Press(b, 0, token)).ConfigureAwait(false);
+        var there = await FieldWithin(12_000 + _c.Timings.ExtraTimeLoadGame, token).ConfigureAwait(false);
+        for (var i = 0; i < 120 && !there; i++)
+        {
+            await _in.Press(i % 2 == 0 ? A : B, 0, token).ConfigureAwait(false);
+            there = await FieldWithin(1000, token).ConfigureAwait(false);
+        }
+        if (!there) throw new InvalidOperationException(help);
+        await ToField(token).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ days
@@ -363,10 +416,11 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             if (Den().Seed != stop) throw new InvalidOperationException("The day changed while the game was being saved. Press Start again.");
             (_s.SavedSeed, _s.SavedTime) = (stop, _time);
             _s.Save();
+            _saveSeen = true;
             _passed = 0;
             Log("Three days before the shiny raid, and saved. Now rolling for the Antique Form.");
         }
-        else if (den.Seed != _s.SavedSeed) await BackToSave(token).ConfigureAwait(false);
+        else if (den.Seed != _s.SavedSeed && !await BackToSave(token).ConfigureAwait(false)) return false;
 
         var seen = new HashSet<(int, int, int)>();
         var dark = 0;
@@ -375,7 +429,7 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             if (!await SkipTo(_s.Target, AntiqueDens.Locked, token).ConfigureAwait(false))
             {
                 Passed("Going back to the save.");
-                await BackToSave(token).ConfigureAwait(false);
+                if (!await BackToSave(token).ConfigureAwait(false)) return false;
                 continue;
             }
             _passed = 0;
@@ -390,6 +444,7 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
                 _s.Before = (await Antiques(token).ConfigureAwait(false)).Select(EggSession.Key).ToHashSet();
                 (_s.SavedSeed, _s.SavedTime, _s.InRaid) = (den.Seed, _time, true);
                 _s.Save();
+                _saveSeen = true;
                 return true;
             }
             dark = den.Active ? 0 : dark + 1;
@@ -397,7 +452,7 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             Log($"Raid {n}: " + (den.Active ? $"{den.Stars + 1} stars, {(den.Rare ? "purple beam" : "normal beam")}, not Antique." : "the den has no beam."));
             if (n == 8 && seen.Count == 1 && dark == 0)
                 throw new InvalidOperationException("The game makes the same raid every time, so rolling for the Antique Form doesn't work here. Please report this with the log.");
-            await BackToSave(token).ConfigureAwait(false);
+            if (!await BackToSave(token).ConfigureAwait(false)) return false;
             if (dark < 12) continue;
             // the den stays dark: a new beam means a new seed, so a new shiny day has to be found
             if (await ThrowWishingPiece(token).ConfigureAwait(false)) return false;
@@ -405,36 +460,62 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
         }
     }
 
-    private async Task BackToSave(CancellationToken token)
+    /// <summary>Restarts from the bot's save. False = the save is from an earlier run and isn't there any more: the hunt starts over from here.</summary>
+    private async Task<bool> BackToSave(CancellationToken token)
     {
         await Reload(token).ConfigureAwait(false);
-        if (Den().Seed == _s.SavedSeed) return;
+        if (Den().Seed == _s.SavedSeed) return _saveSeen = true;
         // once can be bad luck; twice means that the save isn't the bot's
         Log("The save isn't where the bot saved. Trying once more.");
-        if (++_slips < 2) { await Reload(token).ConfigureAwait(false); if (Den().Seed == _s.SavedSeed) return; }
+        if (++_slips < 2) { await Reload(token).ConfigureAwait(false); if (Den().Seed == _s.SavedSeed) return _saveSeen = true; }
+        if (!_saveSeen)
+        {
+            await StartOver(token).ConfigureAwait(false);
+            return false;
+        }
         _s.Forget();
         _s.Save();
         throw new InvalidOperationException("The game was saved by something else than the bot. Turn Autosave off in the game's options, then press Start again.");
     }
 
+    /// <summary>Another bot or the player saved since the last run (2026-12-29: the egg bot). That raid is gone, so the next one is looked for.</summary>
+    private async Task StartOver(CancellationToken token)
+    {
+        Log("The raid from the last run isn't in your save any more: the game was saved since. Looking for the next shiny raid.");
+        _s.Forget();
+        _s.Save();
+        _slips = 0;
+        await ToField(token).ConfigureAwait(false);
+        await CheckPlace(token).ConfigureAwait(false);
+    }
+
     // ------------------------------------------------------------------ the raid
-    /// <summary>Fights the saved raid until the Pokémon is caught. A lost raid or a failed catch starts over from the save.</summary>
+    /// <summary>
+    /// Fights the saved raid until the Pokémon is caught. A lost raid or a failed catch starts over from the save. Also returns
+    /// when the raid is from an earlier run and isn't in the save any more.
+    /// </summary>
     private async Task FinishRaid(CancellationToken token)
     {
         for (var attempt = 0; ; attempt++)
         {
-            if (await IsInBattle(token).ConfigureAwait(false) || !await InField(token).ConfigureAwait(false))
-                await Battle(token).ConfigureAwait(false);          // the connection dropped or the bot was stopped in the raid
+            // the connection dropped or the bot was stopped in the raid, or a menu is open
+            await ToField(token, fight: true).ConfigureAwait(false);
             if (await CountCatch(token).ConfigureAwait(false)) return;
             var den = Den();
             var ready = den.Active && den.Seed == _s.SavedSeed && AntiqueDens.Antique(den) != Species.None;
             if (!ready)
             {
                 Log("Not caught. Going back to the save in front of the raid.");
-                await BackToSave(token).ConfigureAwait(false);
+                var earlier = !_saveSeen;
+                if (!await BackToSave(token).ConfigureAwait(false)) return;
                 den = Den();
                 if (!den.Active || AntiqueDens.Antique(den) == Species.None)
                 {
+                    if (earlier)
+                    {
+                        await StartOver(token).ConfigureAwait(false);
+                        return;
+                    }
                     _s.Forget();
                     _s.Save();
                     throw new InvalidOperationException("The shiny raid isn't in the save any more. Turn Autosave off in the game's options, then press Start again.");
@@ -453,7 +534,8 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
     private async Task<bool> EnterRaid(bool invite, CancellationToken token)
     {
         await ToField(token).ConfigureAwait(false);
-        await _in.Press(A, 4500, token).ConfigureAwait(false);
+        for (var i = 0; i < 3 && await InField(token).ConfigureAwait(false); i++) await _in.Press(A, 4500, token).ConfigureAwait(false);
+        if (await InField(token).ConfigureAwait(false)) return false;
         if (invite)
         {
             await _in.Press(A, 6000, token).ConfigureAwait(false);
@@ -470,14 +552,19 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
     }
 
     /// <summary>
-    /// A attacks with the first move, catches and picks the ball; when a battle drags on, another move is used. Afterwards B, as
-    /// soon as the Pokémon is there: A in front of the empty den would throw in a Wishing Piece.
+    /// All four moves are used in turn: when the battle asks for a choice, the next one is picked (<see cref="ChooseMove"/>). Else A
+    /// goes on, catches and picks the ball. When the choice is never seen, another move is tried every two minutes (blind, so a press down can hit "Pokémon" there). Afterwards B, as
+    /// soon as the Pokémon is there: A in front of the empty den would throw in a Wishing Piece. When nothing happens for long after
+    /// the fight, mostly B too: an A too many can have opened the den or a menu.
     /// </summary>
     private async Task Battle(CancellationToken token)
     {
         var (all, move, said) = (Stopwatch.StartNew(), Stopwatch.StartNew(), Stopwatch.StartNew());
+        var after = Stopwatch.StartNew();
         var (over, caught) = (0, false);
         var limit = TimeSpan.FromMinutes(25 * Math.Max(EggInput.Speed, 0.05));
+        (_picture, _wasReady, _menuSeen) = (true, true, false);
+        var pressed = Stopwatch.StartNew();
         while (all.Elapsed < limit)
         {
             if (await InField(token).ConfigureAwait(false))
@@ -488,21 +575,104 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             }
             var fighting = await IsInBattle(token).ConfigureAwait(false);
             over = fighting ? 0 : over + 1;
+            if (fighting) after.Restart();
             if (over > 0 && !caught)
                 caught = (await _boxes.ReadParty(token).ConfigureAwait(false)).Any(IsNew) ||
                          await _boxes.CurrentBox(token).ConfigureAwait(false) is { } box && (await _boxes.ReadBox(box, token).ConfigureAwait(false)).Any(p => p != null && IsNew(p));
             if (said.Elapsed.TotalMinutes > 1) { Log(fighting ? "The raid is still going on." : "Waiting for the raid to end."); said.Restart(); }
+            if (fighting && await MenuOpen(token).ConfigureAwait(false) is { } entry)
+            {
+                if (await ChooseMove(entry, token).ConfigureAwait(false)) move.Restart();
+                continue;
+            }
             if (fighting && move.Elapsed.TotalSeconds > 120 * EggInput.Speed)
             {
                 await _in.Press(B, 150, token, 8).ConfigureAwait(false);
-                await _in.Press(A, 900, token).ConfigureAwait(false);
-                await _in.Press(DDOWN, 400, token).ConfigureAwait(false);
+                await _in.Press(A, 500, token).ConfigureAwait(false);
+                await Down(RaidMenu.Steps(_choice++), token).ConfigureAwait(false);
                 move.Restart();
             }
-            await _in.Press(caught ? B : A, 450, token).ConfigureAwait(false);
+            else if (fighting && (_picture || _menuSeen) && pressed.Elapsed.TotalMilliseconds < 5000 * EggInput.Speed)
+            {
+                // an A just as the menu opens picks the same move again, so not too often
+                await EggInput.Wait(200, token).ConfigureAwait(false);
+                continue;
+            }
+            var back = caught || after.Elapsed.TotalSeconds > 45 * EggInput.Speed && over % 8 != 0;
+            if (!back && await InField(token).ConfigureAwait(false)) continue;
+            pressed.Restart();
+            await _in.Press(back ? B : A, fighting && (_picture || _menuSeen) ? 100 : 450, token).ConfigureAwait(false);
         }
         throw new InvalidOperationException("The raid didn't end within 25 minutes. The shiny raid is saved: finish it or restart the game, then press Start again.");
     }
+
+    /// <summary>The Switch's screen from the capture card, if there is one (the self test has its own).</summary>
+    internal Func<byte[]?> Picture { get; set; } = CaptureCard.GrabSwitch1;
+    private static readonly byte[] MenuReady = { 0, 0, 0, 255 };
+    private bool _picture, _wasReady, _menuSeen;
+    private int _choice;
+
+    /// <summary>
+    /// The entry selected in Fight / Pokémon / Bag / Run while the battle waits for a choice, else null. From the capture card's
+    /// picture. Without a card from the game's memory, where only the moment it opens counts: this place is known from wild battles,
+    /// and if it said "open" all through a raid, a press down could hit "Don't catch".
+    /// </summary>
+    private async Task<int?> MenuOpen(CancellationToken token)
+    {
+        if (_picture)
+        {
+            var jpg = await Task.Run(Picture, token).ConfigureAwait(false);
+            if (jpg != null)
+            {
+                var entry = Images.DecodeScreen(jpg) is { } img ? RaidMenu.Selected(img) : null;
+                _menuSeen |= entry != null;
+                return entry;
+            }
+            _picture = false;       // for this battle
+        }
+        var ready = await MenuInMemory(token).ConfigureAwait(false);
+        var opened = ready && !_wasReady;
+        _wasReady = ready;
+        if (!opened) return null;
+        _menuSeen = true;
+        return 0;
+    }
+
+    private async Task<bool> MenuInMemory(CancellationToken token)
+    {
+        for (var i = 0; i < 2; i++)     // it flickers
+        {
+            if (i > 0) await EggInput.Wait(100, token).ConfigureAwait(false);
+            if (!(await Connection.ReadBytesAsync(PokeDataOffsets.BattleMenuOffset, 4, token).ConfigureAwait(false)).SequenceEqual(MenuReady)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Fight, then the next of the four moves. A move that can't be used (disabled, no PP) brings the menu back at once, and the next
+    /// one is tried. False when Fight didn't open.
+    /// </summary>
+    private async Task<bool> ChooseMove(int entry, CancellationToken token)
+    {
+        if (entry > 0)
+        {
+            await _in.Press(DUP, 250, token, entry).ConfigureAwait(false);
+            return false;
+        }
+        await _in.Press(A, 700, token).ConfigureAwait(false);
+        // still the menu: that A got lost, and a press down would go to Pokémon or the Bag
+        for (var i = 0; _picture ? await MenuOpen(token).ConfigureAwait(false) != null : await MenuInMemory(token).ConfigureAwait(false); i++)
+        {
+            if (i == 5) { _wasReady = false; return false; }
+            await EggInput.Wait(200, token).ConfigureAwait(false);
+        }
+        await Down(RaidMenu.Steps(_choice++), token).ConfigureAwait(false);
+        await _in.Press(A, 1500, token).ConfigureAwait(false);
+        _wasReady = false;
+        return true;
+    }
+
+    private Task Down(int steps, CancellationToken token) => _in.Press(steps < 0 ? DUP : DDOWN, 250, token, Math.Abs(steps));
 
     private bool IsNew(PKM pk) => pk.IsShiny && AntiqueDens.IsAntique(pk) && !_s.Before.Contains(EggSession.Key(pk));
 

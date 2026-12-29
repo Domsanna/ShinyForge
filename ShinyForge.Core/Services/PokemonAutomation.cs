@@ -66,6 +66,24 @@ public static class PokemonAutomation
     }
 
     /// <summary>
+    /// The newest controller firmware for this chip in Pokémon Automation's own Firmware folder. The number in the file's name
+    /// ("PABotBase2-ESP32-S3-2026102500.bin") is the version the board reports.
+    /// </summary>
+    public static (string Version, string File)? NewestFirmware(string chip, string? launcher)
+    {
+        if (chip.Length == 0 || launcher == null) return null;
+        try
+        {
+            return Directory.EnumerateFiles(Path.Combine(Path.GetDirectoryName(launcher)!, "Firmware"))
+                .Select(f => (File: f, M: System.Text.RegularExpressions.Regex.Match(Path.GetFileName(f), @"^PABotBase2-(.+)-(\d{10})\.(bin|uf2)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Where(x => x.M.Success && x.M.Groups[1].Value.Equals(chip, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.M.Groups[2].Value, StringComparer.Ordinal)
+                .Select(x => ((string, string)?)(x.M.Groups[2].Value, x.File)).FirstOrDefault();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
     /// A file next to its launcher that says "keep this copy": a self-built or patched Pokémon Automation that the official
     /// release would undo. Then ShinyForge doesn't offer its update.
     /// </summary>

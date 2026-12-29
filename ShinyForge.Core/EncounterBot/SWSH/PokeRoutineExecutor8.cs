@@ -172,29 +172,13 @@ namespace ShinyForge.EncounterBot
         public async Task StartGame(PokeBotHubConfig config, CancellationToken token)
         {
             var timing = config.Timings;
-            // Open game.
-            await Click(A, 1_000 + timing.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-            // Menus here can go in the order: Update Prompt -> Profile -> DLC check -> Unable to use DLC.
-            //  The user can optionally turn on the setting if they know of a breaking system update incoming.
-            if (timing.AvoidSystemUpdate)
-            {
-                await Click(DUP, 0_600, token).ConfigureAwait(false);
-                await Click(A, 1_000 + timing.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-            }
-
-            await Click(A, 1_000 + timing.ExtraTimeCheckDLC, token).ConfigureAwait(false);
-            // If they have DLC on the system and can't use it, requires an UP + A to start the game.
-            // Should be harmless otherwise since they'll be in loading screen.
-            await Click(DUP, 0_600, token).ConfigureAwait(false);
-            await Click(A, 0_600, token).ConfigureAwait(false);
-
             Log("Restarting the game!");
+            await OpenClosedGame(timing, token).ConfigureAwait(false);
 
-            // Switch Logo lag, skip cutscene, game load screen
-            await Task.Delay(10_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
+            // Switch Logo lag, skip cutscene, game load screen (the quiet time while it started counts too)
+            await EggInput.Wait(2_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
-            for (int i = 0; i < 4; i++)
-                await Click(A, 1_000, token).ConfigureAwait(false);
+            await PressThroughTitle(timing, 4, 2_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
             var timer = 60_000;
             while (!await IsOnOverworld(config, token).ConfigureAwait(false) && !await IsInBattle(token).ConfigureAwait(false))
@@ -207,7 +191,13 @@ namespace ShinyForge.EncounterBot
                 {
                     Log("Still not in the game, initiating rescue protocol!");
                     while (!await IsOnOverworld(config, token).ConfigureAwait(false) && !await IsInBattle(token).ConfigureAwait(false))
-                        await Click(A, 6_000, token).ConfigureAwait(false);
+                    {
+                        // an A on the HOME menu starts the game, so that has to stay quiet as well
+                        if (await GameRuns(token).ConfigureAwait(false))
+                            await Click(A, 6_000, token).ConfigureAwait(false);
+                        else
+                            await OpenClosedGame(timing, token).ConfigureAwait(false);
+                    }
                     break;
                 }
             }

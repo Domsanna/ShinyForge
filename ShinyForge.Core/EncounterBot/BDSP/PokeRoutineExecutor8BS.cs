@@ -166,37 +166,20 @@ namespace ShinyForge.EncounterBot
         {
             var success = true;
             var timing = config.Timings;
-            // Open game.
-            await Click(A, 1_000 + timing.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-
-            // Menus here can go in the order: Update Prompt -> Profile -> DLC check -> Unable to use DLC.
-            //  The user can optionally turn on the setting if they know of a breaking system update incoming.
-            if (timing.AvoidSystemUpdate)
-            {
-                await Click(DUP, 0_600, token).ConfigureAwait(false);
-                await Click(A, 1_000 + timing.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-            }
-
-            await Click(A, 1_000 + timing.ExtraTimeCheckDLC, token).ConfigureAwait(false);
-            // If they have DLC on the system and can't use it, requires an UP + A to start the game.
-            // Should be harmless otherwise since they'll be in loading screen.
-            await Click(DUP, 0_600, token).ConfigureAwait(false);
-            await Click(A, 0_600, token).ConfigureAwait(false);
-
             Log("Restarting the game!");
+            await OpenClosedGame(timing, token).ConfigureAwait(false);
 
             if (untiloverworld)
             {
                 // Switch Logo lag, skip cutscene, game load screen
-                await Task.Delay(22_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
+                await EggInput.Wait(14_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
-                for (int i = 0; i < 10; i++)
-                    await Click(A, 1_000, token).ConfigureAwait(false);
+                await PressThroughTitle(timing, 10, 14_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
                 var timer = 60_000;
                 while (!await IsSceneID(SceneID_Field, token).ConfigureAwait(false))
                 {
-                    await Task.Delay(1_000, token).ConfigureAwait(false);
+                    await EggInput.Wait(1_000, token).ConfigureAwait(false);
                     timer -= 1_000;
                     // We haven't made it back to overworld after a minute, so press A every 6 seconds hoping to restart the game.
                     // Don't risk it if hub is set to avoid updates.
@@ -209,19 +192,28 @@ namespace ShinyForge.EncounterBot
                         {
                             //Click A until overworld
                             while (!await IsSceneID(SceneID_Field, token).ConfigureAwait(false))
-                                await Click(A, 6_000, token).ConfigureAwait(false);
+                                await RescuePress(timing, token).ConfigureAwait(false);
                         }
                         break;
                     }
                 }
 
-                await Task.Delay(5_000 + timing.ExtraTimeLoadOverworld, token).ConfigureAwait(false);
+                await EggInput.Wait(5_000 + timing.ExtraTimeLoadOverworld, token).ConfigureAwait(false);
                 Log("Back in the overworld!");
             }
             else
-                await Task.Delay(2_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
+                await EggInput.Wait(Math.Max(0, timing.ExtraTimeLoadGame - 5_000), token).ConfigureAwait(false);     // the quiet time was most of it
 
             return success;
+        }
+
+        /// <summary>An A to get further. On the HOME menu it starts the game, so that has to stay quiet as well.</summary>
+        private async Task RescuePress(TimingSettings timing, CancellationToken token)
+        {
+            if (await GameRuns(token).ConfigureAwait(false))
+                await Click(A, 6_000, token).ConfigureAwait(false);
+            else
+                await OpenClosedGame(timing, token).ConfigureAwait(false);
         }
 
         public async Task<bool> ResumeStart(PokeBotHubConfig config, CancellationToken token)
@@ -230,15 +222,14 @@ namespace ShinyForge.EncounterBot
             var timing = config.Timings;
 
             // Switch Logo lag, skip cutscene, game load screen
-            await Task.Delay(17_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
+            await EggInput.Wait(17_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
-            for (int i = 0; i < 10; i++)
-                await Click(A, 1_000, token).ConfigureAwait(false);
+            await PressThroughTitle(timing, 10, 14_000 + timing.ExtraTimeLoadGame, token).ConfigureAwait(false);
 
             var timer = 60_000;
             while (!await IsSceneID(SceneID_Field, token).ConfigureAwait(false))
             {
-                await Task.Delay(1_000, token).ConfigureAwait(false);
+                await EggInput.Wait(1_000, token).ConfigureAwait(false);
                 timer -= 1_000;
                 // We haven't made it back to overworld after a minute, so press A every 6 seconds hoping to restart the game.
                 // Don't risk it if hub is set to avoid updates.
@@ -251,12 +242,12 @@ namespace ShinyForge.EncounterBot
                     {
                         //Click A until overworld
                         while (!await IsSceneID(SceneID_Field, token).ConfigureAwait(false))
-                            await Click(A, 6_000, token).ConfigureAwait(false);
+                            await RescuePress(timing, token).ConfigureAwait(false);
                     }
                     break;
                 }
             }
-            await Task.Delay(5_000 + timing.ExtraTimeLoadOverworld, token).ConfigureAwait(false);
+            await EggInput.Wait(5_000 + timing.ExtraTimeLoadOverworld, token).ConfigureAwait(false);
             Log("Back in the overworld!");
 
             return success;
@@ -270,8 +261,8 @@ namespace ShinyForge.EncounterBot
             var S3 = BitConverter.ToUInt32(state, 12);
             if (S1 == S3)
             {
+                // the first A of the start closes the message; one more here could be the one that starts the game
                 Log("Error message detected.");
-                await Click(SwitchButton.A, 1_000, token).ConfigureAwait(false);
                 await StartGame(untiloverworld, config, token).ConfigureAwait(false);
                 return true;
             }

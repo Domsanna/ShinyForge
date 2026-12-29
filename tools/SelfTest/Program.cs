@@ -31,7 +31,15 @@ if (tests.Contains("turbo")) TurboTest.Run(Check);
 if (args is ["swsheyes", var pictures]) return AlcremieEyes.Print(pictures);
 if (args is ["swshboard", var boardIp, var boardStep]) return AlcremieEyes.Live(boardIp, boardStep);
 if (tests.Contains("eggs")) EggTest.Run(Check);
+if (tests.Contains("boardfirmwarelive")) BoardFirmwareTest.Live(Check);
+if (tests.Contains("boardfirmware")) await BoardFirmwareTest.Run(Check);
+if (tests.Contains("picniceggs")) PicnicEggTest.Run(Check);
+if (args.Length > 2 && args[1] == "denslive") return await AntiqueDenLive.Run(args[2], args.Skip(3).ToArray());
 if (tests.Contains("dens")) AntiqueDenTest.Run(Check);
+if (tests.Contains("raidmoves")) AntiqueDenTest.RaidMoves(Check);
+if (tests.Contains("livetracking")) LiveTrackingTest.Run(Check);
+if (tests.Contains("opener")) AntiqueDenTest.Opener(Check);
+if (tests.Contains("swshrestart")) AntiqueDenTest.Restarts(Check);
 if (tests.Contains("alcremieboard")) EggTest.RunBoard(Check);
 // EGG_IP=<Switch>: only reads the open game (party, boxes, overworld) the way the egg box program does; presses nothing
 if (tests.Contains("eggread")) await EggTest.Read(Check);

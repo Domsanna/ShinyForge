@@ -321,7 +321,12 @@ public static class AchievementTracker
                 stamp = $"live|{owned.Total}|{owned.Mons.Count(m => m.Pk.IsShiny)}|{owned.Mons.Sum(m => m.Pk.CurrentLevel)}|{hunt.Encounters}|{hunt.Shinies}";
                 return st;
             }
-            catch (Exception e) { AppPaths.Log($"Achievements ({game.Title}): live read failed: {e.Message}"); }
+            catch (Exception e)
+            {
+                // no connection any more: the Switch may be off or restarting, so what runs there isn't known
+                if (e is IOException or System.Net.Sockets.SocketException) OpenSwitchGame.Saw(null);
+                AppPaths.Log($"Achievements ({game.Title}): live read failed: {e.Message}");
+            }
         }
         if (live3ds != null)
         {
@@ -403,12 +408,15 @@ public static class AchievementTracker
     private static bool LiveAllowed(Game game, bool force)
     {
         // never while a hunt uses sys-botbase (sys-botbase-cpp serves one connection at a time); at most every 5 minutes unless asked
-        if (HuntService.IsPythonHuntRunning() || EncounterBotService.IsRunning) return false;
+        if (HuntService.IsPythonHuntRunning()) { OpenSwitchGame.StillOpen(game); return false; }
+        if (EncounterBotService.IsRunning) return false;
+        // not asked for: only while this game is known to be open - looking could crash the Switch while a game starts
+        if (!force && !OpenSwitchGame.IsOpen(game)) return false;
         lock (LastLive)
         {
-            if (!force && LastLive.TryGetValue(game.Id, out var t) && (DateTime.Now - t).TotalMinutes < 5) return false;
+            if (!force && LastLive.TryGetValue(game.Id, out var t) && (OpenSwitchGame.Now() - t).TotalMinutes < 5) return false;
             if (!HealthMonitor.SwitchReachable(1500)) return false;
-            LastLive[game.Id] = DateTime.Now;
+            LastLive[game.Id] = OpenSwitchGame.Now();
         }
         return true;
     }

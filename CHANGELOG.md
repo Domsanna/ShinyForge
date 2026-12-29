@@ -2,6 +2,37 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.6.2
+
+### New
+- **Picnic eggs, for Scarlet/Violet.** A new bot on the Hunt tab for a modded Switch with an instant egg mod (it isn't part of ShinyForge). Start a picnic, stand in front of the basket and press Start. The bot takes the eggs out, closes the basket so it fills again, and goes on until every box is full, or until it has as many as you set in Max Eggs. It names shiny eggs with their box and slot. It hatches and releases nothing, and you save the game yourself.
+  - **Not proven on a real Switch yet: it has only run in a simulator.** Back up your save and watch the first run.
+- **ShinyForge tells you when your ESP32 board's firmware is old.** It checks when you plug the board in, and when ShinyForge starts with it plugged in. Before, it only checked while the Wireless trades window was open.
+  - The trade board (pokeldn) is compared with pokeldn's newest release, and **Update the board** installs it after asking you.
+  - The controller board (HOME Box Sorter, Turbo button, Alcremie forms) is compared with the firmware in your Pokémon Automation folder. You update that one yourself; **How to update** shows where.
+  - A board on a USB-serial socket is checked once you've used it in ShinyForge. Unknown devices are never opened, and a board that's in use is left alone.
+
+### Changed
+- **Shiny Antique Sinistea: your Pokémon uses all four of its moves in the raid.** Before, the bot pressed A, which picked the same move every turn. When Polteageist's Cursed Body disabled that move, it kept choosing it for up to two minutes. Now it picks the next move each turn, and when a move is disabled or out of PP, it goes on to another one.
+  - Give your Pokémon four attacks that work on Ghost types. The bot doesn't tell attacks from other moves, so a move like Protect costs a turn.
+  - It sees when the battle waits for a move on your capture card's picture, or in the game's memory without one. If neither works, it tries another move every two minutes.
+  - **Only tested in a simulator so far.** The battle menu is recognised on pictures of a real raid, but no real raid has been fought this way yet.
+
+### Fixed
+- **Shiny Antique Sinistea: the game didn't restart, and the bot pressed A in the Bag.** On a real Switch, the bot tried to go back to its save, but the game stayed open. It gave a Pokémon the same Potion again and again until it gave up. Now:
+  - It checks that the game has really closed, and tries again when the HOME button didn't work. If the game can't be closed, it stops and says so.
+  - It gets out of an open menu with B instead of pressing A there.
+  - When you or another bot saved the game after the last run, the saved raid can be gone. The bot now notices that and looks for the next shiny raid, instead of stopping with an error.
+  - It sends nothing to the Switch while the game starts. With a cheat file for the game on the SD card (like the instant egg cheat), a button press at that moment could crash the whole Switch: Atmosphère's error screen, program 010000000000000d.
+  - **It has now caught its first one on a real Switch:** a shiny Antique Polteageist in Sword, on 29 December 2026, in a run of about 20 minutes. Closing and reopening the game, dropping a raid that is gone, rolling, catching and saving all worked there. Catching a Sinistea, and more than one in a row, has only run in a simulator so far.
+- **Bots that restart Sword/Shield, Brilliant Diamond/Shining Pearl or Let's Go could crash the Switch.** With a cheat file for the game on the SD card, a button press while the game started could end in Atmosphère's error screen (program 010000000000000d). The soft reset, Keldeo and fossil bots, the Brilliant Diamond/Shining Pearl RNG bot and the Let's Go bot now send nothing while the game starts, also when you press Stop at that moment. When the game closes with an error while it loads, they open it again just as carefully. The first two restarts of a run can take 10 to 20 seconds longer, while the bot learns what your Switch asks before it opens the game. After that they're about as fast as before. These bots have only been tested in a simulator with this change.
+- **Opening a game from ShinyForge could crash the Switch the same way.** ShinyForge asked the Switch again and again whether the game was running, right while it started. Now it waits 10 seconds first, also when something goes wrong, so opening a game takes a little longer. It also took a black screen for "Who is using the software?" and could press buttons then. Only tested in a simulator.
+- **Reading FireRed/LeafGreen on the Switch by itself could hit another game's start.** The achievements looked at the Switch every 6 minutes, whatever game was open, and so did **Monitor automatically** on the Collection tab every 5 minutes. With a cheat file for the game that was just starting, that could crash the Switch the same way. Now they only read while ShinyForge knows FireRed/LeafGreen is open, and stop when it sees something else. If you open the game yourself, press **Check now** (achievements) or **Sync now** (Collection tab) once to start them.
+- **The encounter viewer kept reading the Switch while you changed games.** It read every 2 seconds, also while no game was open, so with a cheat file for the next game it could crash the Switch the same way. Now it stops when the game closes, when another game is open, or when the connection is lost, and says so. Press **Read now** when the game is open again. When a ShinyForge bot restarts the game, the viewer goes on by itself.
+- **The update check asked the Switch for its sys-botbase version,** when ShinyForge started and every hour, which could hit a game's start the same way. Now it uses the version the Switch said the last time you used it with ShinyForge, and never contacts the Switch.
+- **Wireless trades could call old board firmware up to date.** It compared the board with the firmware file on your PC, which could be old itself. Now it compares with the newest release.
+- **Alcremie forms with the ESP32 board: stopping while a Milcery evolved could call the evolution off.** The bot pressed B to get back to the overworld, when you stopped it or pressed Start again. Now it lets the evolution end first, so Stop can take a little longer at that moment. Stopping just as a finished Alcremie was put in its box no longer keeps the bot from going on, either. Only tried in a simulator so far.
+
 ## 3.6.1
 
 ### New

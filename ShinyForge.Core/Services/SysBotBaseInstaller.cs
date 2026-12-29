@@ -53,6 +53,26 @@ public static class SysBotBaseInstaller
         catch { return null; }
     }
 
+    /// <summary>
+    /// The version the set Switch said the last time ShinyForge used it, or null. For the update check, which runs by itself: asking
+    /// the Switch then could hit the start of a game and crash it (see <see cref="OpenSwitchGame"/>).
+    /// </summary>
+    public static string? KnownVersion()
+    {
+        var s = AppSettings.Current;
+        var address = $"{s.SwitchIP}:{s.SwitchPort} ";
+        return s.SwitchIP != "" && s.SysBotBaseSeen.StartsWith(address, StringComparison.Ordinal) ? s.SysBotBaseSeen[address.Length..] : null;
+    }
+
+    internal static void Remember(string address, string version)
+    {
+        var s = AppSettings.Current;
+        var seen = $"{address} {version}";
+        if (address != $"{s.SwitchIP}:{s.SwitchPort}" || s.SysBotBaseSeen == seen) return;
+        s.SysBotBaseSeen = seen;
+        s.Save();
+    }
+
     /// <summary>sys-botbase-cpp reports 3.x; olliz0r's original is 2.x or older.</summary>
     public static bool IsCpp(string? version) =>
         version != null && Version.TryParse(version.Split('/')[^1], out var v) && v.Major >= 3;
@@ -76,7 +96,10 @@ public static class SysBotBaseInstaller
             File.Move(zip + ".part", zip, true);
         }
         var files = Extract(zip, Path.Combine(dir, "files"));
-        return await Task.Run(() => Upload(host, botPort, mode, files, progress));
+        var saved = await Task.Run(() => Upload(host, botPort, mode, files, progress));
+        AppSettings.Current.SysBotBaseSeen = "";    // another version from the next restart on
+        AppSettings.Current.Save();
+        return saved;
     }
 
     /// <summary>
@@ -227,6 +250,7 @@ public static class SysBotBaseInstaller
             ftp.Upload(file, $"{ModuleDir}/{rel}");
         }
         AppSettings.Current.SwitchConnection = "WiFi"; // the original sys-botbase only speaks WiFi
+        AppSettings.Current.SysBotBaseSeen = "";
         AppSettings.Current.Save();
         AppPaths.Log($"sys-botbase restored from {backup}");
     }

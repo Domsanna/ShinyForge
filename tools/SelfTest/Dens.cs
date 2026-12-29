@@ -8,9 +8,9 @@ using ShinyForge.EncounterBot;
 using ShinyForge.Services;
 
 /// <summary>The shiny Antique Sinistea bot against a made-up Shield: dens, days, saves, restarts and raids. The cases run side by side.</summary>
-static class AntiqueDenTest
+static partial class AntiqueDenTest
 {
-    private enum At { Field, Menu, SaveAsk, Saving, Ask, Den, Invite, Wait, Battle, Catch, Result, Home, CloseAsk, Closed, Loading }
+    private enum At { Field, Menu, SaveAsk, Saving, Ask, Den, Invite, Wait, Battle, Catch, Result, Home, CloseAsk, Closed, Error, Update, User, NoDlc, Loading, Bag }
 
     private sealed class Dens
     {
@@ -28,6 +28,28 @@ static class AntiqueDenTest
         };
     }
 
+    /// <summary>A raid's Fight / Pokémon / Bag / Run with each entry selected, drawn like the real one, and the battle without it.</summary>
+    private static readonly byte[][] MenuPictures = Enumerable.Range(0, 4).Select(i => DrawMenu(i)).ToArray();
+    private static readonly byte[] NoMenu = DrawMenu(-1);
+    private static byte[] DrawMenu(int selected)
+    {
+        using var b = new System.Drawing.Bitmap(1280, 720, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using (var g = System.Drawing.Graphics.FromImage(b))
+        {
+            g.ScaleTransform(2 / 3f, 2 / 3f);
+            g.Clear(System.Drawing.Color.FromArgb(165, 105, 155));
+            using var font = new System.Drawing.Font("Arial", 28);
+            for (var i = 0; selected >= 0 && i < 4; i++)
+            {
+                g.FillRectangle(i == selected ? System.Drawing.Brushes.Black : System.Drawing.Brushes.White, 1565, 608 + 119 * i, 340, 96);
+                g.DrawString(new[] { "Fight", "Pokémon", "Bag", "Run" }[i], font, i == selected ? System.Drawing.Brushes.White : System.Drawing.Brushes.Black, 1590, 632 + 119 * i);
+            }
+        }
+        using var m = new MemoryStream();
+        b.Save(m, System.Drawing.Imaging.ImageFormat.Jpeg);
+        return m.ToArray();
+    }
+
     private sealed class Sim : IDisposable
     {
         public readonly int Port;
@@ -38,6 +60,31 @@ static class AntiqueDenTest
         public enum Hold { No, AWhile, UntilClockBack, Forever }
         /// <summary>Once, the game counts several days for one: when the shiny day is this near.</summary>
         public int JumpWhen, JumpDays;
+        /// <summary>Seen on a real Switch (2026-12-29): HOME did nothing, X opened the game's menu, and every A went into the Bag.</summary>
+        public bool LoseFirstPress, HomeDead, OvershootOnLoad;
+        /// <summary>So many presses of HOME, or of A on the closed game, do nothing.</summary>
+        public int LoseHome, LoseLaunch;
+        /// <summary>What this Switch asks before it starts the game, and how many A's the title screen takes.</summary>
+        public bool AsksUpdate, AsksUser = true, AsksDlc;
+        public int TitleScreen = 5;
+        /// <summary>The other Sword / Shield bots: A does nothing in the overworld, and this one is always met.</summary>
+        public bool NoDen, Diamond, Pikachu;
+        /// <summary>So many starts end in an error message on the HOME menu.</summary>
+        public int Crashes;
+        public PK8? Wild;
+        /// <summary>The app's own game opener: the game is closed at the start, and this is what the screen shows.</summary>
+        public string Version = "3.33";
+        public Func<string, byte[]>? Screen;
+        public int UserAt = 1;
+        public byte[] Picture() { lock (_lock) return Screen!(_at.ToString()); }
+        public void CloseIt() => _at = At.Closed;
+        public byte[]? Treasures;
+        public double SinceStart => Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
+        private void Launch() => (_at, _n, _started) = (At.Loading, TitleScreen, Stopwatch.GetTimestamp());
+        private bool _lost;
+        /// <summary>When the game was started. A command soon after it can crash a Switch with a cheat file (2026-12-29).</summary>
+        private long _started;
+        private At _under;      // what the game shows behind the HOME menu
         private bool _held;
         private int _heldReads, _owed;
         public bool Autosave, ClockStuck, SameRaid, RareBeam, Dark;
@@ -81,6 +128,7 @@ static class AntiqueDenTest
         public void Dispose() { _l.Stop(); Drop(); }
         private void Drop() { foreach (var c in _clients) try { c.Client.LingerState = new(true, 0); c.Close(); } catch { } _clients.Clear(); }
         private DateTime Today => DateTimeOffset.FromUnixTimeSeconds(Clock).LocalDateTime.Date;
+        public void OpenBag() => _at = At.Bag;
         public At_ State => new(_at.ToString());
         public record At_(string Name);
 
@@ -151,11 +199,14 @@ static class AntiqueDenTest
         private void Press(string b)
         {
             var den = G.Days[Here][0];
+            if (_lost) { _lost = false; return; }
+            if (b == "HOME" && (HomeDead || LoseHome > 0)) { LoseHome--; return; }
+            if (b == "HOME" && _at is not (At.Home or At.CloseAsk or At.Closed or At.Error or At.Update or At.User or At.NoDlc or At.Loading)) { (_under, _at) = (_at, At.Home); return; }
             switch (_at)
             {
                 case At.Field:
                     if (b == "X") _at = At.Menu;
-                    else if (b == "HOME") _at = At.Home;
+                    else if (NoDen) break;
                     else if (b == "A" && den.Type == 0) (_at, _n) = (At.Ask, 2);
                     else if (b == "A") { if (G.Flags[Here] == 0) G.Flags[Here] = 1; (_at, _cursor) = (At.Den, 0); }
                     break;
@@ -174,8 +225,9 @@ static class AntiqueDenTest
                     }
                     break;
                 case At.Menu:
-                    if (b is "B" or "X") _at = At.Field; else if (b == "R") _at = At.SaveAsk; else if (b == "HOME") _at = At.Home;
+                    if (b is "B" or "X") _at = At.Field; else if (b == "R") _at = At.SaveAsk; else if (b == "A") _at = At.Bag;
                     break;
+                case At.Bag: if (b == "B") _at = At.Menu; else if (b == "A") Bad.Add("used something in the Bag"); break;
                 case At.SaveAsk: if (b == "A") { Save(); _at = At.Field; } else if (b == "B") _at = At.Menu; break;
                 case At.Den:
                     if (b == "B") _at = At.Field;
@@ -184,13 +236,15 @@ static class AntiqueDenTest
                     else if (b == "A" && _cursor == 0) (_at, _cursor) = (At.Invite, 1);
                     else if (b == "A") Bad.Add("den entry " + _cursor);
                     break;
-                case At.Invite: if (b == "DUP") _cursor = 0; else if (b == "A" && _cursor == 0) StartRaid(); break;
+                case At.Invite: if (b == "B") _at = At.Den; else if (b == "DUP") _cursor = 0; else if (b == "A" && _cursor == 0) StartRaid(); break;
                 case At.Battle:
-                    if (b == "A" && --_n <= 0) { if (Lose > 0) { Lose--; _at = At.Field; } else _at = At.Catch; }
+                    Fight(b);
                     if (DropInRaid > 0 && --DropInRaid == 0) _ = Task.Run(Drop);
                     break;
                 case At.Catch:
+                    if (b is "DUP" or "DDOWN") _cursor = 1 - _cursor;
                     if (b != "A") break;
+                    if (_cursor == 1) Bad.Add("said Don't catch");
                     if (Break > 0) Break--;
                     else
                     {
@@ -201,15 +255,64 @@ static class AntiqueDenTest
                     (_at, _n) = (At.Result, 3);
                     break;
                 case At.Result: if (b is "A" or "B" && --_n <= 0) { _at = At.Field; if (Autosave) Save(); } break;
-                case At.Home: _at = b == "X" ? At.CloseAsk : b is "A" or "HOME" ? At.Field : _at; break;
+                case At.Home: _at = b == "X" ? At.CloseAsk : b is "A" or "HOME" ? _under : _at; break;
                 case At.CloseAsk: if (b == "A") _at = At.Closed; else if (b == "B") _at = At.Home; break;
-                case At.Closed: if (b == "A") (_at, _n) = (At.Loading, 5); break;
-                case At.Loading: if (b == "A" && --_n <= 0) { Load(); _at = At.Field; } break;
+                case At.Closed: if (b == "A" && LoseLaunch > 0) LoseLaunch--; else if (b == "A") { _cursor = 0; if (AsksUpdate) _at = At.Update; else if (AsksUser) _at = At.User; else Launch(); } break;
+                case At.Error: if (b == "A") _at = At.Closed; break;
+                case At.Update:
+                    if (b == "DUP") _cursor = 1;
+                    else if (b == "A" && _cursor == 0) Bad.Add("said yes to the update");
+                    else if (b == "A") { _cursor = 0; if (AsksUser) _at = At.User; else Launch(); }
+                    break;
+                case At.User when b == "DLEFT": UserAt = Math.Max(0, UserAt - 1); break;
+                case At.User when b == "DRIGHT": UserAt++; break;
+                case At.User: if (b == "A") { _cursor = 0; if (AsksDlc) _at = At.NoDlc; else Launch(); } break;
+                case At.NoDlc: if (b == "DUP") _cursor = 1; else if (b == "A" && _cursor == 1) Launch(); break;
+                case At.Loading when Crashes > 0: if (b == "A") { Crashes--; _at = At.Error; } break;
+                case At.Loading: if (b == "A" && --_n <= 0) { Load(); _at = OvershootOnLoad && G.Days[Here][0].Type != 0 ? At.Den : At.Field; _cursor = 0; } break;
             }
             if (Autosave && _at == At.Field && Days % 7 == 3) Saved = G.Copy();
         }
+        /// <summary>How a raid's menus work: which of it the bot can see, and what isn't known about the real game.</summary>
+        public bool SeesMenu, MenuInMemory, StuckMemory, ForgetsMove, NoWrap, CursedBody;
+        public int LoseA;
+        public double RaidSpeed;
+        public readonly List<int> Used = new();
+        public int Refused;
+        private enum Part { Choice, Moves, Other }
+        private Part _in;
+        private int _last, _off;
+        private long _busy;
+        private bool Waits => _at == At.Battle && Stopwatch.GetTimestamp() >= _busy;
+        private void Rest(int ms) => _busy = Stopwatch.GetTimestamp() + (long)(ms * EggInput.Speed * Stopwatch.Frequency / 1000);
+        private void Fight(string b)
+        {
+            if (!Waits) return;
+            var step = b == "DDOWN" ? 1 : b == "DUP" ? 3 : 0;
+            switch (_in)
+            {
+                case Part.Choice when b == "A" && LoseA > 0: LoseA--; break;
+                case Part.Choice when b == "A" && _cursor == 0: (_in, _cursor) = (Part.Moves, ForgetsMove ? 0 : _last); break;
+                case Part.Choice when b == "A": Bad.Add("opened " + new[] { "", "Pokémon", "the Bag", "Run" }[_cursor]); _in = Part.Other; break;
+                case Part.Choice: _cursor = (_cursor + step) % 4; break;
+                case Part.Moves when b == "B": (_in, _cursor) = (Part.Choice, 0); break;
+                case Part.Moves when b == "A" && _cursor == _off: Refused++; (_in, _cursor) = (Part.Choice, 0); Rest(2500); break;
+                case Part.Moves when b == "A":
+                    Used.Add(_last = _cursor);
+                    _off = CursedBody ? _last : -1;
+                    (_in, _cursor) = (Part.Choice, 0);
+                    Rest(RaidSpeed > 0 ? 45000 : 12000);
+                    if (--_n <= 0) { if (Lose > 0) { Lose--; _at = At.Field; } else _at = At.Catch; }
+                    break;
+                case Part.Moves: _cursor = NoWrap ? Math.Clamp(_cursor + (step == 3 ? -1 : step), 0, 3) : (_cursor + step) % 4; break;
+                case Part.Other when b == "B": _in = Part.Choice; break;
+            }
+        }
+        /// <summary>What the capture card shows in a raid.</summary>
+        public byte[]? RaidPicture() { lock (_lock) return !SeesMenu ? null : Waits && _in == Part.Choice ? MenuPictures[_cursor] : NoMenu; }
+
         private Species Antique((int Stars, int Roll, int Type) d) => AntiqueDens.Antique(new DenState(0, d.Stars, d.Roll, d.Type, 0));
-        private void StartRaid() { Raids++; (_at, _n) = (At.Battle, 12); if (!AntiqueDens.IsShiny(G.Seed[Here]) || Antique(G.Days[Here][0]) == Species.None) Bad.Add("fought another raid"); }
+        private void StartRaid() { Raids++; if (RaidSpeed > 0) EggInput.Speed = RaidSpeed; (_at, _n, _in, _last, _off, _busy, _cursor) = (At.Battle, 7, Part.Choice, 0, -1, 0, 0); if (!AntiqueDens.IsShiny(G.Seed[Here]) || Antique(G.Days[Here][0]) == Species.None) Bad.Add("fought another raid"); }
 
         // ---------------------------------------------------------------- memory
         private static byte[] Raw(PKM? pk) { var b = new byte[0x158]; (pk ?? new PK8()).WriteEncryptedDataParty(b); return b; }
@@ -228,8 +331,12 @@ static class AntiqueDenTest
                 for (var i = 0; i < n / 0x158; i++) { var s = (int)(at - boxes) / 0x158 + i; (s < 30 && G.Box[s] != null ? Raw(G.Box[s]) : Empty).CopyTo(d, i * 0x158); }
             Copy(_sav.MyStatus.Data.ToArray(), PokeDataOffsets.TrainerDataOffset, d, at);
             Copy(new byte[] { 2 }, PokeDataOffsets.TextSpeedOffset, d, at);
-            Copy(new[] { (byte)(_at == At.Field ? 1 : 0) }, PokeDataOffsets.OverworldOffset, d, at);
+            if (Pikachu) Copy(new byte[] { (byte)TextSpeed.Fast }, PokeDataOffsets7B.TextSpeedOffset, d, at);
+            if (Wild != null) Copy(Raw(Wild), PokeDataOffsets.WildPokemonOffset, d, at);
+            if (Treasures != null) Copy(Treasures, PokeDataOffsets.ItemTreasureAddress, d, at);
+            Copy(new[] { (byte)((_at is At.Home or At.CloseAsk ? _under : _at) == At.Field ? 1 : 0) }, PokeDataOffsets.OverworldOffset, d, at);
             Copy(new[] { (byte)(_at is At.Battle or At.Catch ? 0x40 : 0) }, PokeDataOffsets.InBattleRaidOffsetSH, d, at);
+            if (StuckMemory || MenuInMemory && Waits && _in == Part.Choice) Copy(new byte[] { 0, 0, 0, 255 }, PokeDataOffsets.BattleMenuOffset, d, at);
             for (var i = 0; i < 3; i++)
             {
                 var b = new byte[0x18];
@@ -269,20 +376,35 @@ static class AntiqueDenTest
                     var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (p.Length == 0) continue;
                     lock (_lock)
+                    {
+                        // letting go of the A that starts the game comes before the game is there
+                        if (_at == At.Loading && (p[0] != "release" || SinceStart > 1000) && Stopwatch.GetElapsedTime(_started).TotalMilliseconds < 6000 * EggInput.Speed)
+                            Bad.Add($"sent {p[0]} while the game was starting");
                         switch (p[0])
                         {
-                            case "getTitleID": W("01008DB008C2C000"); break;
-                            case "isProgramRunning": W("01"); break;
-                            case "getVersion": W("3.33"); break;
+                            case "getTitleID" when Version[0] != '3' && _at is At.Closed or At.User: W("0000000000000000"); break;
+                            case "getTitleID": W(Pikachu ? "010003F003A34000" : Diamond ? "0100000011D90000" : "01008DB008C2C000"); break;
+                            case "isProgramRunning": W(_at is At.Closed or At.Error or At.Update or At.User or At.NoDlc ? "00" : "01"); break;
+                            case "detachController": _lost = LoseFirstPress; break;
+                            case "getVersion": W(Version); break;
+                            case "pixelPeek" when Screen != null: W(Convert.ToHexString(Screen(_at.ToString()))); break;
+                            case "pointerAll" when Diamond && p[1] == "80059216": W("0000003300000000"); break;      // which scene is shown
+                            case "pointerAll" or "getHeapBase" or "getMainNsoBase": W("0000000000000000"); break;
                             case "game": W("1.3.2"); break;
                             case "press" or "click": Press(p[1]); break;
                             case "peek": W(Convert.ToHexString(Heap(Hex(p[1]), int.Parse(p[2])))); break;
-                            case "peekMain": var m = new byte[int.Parse(p[2])]; Copy(BitConverter.GetBytes(O), 0x28ED6C8, m, Hex(p[1])); W(Convert.ToHexString(m)); break;
+                            case "peekMain" when Pikachu:       // 1 once the title screen is gone; a battle right away
+                                var on = new byte[int.Parse(p[2])];
+                                foreach (var flag in new[] { PokeDataOffsets7B.IsInTitleScreen, PokeDataOffsets7B.IsInBattleScenario }) Copy(new[] { (byte)(_at == At.Field ? 1 : 0) }, flag, on, Hex(p[1]));
+                                W(Convert.ToHexString(on)); break;
+                            case "peekMain": var m = new byte[int.Parse(p[2])]; Copy(BitConverter.GetBytes(O), 0x28ED6C8, m, Hex(p[1])); if (NoDen) Copy(new byte[] { 1 }, PokeDataOffsets.GiftFound, m, Hex(p[1])); W(Convert.ToHexString(m)); break;
+                            case "peekAbsolute" when Hex(p[1]) == 0x3300000000: W(Convert.ToHexString(Enumerable.Repeat((byte)(_at == At.Field ? 0 : 1), int.Parse(p[2])).ToArray())); break;
                             case "peekAbsolute": W(Convert.ToHexString(Absolute(Hex(p[1]), int.Parse(p[2])))); break;
                             case "getSwitchTime": W(Convert.ToHexString(BitConverter.GetBytes(Clock))); break;
                             case "setSwitchTime": SetClock(long.Parse(p[1])); W("01"); break;
                             case "poke" or "pokeAbsolute" or "pokeMain": Bad.Add("wrote into the game's memory"); break;
                         }
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
@@ -308,12 +430,12 @@ static class AntiqueDenTest
     private static (AntiqueDenBot Bot, SysBotSession Session) Make(Sim sim, PokeBotHub<PK8> hub, Action<string> say)
     {
         var session = new SysBotSession("127.0.0.1", sim.Port);
-        return (new AntiqueDenBot(new PokeBotState(new BotConnection(session, "Switch"), PokeRoutineType.SWSH_AntiqueDen, say), hub), session);
+        return (new AntiqueDenBot(new PokeBotState(new BotConnection(session, "Switch"), PokeRoutineType.SWSH_AntiqueDen, say), hub) { Picture = sim.RaidPicture }, session);
     }
 
     private sealed record Result(Exception? Error, List<string> Lines, int Found, int Kept, string? Done);
 
-    private static async Task<Result> Play(Sim sim, Action<AntiqueDenSettings>? set = null, int seconds = 50)
+    private static async Task<Result> Play(Sim sim, Action<AntiqueDenSettings>? set = null, int seconds = 75)
     {
         var hub = new PokeBotHub<PK8>(new PokeBotHubConfig { ScreenDetection = ScreenDetectionMode.ConsoleLanguageSpecific, ConsoleLanguage = ConsoleLanguageParameter.English });
         hub.Config.Folder.EncounterLogFile = "";
@@ -340,6 +462,17 @@ static class AntiqueDenTest
 
     public static void Run(Action<bool, string> check)
     {
+        Rules(check);
+        Hunts(check, 41000, 0.004, Whole);
+    }
+
+    /// <summary>The raids' moves, at a pace where the animations are longer than a press. May run next to the others.</summary>
+    public static void RaidMoves(Action<bool, string> check) => Hunts(check, 45000, 0.004, Raids);
+
+    private delegate void Add(string name, Action<Sim> prepare, Action<AntiqueDenSettings>? set, Func<Sim, Result, (bool Ok, string More)> verify, Func<Sim, Task>? before = null);
+
+    private static void Rules(Action<bool, string> check)
+    {
         // ---- the rules
         foreach (var v in new[] { GameVersion.SW, GameVersion.SH })
         {
@@ -364,10 +497,14 @@ static class AntiqueDenTest
         check(shiny == 300 && same == 300, $"shiny days agree with PKHeX's raid generator ({shiny} and {same} of 300)");
         check(sum / 300 is > 3400 and < 4900, $"a shiny day is about {sum / 300:N0} days away");
 
-        // ---- whole hunts, side by side
+    }
+
+    /// <summary>Whole hunts, side by side.</summary>
+    private static void Hunts(Action<bool, string> check, ushort first, double pace, Action<Add, Action<bool, string>> list)
+    {
         var speed = EggInput.Speed;
-        EggInput.Speed = 0.004;
-        ushort id = 41000;
+        EggInput.Speed = pace;
+        var id = first;
         var cases = new List<(string Name, Task Work)>();
         var results = new ConcurrentQueue<(bool, string)>();
         void Case(string name, Action<Sim> prepare, Action<AntiqueDenSettings>? set, Func<Sim, Result, (bool Ok, string More)> verify, Func<Sim, Task>? before = null)
@@ -388,9 +525,21 @@ static class AntiqueDenTest
                 if (!good) Console.WriteLine($"   --- {name}, at {sim.State.Name}\n   " + string.Join("\n   ", r.Lines.TakeLast(25)));
             })));
         }
-        static List<PK8> Caught(Sim s) => s.G.Party.Concat(s.G.Box.OfType<PK8>()).Where(p => p.IsShiny && AntiqueDens.IsAntique(p)).ToList();
-        static (bool, string) Two(Sim s, Result r) => (r.Error == null && Caught(s).Count == 2 && Caught(s.SavedAs()).Count == 2 && r is { Found: 1, Kept: 1, Done: not null } && Math.Abs(s.Clock - DateTimeOffset.Now.ToUnixTimeSeconds()) < 60,
-                                                       $"{Caught(s).Count} caught, {Caught(s.SavedAs()).Count} in the save, clock set right");
+        list(Case, check);
+        var t = Stopwatch.StartNew();
+        Task.WaitAll(cases.Select(c => c.Work).ToArray());
+        EggInput.Speed = speed;
+        foreach (var (ok, what) in results.OrderBy(r => r.Item2)) check(ok, what);
+        check(results.Count == cases.Count, $"all {cases.Count} hunts ended ({t.Elapsed.TotalSeconds:0} s)");
+        foreach (var f in Directory.GetFiles(AntiqueDenSession.Folder)) if (f.EndsWith("54321.json") && Path.GetFileName(f).Contains($"-{first / 1000}")) File.Delete(f);
+    }
+
+    private static List<PK8> Caught(Sim s) => s.G.Party.Concat(s.G.Box.OfType<PK8>()).Where(p => p.IsShiny && AntiqueDens.IsAntique(p)).ToList();
+    private static (bool, string) Two(Sim s, Result r) => (r.Error == null && Caught(s).Count == 2 && Caught(s.SavedAs()).Count == 2 && r is { Found: 1, Kept: 1, Done: not null } && Math.Abs(s.Clock - DateTimeOffset.Now.ToUnixTimeSeconds()) < 60,
+                                                   $"{Caught(s).Count} caught, {Caught(s.SavedAs()).Count} in the save, clock set right");
+
+    private static void Whole(Add Case, Action<bool, string> check)
+    {
         Case("two in a row", _ => { }, null, Two);
         Case("purple beam", s => { s.RareBeam = true; for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) s.G.Days[i][j] = (3, 5, 2); }, null, Two);
         Case("another of the three dens", s => s.Here = 2, null, (s, r) => { var (ok, m) = Two(s, r); return (ok && r.Lines.Any(l => l.Contains("Using this one")), m); });
@@ -423,12 +572,47 @@ static class AntiqueDenTest
             try { await run; } catch (OperationCanceledException) { }
             session.Dispose();
         });
-        var t = Stopwatch.StartNew();
-        Task.WaitAll(cases.Select(c => c.Work).ToArray());
-        EggInput.Speed = speed;
-        foreach (var (ok, what) in results.OrderBy(r => r.Item2)) check(ok, what);
-        check(results.Count == cases.Count, $"all {cases.Count} hunts ended ({t.Elapsed.TotalSeconds:0} s)");
-        foreach (var f in Directory.GetFiles(AntiqueDenSession.Folder)) if (f.EndsWith("54321.json") && Path.GetFileName(f).Contains("-41")) File.Delete(f);
+        // ---- the real run of 2026-12-29: the notes say "in the raid", but another bot has saved the game since
+        static Task Notes(Sim s, ulong seed)
+        {
+            var old = AntiqueDenSession.Open($"01008DB008C2C000-{s.Tid:00000}54321");
+            (old.InRaid, old.SavedSeed, old.Target, old.SavedTime) = (true, seed, seed, s.Clock + 86_400L * 3650);
+            old.Save();
+            return Task.CompletedTask;
+        }
+        // the clock is put forward to the noted time, so the first load counts a day: right for these cases
+        static (bool, string) Over(Sim s, Result r) { s.Bad.RemoveAll(b => b.StartsWith("the clock was ahead")); var (ok, m) = Two(s, r); return (ok && r.Lines.Any(l => l.Contains("isn't in your save any more")), m + ", old raid dropped"); }
+        Case("the first press gets lost", s => s.LoseFirstPress = true, null, Two);
+        Case("HOME gets lost twice", s => s.LoseHome = 2, null, (s, r) => { var (ok, m) = Two(s, r); return (ok && s.LoseHome <= 0, m); });
+        Case("HOME never works", s => s.HomeDead = true, null, (s, r) => (r.Error is InvalidOperationException && r.Error.Message.Contains("couldn't close the game") && s.Loads == 0, "stops and says so"));
+        Case("the game doesn't open at first", s => s.LoseLaunch = 4, null, Two);
+        Case("an A too many after loading", s => s.OvershootOnLoad = true, null, Two);
+        Case("the raid isn't in the save any more", _ => { }, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
+        Case("the same, HOME lost and the Bag open", s => { s.LoseFirstPress = true; s.OpenBag(); }, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
+        Case("the saved raid is over", s => s.G.Days[1][0].Type = 0, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], 1)));
+        Case("the Bag is open at the start", s => s.OpenBag(), null, Two);
+        Case("something else saves meanwhile", s => s.Autosave = true, null, (s, r) => (r.Error is InvalidOperationException && r.Error.Message.Contains("Autosave"), "stops and says so"));
+    }
+
+    private static void Raids(Add Case, Action<bool, string> check)
+    {
+        // the raid itself: 7 turns, so all four moves have to come up. Polteageist's Cursed Body turns off the move just used.
+        check(MenuPictures.Select(p => RaidMenu.Selected(Images.DecodeScreen(p)!)).SequenceEqual(new int?[] { 0, 1, 2, 3 }) && RaidMenu.Selected(Images.DecodeScreen(NoMenu)!) == null, "the raid's menu is recognised, with the selected entry");
+        if (Environment.GetEnvironmentVariable("RAID_SHOTS") is { } shots)
+        {
+            var seen = Directory.GetFiles(shots, "*.jpg").Where(f => RaidMenu.Selected(Images.DecodeScreen(File.ReadAllBytes(f))!) != null).Select(Path.GetFileNameWithoutExtension).ToList();
+            check(true, $"the menu is on these real pictures: {string.Join(", ", seen)}");
+        }
+        static (bool, string) Moves(Sim s, Result r) => (r.Error == null && Caught(s).Count == 1 && s.Raids == 1 && s.Used.Take(5).Distinct().Count() == 4, $"used moves {string.Join(" ", s.Used.Select(m => m + 1))}, refused {s.Refused} times");
+        foreach (var how in new[] { "capture card", "memory" })
+            foreach (var forgets in new[] { false, true })
+                foreach (var cursed in new[] { false, true })
+                    Case($"four moves by {how}{(forgets ? ", list opens at the first move" : ", list opens at the last move")}{(cursed ? ", used move disabled" : "")}",
+                         s => (s.SeesMenu, s.MenuInMemory, s.ForgetsMove, s.CursedBody, s.RaidSpeed) = (how == "capture card", how == "memory", forgets, cursed, 0.03), c => c.HowMany = 1, Moves);
+        Case("four moves, list doesn't go round", s => (s.SeesMenu, s.NoWrap, s.RaidSpeed) = (true, true, 0.03), c => c.HowMany = 1, (s, r) => { var (_, m) = Moves(s, r); return (r.Error == null && Caught(s).Count == 1 && s.Used.Distinct().Count() >= 3, m); });
+        Case("four moves, an A gets lost at the menu", s => (s.SeesMenu, s.LoseA, s.RaidSpeed) = (true, 3, 0.03), c => c.HowMany = 1, Moves);
+        Case("a disabled move without seeing the menu", s => (s.CursedBody, s.RaidSpeed) = (true, 0.03), c => c.HowMany = 1, (s, r) => { var (_, m) = Moves(s, r); return (r.Error == null && Caught(s).Count == 1 && s.Used.Distinct().Count() > 1, m); });
+        Case("the memory always says menu", s => (s.StuckMemory, s.CursedBody, s.RaidSpeed) = (true, true, 0.03), c => c.HowMany = 1, (s, r) => { var (_, m) = Moves(s, r); return (r.Error == null && Caught(s).Count == 1, m); });
     }
 
     private static Sim SavedAs(this Sim s) { var view = (Sim)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Sim)); view.G = s.Saved; return view; }

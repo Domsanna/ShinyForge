@@ -215,6 +215,8 @@ public sealed partial class GamePage
         UpdateTrackerSaveLabel();
     }
 
+    private bool _monitorWaits;
+
     private void SetMonitoring(bool on)
     {
         _gs.AutoMonitor = on;
@@ -229,7 +231,8 @@ public sealed partial class GamePage
             _liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
             _liveTimer.Tick += async (_, _) => await SyncTracker(manual: false);
             _liveTimer.Start();
-            Log("Monitoring the live game every 5 minutes.");
+            Log(OpenSwitchGame.IsOpen(_game) ? "Monitoring the live game every 5 minutes."
+                : $"Monitoring the live game every 5 minutes, once ShinyForge knows Pokémon {_game.Title} is open: press Sync now while you play.");
             return;
         }
         // the chosen game folder, else the game's own save folder
@@ -261,10 +264,19 @@ public sealed partial class GamePage
             Collection owned;
             if (_trackLive)
             {
+                // the timer never looks which game is open: that could crash the Switch while a game starts
+                if (!manual && !OpenSwitchGame.IsOpen(_game))
+                {
+                    if (!_monitorWaits) Log($"Monitoring waits: ShinyForge doesn't know if Pokémon {_game.Title} is still open. Press Sync now while you play to go on.");
+                    _monitorWaits = true;
+                    return;
+                }
+                _monitorWaits = false;
                 if (manual ? !await IpPrompt.EnsureSwitch(this) : !HealthMonitor.SwitchReachable(2500))
                 {
                     Log($"Can't reach the Switch at {AppSettings.Current.SwitchIP}.");
                     _trackError = $"can't reach the Switch at {AppSettings.Current.SwitchIP}";
+                    OpenSwitchGame.Saw(null);
                     return;
                 }
                 Log("Reading party and PC boxes from the Switch...");
@@ -314,6 +326,7 @@ public sealed partial class GamePage
         {
             Log("Error: " + ex.Message);
             _trackError = ex.Message;
+            if (_trackLive && ex is (IOException or System.Net.Sockets.SocketException)) OpenSwitchGame.Saw(null);
             if (manual) await Dialogs.Info(this, ex.Message, "Collection Tracker");
         }
         finally { _syncing = false; }

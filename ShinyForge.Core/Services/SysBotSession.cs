@@ -114,6 +114,13 @@ internal sealed class SysBotSession : IDisposable
     /// <summary>The running game's title ID, or null when nothing runs.</summary>
     public string? TitleId()
     {
+        var id = AskTitleId();
+        OpenSwitchGame.Saw(id);
+        return id;
+    }
+
+    private string? AskTitleId()
+    {
         var reply = _link.Request("getTitleID", SysBotReply.Value);
         if (reply == null) return null;
         var id = _link.IsUsb
@@ -150,7 +157,10 @@ internal sealed class SysBotSession : IDisposable
     /// over WiFi: only the capture card (<see cref="CaptureCard"/>) - once a game or the Homebrew Menu has run, its fixed 3 MB
     /// of memory can't hold a screenshot (std::bad_alloc in pixelPeek_cmd, then it answers nothing until the Switch restarts).
     /// </summary>
-    public byte[]? Screenshot() => _link.IsUsb || !IsCpp() ? _link.Request("pixelPeek", SysBotReply.Image) : CaptureCard.GrabSwitch1();
+    public byte[]? Screenshot() => ScreenIsCard ? CaptureCard.GrabSwitch1() : _link.Request("pixelPeek", SysBotReply.Image);
+
+    /// <summary>Screenshots come from the capture card, so taking one sends the Switch nothing.</summary>
+    internal bool ScreenIsCard => !_link.IsUsb && IsCpp();
 
     /// <summary>sys-botbase-cpp (3.x) at this address? Asked once, remembered for 2 minutes (it only changes with a restart).</summary>
     private bool IsCpp()
@@ -261,7 +271,12 @@ internal sealed class SysBotSession : IDisposable
     public string? Version(int timeoutMs = 3000)
     {
         _link.ReadTimeoutMs = timeoutMs;
-        try { return _link.Request("getVersion", SysBotReply.Text) is { } v ? Encoding.ASCII.GetString(v).Trim() : null; }
+        try
+        {
+            var version = _link.Request("getVersion", SysBotReply.Text) is { } v ? Encoding.ASCII.GetString(v).Trim() : null;
+            if (version != null && !_link.IsUsb) SysBotBaseInstaller.Remember(_link.Address, version);
+            return version;
+        }
         catch (IOException) { return null; }
     }
 

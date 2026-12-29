@@ -19,6 +19,7 @@ public sealed class MainWindow : Window
     private readonly TextBlock _status = Skin.T("Ready.", 11.5, Skin.Muted, wrap: false);
     private readonly TextBlock _health = Skin.T("● Checking...", 11.5, Skin.Muted, wrap: false);
     private readonly Border _banner = new() { IsVisible = false, Padding = new Thickness(16, 8) };
+    private readonly Border _boardBanner = new() { IsVisible = false, Padding = new Thickness(16, 8) };
     private readonly Stack<(Func<Control> Factory, string Crumb)> _history = new();
     private readonly NavItem _navHome = new(Skin.GlyphHome, "Home"), _navGames = new(Skin.GlyphGame, "Games"),
         _navAchievements = new(Skin.GlyphStar, "Achievements"), _navTools = new(Skin.GlyphTools, "Tools & Updates"),
@@ -113,6 +114,8 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(_topBar, Dock.Top);
         DockPanel.SetDock(_banner, Dock.Top);
         page.Children.Add(_banner);
+        DockPanel.SetDock(_boardBanner, Dock.Top);
+        page.Children.Add(_boardBanner);
         page.Children.Add(_topBar);
         page.Children.Add(_content);
         var root = new DockPanel();
@@ -604,7 +607,10 @@ public sealed class MainWindow : Window
         Action<string> show = text => Dialogs.Ui(() => { ShowBanner(text); SetStatus("Update check finished."); });
         UpdateWatcher.Announced += show;
         UpdateWatcher.Start();
-        Closed += (_, _) => { UpdateWatcher.Announced -= show; UpdateWatcher.Stop(); };
+        Action board = () => Dialogs.Ui(ShowBoardBanner);
+        BoardFirmware.Changed += board;
+        BoardFirmware.Start();
+        Closed += (_, _) => { UpdateWatcher.Announced -= show; UpdateWatcher.Stop(); BoardFirmware.Changed -= board; BoardFirmware.Stop(); };
     }
 
     /// <summary>Asks GitHub whether a newer ShinyForge was released and offers it.</summary>
@@ -638,6 +644,49 @@ public sealed class MainWindow : Window
         if (!_bannerIsUpdates || !_banner.IsVisible) return;
         if (UpdateWatcher.BannerText() is { } text) ShowBanner(text);
         else { _banner.IsVisible = false; _bannerIsUpdates = false; }
+    }
+
+    /// <summary>The trade bot's board has old firmware: says so and offers the update. Goes away once it's updated or unplugged.</summary>
+    private void ShowBoardBanner() => ShowBoardBanner(BoardFirmware.Current);
+
+    internal void ShowBoardBanner(OldFirmware? old)
+    {
+        _boardBanner.IsVisible = old != null;
+        if (old == null) return;
+        var close = Skin.T("✕", 16, Skin.Muted, wrap: false);
+        close.Cursor = new Cursor(StandardCursorType.Hand);
+        close.VerticalAlignment = VerticalAlignment.Center;
+        close.PointerReleased += (_, _) => _boardBanner.IsVisible = false;
+        var update = new FancyButton(old.Controller ? "How to update" : "Update the board", old.Controller ? Skin.GlyphInfo : Skin.GlyphDownload, Skin.Accent) { Height = 32 };
+        update.Click += async (_, _) =>
+        {
+            if (old.Controller) await ControllerFirmwareHelp(old);
+            else await new PokeldnWindow(offerUpdate: true).ShowDialog(this);
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { update, close } };
+        DockPanel.SetDock(buttons, Dock.Right);
+        var text = old.Controller
+            ? $"Your controller board ({old.Board.Port}) has old firmware: {old.Installed}. Your Pokémon Automation has {old.Latest}."
+            : $"Your ESP32-S3 board ({old.Board.Port}) has old trade firmware: {old.Installed}. The newest is {old.Latest}.";
+        var msg = Skin.T("⚠  " + text, 13, Skin.Text, wrap: false);
+        msg.TextTrimming = TextTrimming.CharacterEllipsis;
+        msg.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(msg, text);
+        _boardBanner.Background = Skin.B(Color.FromRgb(56, 44, 18));
+        _boardBanner.Child = new DockPanel { Children = { buttons, msg } };
+    }
+
+    /// <summary>Pokémon Automation's firmware is put on the board with their own instructions; ShinyForge shows the file and the guide.</summary>
+    private async Task ControllerFirmwareHelp(OldFirmware old)
+    {
+        const string folder = "Open the Firmware folder", guide = "Open their setup guide";
+        var pick = await Dialogs.Show(this,
+            $"The board on {old.Board.Port} runs Pokémon Automation's firmware {old.Installed}. Your Pokémon Automation comes with {old.Latest}.\n\n" +
+            "The HOME Box Sorter, the turbo button and the other bots that use this board may still work with the old one. To update it, put the newer file from Pokémon Automation's Firmware folder " +
+            "on the board the way you did the first time (their setup guide shows how). ShinyForge doesn't change this board itself.\n\n" +
+            "Once it's updated, plug the board in again and this notice goes away.", "ShinyForge - controller board firmware", folder, guide, "Close");
+        if (pick == folder && PokemonAutomation.Find() is { } pa) OsInfo.OpenFolder(Path.Combine(Path.GetDirectoryName(pa)!, "Firmware"));
+        else if (pick == guide) Browser.Open(PokemonAutomation.SetupGuide);
     }
 
     private void ShowBanner(string text, bool health = false)

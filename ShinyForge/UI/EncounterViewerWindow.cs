@@ -16,8 +16,7 @@ namespace ShinyForge.UI;
 public sealed class EncounterViewerWindow : Window
 {
     private readonly Game _game;
-    private readonly Func<EncounterReader> _connect;
-    private EncounterReader? _reader;
+    private readonly EncounterWatch _reading;
     private readonly SemaphoreSlim _busy = new(1, 1);
     private readonly TextBlock _source = Skin.Small("Not connected yet.");
     private readonly TextBlock _state = Skin.T("", 13, Skin.Muted);
@@ -36,7 +35,7 @@ public sealed class EncounterViewerWindow : Window
     public EncounterViewerWindow(Game game, Func<EncounterReader> connect)
     {
         _game = game;
-        _connect = connect;
+        _reading = new EncounterWatch(game, connect);
         Title = $"ShinyForge - encounter viewer ({game.Title})";
         Icon = App.Icon;
         Width = 900; Height = 720; MinWidth = 700; MinHeight = 480;
@@ -46,7 +45,12 @@ public sealed class EncounterViewerWindow : Window
         read.Click += async (_, _) => await ReadOnce(manual: true);
         _save.IsVisible = false;
         _save.Click += async (_, _) => await SaveAndRead();
-        _watch.IsCheckedChanged += (_, _) => { if (_watch.IsChecked == true) _timer.Start(); else _timer.Stop(); };
+        _watch.IsCheckedChanged += async (_, _) =>
+        {
+            if (_watch.IsChecked != true) { _timer.Stop(); return; }
+            _timer.Start();
+            await ReadOnce(manual: true);
+        };
         _timer.Tick += async (_, _) => await ReadOnce(manual: false);
 
         var top = Skin.Bar(new StackPanel
@@ -80,9 +84,7 @@ public sealed class EncounterViewerWindow : Window
         Closed += (_, _) =>
         {
             _timer.Stop();
-            var r = _reader;
-            _reader = null;
-            _ = Task.Run(() => r?.Dispose());
+            _reading.Dispose();
         };
     }
 
@@ -97,15 +99,18 @@ public sealed class EncounterViewerWindow : Window
         if (!await _busy.WaitAsync(0)) return;
         try
         {
-            if (_reader == null)
+            if (manual && _reading.Reader == null) SetState("Connecting...");
+            var snap = await Task.Run(() => _reading.Read(asked: manual));
+            if (snap == null)
             {
-                SetState("Connecting...");
-                _reader = await Task.Run(_connect);
-                _source.Text = "Reading: " + _reader.Source;
-                _save.IsVisible = _reader.HasOverworldSave;
+                SetState("Waiting: the game was closed or the connection was lost. Press Read now when the game is open again.", Skin.Warn);
+                return;
             }
-            var reader = _reader;
-            var snap = await Task.Run(reader.Read);
+            if (_reading.Reader is { } reader)
+            {
+                _source.Text = "Reading: " + reader.Source;
+                _save.IsVisible = reader.HasOverworldSave;
+            }
             Show(snap);
             SetState($"Last read {DateTime.Now:HH:mm:ss}.", Skin.Good);
         }
@@ -114,13 +119,6 @@ public sealed class EncounterViewerWindow : Window
             var msg = e.Message;
             AppPaths.Log("Encounter viewer: " + e);
             SetState("Couldn't read: " + msg, Skin.Bad);
-            // a dropped connection: connect again next time
-            if (e is IOException or System.Net.Sockets.SocketException or InvalidOperationException)
-            {
-                var r = _reader;
-                _reader = null;
-                _ = Task.Run(() => r?.Dispose());
-            }
             if (manual && _now.Children.Count == 0) _now.Children.Add(Skin.T(msg, 14, Skin.Warn));
             // stop hammering a console that isn't there
             if (!manual && e is InvalidOperationException) { _watch.IsChecked = false; }
@@ -130,7 +128,7 @@ public sealed class EncounterViewerWindow : Window
 
     private async Task SaveAndRead()
     {
-        if (_reader == null) return;
+        if (_reading.Reader == null) return;
         if (!await Dialogs.YesNo(this,
                 "This SAVES your game so the list of Pokémon walking on the map in memory is up to date.\n\n" +
                 "ShinyForge presses X, R, A and B on the Switch. Stand in the overworld with no menu open first.\n\nSave now?",
@@ -139,7 +137,7 @@ public sealed class EncounterViewerWindow : Window
         try
         {
             SetState("Saving the game...");
-            var r = _reader;
+            if (_reading.Reader is not { } r) { SetState("Not connected to the game any more. Press Read now.", Skin.Bad); return; }
             await Task.Run(r.SaveGame);
         }
         catch (Exception e) { SetState("Couldn't save: " + e.Message, Skin.Bad); return; }

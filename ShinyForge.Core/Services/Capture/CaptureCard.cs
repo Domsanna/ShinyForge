@@ -89,8 +89,11 @@ public sealed class CaptureCard : IDisposable
         return jpg;
     }
 
+    /// <summary>The self test's made-up card, for the thread that sets it.</summary>
+    [ThreadStatic] internal static Func<byte[]?>? TestPicture;
+
     /// <summary>A Switch 1 screenshot from its capture card (see <see cref="Switch1Device"/>), or null.</summary>
-    public static byte[]? GrabSwitch1() => Switch1Device() is { } d ? GrabJpeg(d) : null;
+    public static byte[]? GrabSwitch1() => TestPicture is { } t ? t() : Switch1Device() is { } d ? GrabJpeg(d) : null;
 
     // ------------------------------------------------------------------ which card
 

@@ -102,6 +102,8 @@ public sealed class AppSettings
     /// at a time (its config.cfg) - <see cref="Services.SysBotBaseInstaller.SetMode"/> changes both together.
     /// </summary>
     public string SwitchConnection { get; set; } = "WiFi";
+    /// <summary>The sys-botbase version the Switch said last, with its address ("192.168.0.5:6000 3.33") - see <see cref="Services.SysBotBaseInstaller.KnownVersion"/>.</summary>
+    public string SysBotBaseSeen { get; set; } = "";
     /// <summary>
     /// The Atmosphère version ShinyForge installed ldn_mitm for ("" = not installed by ShinyForge; "yours" = the user says it's
     /// there). Sword / Shield / BDSP bots over WiFi need it - see <see cref="Services.LdnMitmInstaller"/>.
@@ -156,6 +158,8 @@ public sealed class AppSettings
     public string ProdKeysPath { get; set; } = "";
     /// <summary>The ESP32-S3 introduction and first-time setup were completed.</summary>
     public bool PokeldnSetupDone { get; set; }
+    /// <summary>Boards behind a general USB-serial chip that answered ShinyForge once ("COM7|1A86|55D3"): only these are asked for their firmware's version when plugged in.</summary>
+    public List<string> KnownBoards { get; set; } = new();
 
     // FullDex (mamesj/fulldex: DS / GBA / 3DS games in widescreen on the PC)
     /// <summary>"Pokemon Fulldex.exe" chosen by hand (blank = the copy ShinyForge installs in its Tools folder).</summary>

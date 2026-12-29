@@ -9,7 +9,7 @@ using ShinyForge.Services;
 
 namespace ShinyForge.UI;
 
-/// <summary>The game page's encounter bot (Sys-EncounterBot built in): Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl.</summary>
+/// <summary>The game page's encounter bot (Sys-EncounterBot built in): Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl, and ShinyForge's own bots.</summary>
 public sealed partial class GamePage
 {
     private LogView? _botLog;
@@ -17,7 +17,8 @@ public sealed partial class GamePage
     private void BuildEncounterBotHunt(Card card)
     {
         var routines = EncounterBotService.RoutinesFor(_game);
-        card.Body.Children.Add(Info("Reads the game's memory over sys-botbase, logs every encounter and stops on what you set. Open the game where the bot should start, then press Start."));
+        var picnic = routines.All(r => r.Type == PokeRoutineType.SV_EggBot);     // meets no Pokémon, so it logs no encounters
+        card.Body.Children.Add(Info("Reads the game's memory over sys-botbase" + (picnic ? "" : ", logs every encounter and stops on what you set") + ". Open the game where the bot should start, then press Start."));
         var pick = Skin.Combo(routines.Select(r => r.Title), null, 260);
         var saved = routines.ToList().FindIndex(r => r.Type.ToString() == _gs.EncounterRoutine);
         pick.SelectedIndex = saved >= 0 ? saved : 0;
@@ -90,6 +91,7 @@ public sealed partial class GamePage
             var routine = Routine();
             if (EncounterBotService.IsEggBot(routine) && !await ConfirmEggBoxes(routine)) return;
             if (routine == PokeRoutineType.SWSH_AlcremieBot && !await ConfirmAlcremie()) return;
+            if (routine == PokeRoutineType.SV_EggBot && !await ConfirmPicnicEggs()) return;
             if (routine == PokeRoutineType.SWSH_AntiqueDen && !await ConfirmAntiqueDen()) return;
             Say("Connecting to the Switch...");
             await StartBot(routine);
@@ -139,7 +141,7 @@ public sealed partial class GamePage
         card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
         var logFile = EncounterBotService.Config.Folder.EncounterLogFile;
-        if (!string.IsNullOrWhiteSpace(logFile)) card.Body.Children.Add(Info("Every encounter is logged to " + logFile));
+        if (!picnic && !string.IsNullOrWhiteSpace(logFile)) card.Body.Children.Add(Info("Every encounter is logged to " + logFile));
     }
 
     /// <summary>What must be ready before Milcery are evolved. False = don't start.</summary>
@@ -171,14 +173,14 @@ public sealed partial class GamePage
         var c = EncounterBotService.Config.SWSH_AntiqueDen;
         var n = Math.Max(1, c.HowMany);
         return await Dialogs.Show(this,
-            "This bot is NOT PROVEN yet: it has never caught a Sinistea on a real Switch, only in a simulator. Watch the first run.\n\n" +
+            "This bot is new: it has caught one on a real Switch so far, a Polteageist. Watch the first run.\n\n" +
             $"The bot catches {(n == 1 ? "one shiny Antique Sinistea" : $"{n} shiny Antique Sinistea, one after the other")}. It saves the game several times and skips thousands of days, so back up your save first (JKSV on the Switch does that).\n\n" +
             "Before you press Start:\n" +
             $"•  You stand right in front of the den at {AntiqueDens.Name(c.Den)}, off your bike. Another one of the three dens? Pick it in Bot settings. The guide shows where they are.\n" +
             "•  In the game's options, Autosave is OFF and Text Speed is Fast.\n" +
             "•  On the Switch, Synchronize Clock via Internet is ON (System Settings > System > Date and Time). The clock is set right again at the end.\n" +
             (c.UseWishingPieces ? $"•  You have some Wishing Pieces, {n} or more. A den without a beam gets one.\n" : "") +
-            (c.FightAndCatch ? "•  A strong Lv. 100 Pokémon is first in your party, with a strong attack as its first move. Dark, Ghost and Steel moves work, Normal and Fighting ones don't.\n" +
+            (c.FightAndCatch ? "•  A strong Lv. 100 Pokémon is first in your party, with four strong attacks: the bot uses all of them in turn. Dark, Ghost and Steel moves work, Normal and Fighting ones don't.\n" +
                                "•  You have plenty of good Poké Balls, and a free slot in your boxes.\n" : "") +
             "\nLeave the Switch alone while the bot runs.",
             "Shiny Antique Sinistea", Dialogs.Cancel, go) == go;
@@ -216,6 +218,23 @@ public sealed partial class GamePage
             (c.MaxEggs > 0 ? $"It collects {c.MaxEggs} eggs" : "It fills every free slot in your boxes with eggs") + (c.SaveTheGame ? ", saves the game" : "") + " and stops. " +
             "Leave the Switch alone while it runs.",
             "Egg boxes", Dialogs.Cancel, go) == go;
+    }
+
+    /// <summary>What must be ready before the bot goes to the picnic basket. False = don't start.</summary>
+    internal async Task<bool> ConfirmPicnicEggs()
+    {
+        const string go = "Start";
+        var c = EncounterBotService.Config.SV_Eggs;
+        return await Dialogs.Show(this,
+            "This bot is NOT PROVEN yet: it has only run in a simulator, never on a real Switch. Back up your save first (JKSV on the Switch does that) and watch the first run.\n\n" +
+            "Before you press Start:\n" +
+            "•  The instant egg mod for Pokémon " + _game.Title + " is on the SD card, and you restarted the game after copying it.\n" +
+            "•  Two Pokémon in your party can have an egg together, such as any Pokémon and a Ditto.\n" +
+            "•  In the game's options, Send to Boxes is Automatic.\n" +
+            "•  You're offline and playing alone. The picnic is open, and you stand right in front of the basket, so that A opens it.\n\n" +
+            (c.MaxEggs > 0 ? $"It collects {c.MaxEggs} eggs" : "It fills every free slot in your boxes with eggs") + " and stops. It hatches and releases nothing. " +
+            "It doesn't save: end the picnic and save the game yourself.\n\nLeave the Switch alone while the bot runs.",
+            "Picnic eggs", Dialogs.Cancel, go) == go;
     }
 
     private Action? _botUnsubscribe;

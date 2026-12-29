@@ -61,7 +61,7 @@ public static class ConsoleFtpLauncher
 
     internal static double Difference(double[] a, double[] b) => a.Zip(b, (x, y) => Math.Abs(x - y)).Average();
 
-    /// <summary>Is a box one flat grey colour? (the user picker's panel: every pixel the same grey)</summary>
+    /// <summary>Is a box one flat grey colour, not black or white? (the user picker's panel: every pixel the same grey)</summary>
     private static bool FlatGrey(RgbImage img, (int X, int Y, int W, int H) box)
     {
         double sum = 0, sq = 0; long n = 0; var maxTint = 0;
@@ -74,12 +74,16 @@ public static class ConsoleFtpLauncher
             sum += g; sq += g * g; n++;
         }
         var mean = sum / n;
-        return maxTint <= 6 && Math.Sqrt(sq / n - mean * mean) < 4;
+        return maxTint <= 6 && mean is > 40 and < 245 && Math.Sqrt(sq / n - mean * mean) < 4;
     }
 
-    /// <summary>The Switch's "Who is using the software?" screen: its panel is flat grey left of the user icons and under the title.</summary>
+    /// <summary>
+    /// The Switch's "Who is using the software?" screen: its panel is flat grey left of the user icons and under the title. The
+    /// icons have to be there too: a screen that's all black or white, as games show while they start, is just as flat.
+    /// </summary>
     internal static bool IsUserPicker(RgbImage img) =>
-        img.Width >= 1280 && img.Height >= 720 && FlatGrey(img, (30, 420, 370, 200)) && FlatGrey(img, (30, 330, 1220, 15));
+        img.Width >= 1280 && img.Height >= 720 && FlatGrey(img, (30, 420, 370, 200)) && FlatGrey(img, (30, 330, 1220, 15)) &&
+        !FlatGrey(img, (400, 420, 850, 200));
 
     private static List<(string Name, int Port, double[] Print)> References()
     {

@@ -163,21 +163,21 @@ namespace ShinyForge.EncounterBot
 
         public async Task OpenGame(PokeBotHubConfig config, CancellationToken token)
         {
-            // Open game.
-            await Click(A, 1_500 + config.Timings.ExtraTimeLoadProfile, token).ConfigureAwait(false);
+            Log("Opening the game...");
+            await OpenClosedGame(config.Timings, token).ConfigureAwait(false);
 
-            //  The user can optionally turn on the setting if they know of a breaking system update incoming.
-            if (config.Timings.AvoidSystemUpdate)
-                await Click(DUP, 0_600, token).ConfigureAwait(false);
-
-            await Click(A, 2_000 + config.Timings.ExtraTimeLoadProfile, token).ConfigureAwait(false);
-
-            var stopwatch = new Stopwatch();
-            stopwatch.Start();
+            var again = 0;
             while (await IsInTitleScreen(token).ConfigureAwait(false))
             {
-                if (stopwatch.ElapsedMilliseconds > 6000)
-                    await DetachController(token).ConfigureAwait(false);
+                // it stopped with an error message: the A's would close that and start the game again, with the next A right after
+                if (!await GameRuns(token).ConfigureAwait(false))
+                {
+                    if (++again > 3) throw new InvalidOperationException("The game keeps closing while it loads. Start it yourself and see what it says.");
+                    Log("The game closed while it was loading. Opening it again.");
+                    await OpenClosedGame(config.Timings, token).ConfigureAwait(false);
+                }
+                // the game lets go of the controller while it starts: a new one for every press
+                await DetachController(token).ConfigureAwait(false);
                 await Click(A, 0_500, token).ConfigureAwait(false);
             }
             Log("Game started.");

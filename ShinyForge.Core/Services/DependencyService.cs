@@ -953,18 +953,17 @@ public static class DependencyService
     }
 
     /// <summary>
-    /// sys-botbase on the Switch (when it answers and no hunt is using it): original 2.x vs olliz0r's latest release, or
+    /// sys-botbase on the Switch (the version it said when ShinyForge last used it; this check never contacts the Switch): original 2.x vs olliz0r's latest release, or
     /// sys-botbase-cpp vs Pokémon Automation's. Reported only - it's installed onto the Switch's SD card.
     /// </summary>
-    private static async Task<List<UpdateInfo>> CheckSwitchSysBotBase()
+    internal static async Task<List<UpdateInfo>> CheckSwitchSysBotBase()
     {
         var list = new List<UpdateInfo>();
         var s = AppSettings.Current;
         if (string.IsNullOrWhiteSpace(s.SwitchIP) || s.SwitchUsb || HuntService.IsPythonHuntRunning()) return list;
         try
         {
-            var installed = await Task.Run(() => HealthMonitor.CanReach(s.SwitchIP, s.SwitchPort, 1500) ? SysBotBaseInstaller.InstalledVersion(s.SwitchIP, s.SwitchPort) : null);
-            if (installed == null || installed == "old") return list;
+            if (SysBotBaseInstaller.KnownVersion() is not { } installed) return list;
             var cpp = SysBotBaseInstaller.IsCpp(installed);
             var latest = await LatestTag(cpp ? SysBotBaseInstaller.Repo : "olliz0r/sys-botbase");
             if (!IsNewer(latest, installed)) return list;

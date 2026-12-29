@@ -128,6 +128,7 @@
     <li class="sub"><a href="#hunt-switch">Switch: FireRed / LeafGreen</a></li>
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#egg-boxes">Egg boxes (Sword/Shield, BD/SP)</a></li>
+    <li class="sub"><a href="#picnic-eggs">Picnic eggs (Scarlet/Violet)</a></li>
     <li class="sub"><a href="#antique-sinistea">Shiny Antique Sinistea (Sword/Shield)</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
     <li class="sub"><a href="#partner-cap">Partner Cap Pikachu (USUM)</a></li>
@@ -291,7 +292,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.1</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.2</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -340,6 +341,7 @@
         <li><b>Let's Go</b>: <b>Encounter bot</b> (stationary Pokémon, gifts, trades, GO Park, live stats, the Fortune Teller's nature) and <b>Overworld scan</b> (spawns, catch combos, the wild birds).</li>
         <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats), <b>Overworld scan</b>, <a href="#egg-boxes"><b>Egg boxes</b></a> and <a href="#antique-sinistea"><b>Shiny Antique Sinistea</b></a>.</li>
         <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny) and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
+        <li><b>Scarlet/Violet</b>: <a href="#picnic-eggs"><b>Picnic eggs</b></a>.</li>
       </ul></li>
     <li><b>Bot settings</b> opens every setting of the bot, with Sys-EncounterBot's own description under each one: the bot's mode (for Sword/Shield <i>Encountering Type</i>), Max Lair, fossil and egg options, stop conditions, timings and overworld detection. <b>Reset to defaults</b> puts them back. The first time, ShinyForge takes over the settings of the SysBot.exe you used before.</li>
     <li><b>Start</b> / <b>Stop</b> run the bot. Its log shows under the buttons, and every Pokémon it meets is written to the encounter log shown below it. A find stops the bot, counts in the hunt profile and is sent to your alerts; shiny clips are saved as for the other hunts.</li>
@@ -347,7 +349,7 @@
   </ul>
   <figure class="shot"><img src="Guide images/hunt-encounter-bot.webp" alt="The encounter bot on the Hunt tab of Pokémon Shield" width="1320" height="920" loading="lazy"><figcaption>The built-in encounter bot on Pokémon Shield's Hunt tab: pick the <b>Bot</b>, then <b>Bot settings</b>, <b>Stop targets</b> and <b>Start</b>.</figcaption></figure>
   <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. <b>WiFi fix (ldn_mitm)</b> on those games' <b>Console tools</b> tab installs <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
-  <p>Legends: Arceus, Scarlet/Violet and Legends: Z-A don't have a hunting bot yet. Recording, tracking and save export still work for them.</p>
+  <p>Legends: Arceus and Legends: Z-A don't have a hunting bot yet, and Scarlet/Violet only have the <a href="#picnic-eggs">picnic egg bot</a>. Recording, tracking and save export still work for them.</p>
 
   <h3 id="egg-boxes">Egg boxes: Sword/Shield, Brilliant Diamond/Shining Pearl (with an instant egg cheat)</h3>
   <p>For a modded Switch with a cheat that makes the Nursery always have an egg. <b>Egg boxes</b> collects eggs until every box is full, or until it has as many as you set in <b>Max Eggs</b>, the way Pokémon Automation's egg programs do: <kbd>A</kbd> takes the egg, <kbd>B</kbd> ends the talk. Then it saves the game and stops. In Sword/Shield it walks a little between eggs, because the game only makes an egg after a step.</p>
@@ -369,6 +371,26 @@
     <li><b>Your own Pokémon and eggs</b> are left alone.</li>
   </ul>
 
+  <h3 id="picnic-eggs">Picnic eggs: Scarlet/Violet (with an instant egg mod)</h3>
+  <div class="callout"><strong>Not proven yet</strong>This bot has only run in a simulator, never on a real Switch. Back up your save first (JKSV on the Switch does that) and watch the first run.</div>
+  <p>For a modded Switch with a mod that fills the picnic basket at once. <b>Picnic eggs</b> takes the eggs out of the basket, closes it so the game fills it again, and opens it once more. It goes on until every box is full, or until it has as many as you set in <b>Max Eggs</b>.</p>
+  <figure class="shot"><img src="Guide images/picnic-eggs.webp" alt="Picnic eggs on the Hunt tab of Pokémon Violet" width="1320" height="920" loading="lazy"><figcaption><b>Picnic eggs</b> on Pokémon Violet's Hunt tab.</figcaption></figure>
+  <p><b>What you need:</b> sys-botbase, the game on update 4.0.0, and an instant egg mod for that update. ShinyForge doesn't come with the mod. Use it offline only.</p>
+  <p><b>Before each run:</b></p>
+  <ol class="steps">
+    <li>Put two Pokémon that can have an egg together in your party, such as any Pokémon and a Ditto.</li>
+    <li>In the game's options, set <b>Send to Boxes</b> to Automatic.</li>
+    <li>Start a picnic and stand right in front of the basket, so that <kbd>A</kbd> opens it.</li>
+    <li>Pick <b>Picnic eggs</b> on the <b>Hunt</b> tab and press <b>Start</b>.</li>
+  </ol>
+  <p>For the first time, set <b>Max Eggs</b> to 10 in Bot settings. With 0 it fills every free slot.</p>
+  <ul>
+    <li><b>You save the game yourself.</b> When the bot is done, end the picnic and save.</li>
+    <li><b>Counted in your boxes:</b> every egg that comes in is read from the game's memory, and a shiny one is named in the log with its box and slot. Eggs that go to your party aren't counted.</li>
+    <li><b>It only collects.</b> It hatches and releases nothing, and your own Pokémon and eggs are left alone.</li>
+    <li><b>Stopping:</b> you can stop at any time and go on later. A dropped connection is reconnected by itself.</li>
+  </ul>
+
   <h3 id="antique-sinistea">Shiny Antique Sinistea: Sword/Shield</h3>
   <p>A bot for a modded Switch, on the <b>Hunt</b> tab: <b>Shiny Antique Sinistea (raid den)</b>. It catches shiny Sinistea in the rare Antique Form, two unless you set another number.</p>
   <figure class="shot"><img src="Guide images/antique-sinistea.webp" alt="Shiny Antique Sinistea on the Hunt tab of Pokémon Shield" width="1320" height="735" loading="lazy"><figcaption><b>Shiny Antique Sinistea (raid den)</b> on Pokémon Shield's Hunt tab.</figcaption></figure>
@@ -380,7 +402,7 @@
     <li>It saves in front of the raid, fights it with the computer's trainers and catches the Sinistea. If the raid is lost or the Sinistea gets away, it goes back to that save and tries again.</li>
     <li>It checks the catch in your party or boxes, saves, and goes on with the next one.</li>
   </ol>
-  <div class="callout warn"><strong>Not proven on a real Switch yet</strong>The bot has never caught a Sinistea on a real Switch. On a real Switch, skipping a day and throwing in a Wishing Piece have worked so far. The rest of the hunt has only run in a simulator. Back up your save first, for example with JKSV on the Switch, and watch the first run up to the first catch.</div>
+  <div class="callout warn"><strong>New: one catch on a real Switch so far</strong>The bot has caught a shiny Antique Polteageist on a real Switch, in Sword at the Old Cemetery. Catching a Sinistea, more than one in a row, the other two dens, and using all four moves have only been tested in a simulator. An earlier version lost a raid ten times, so bring a strong Pokémon. Back up your save first, for example with JKSV on the Switch, and watch the first run up to the first catch.</div>
   <p><b>Before you press Start:</b></p>
   <ul>
     <li>You need the Crown Tundra, the game on update 1.3.2, and sys-botbase 3 or newer.</li>
@@ -393,12 +415,13 @@
     <li>In the game's options, turn <b>Autosave</b> off and set <b>Text Speed</b> to Fast.</li>
     <li>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time. The clock is set right again at the end.</li>
     <li>Have a few <b>Wishing Pieces</b>. A den without a beam gets one, for example after a catch.</li>
-    <li>Put a strong Lv. 100 Pokémon first in your party, with a strong attack as its first move. Dark, Ghost and Steel moves work; Normal and Fighting moves don't. Have plenty of good Poké Balls and a free slot in your boxes.</li>
+    <li>Put a strong Lv. 100 Pokémon first in your party, with four strong attacks. Dark, Ghost and Steel moves work; Normal and Fighting moves don't. The bot uses all four moves in turn, so a move that isn't an attack costs a turn. When a move is disabled (Polteageist's Cursed Body does that) or out of PP, it picks another one. Have plenty of good Poké Balls and a free slot in your boxes.</li>
   </ul>
   <ul>
+    <li><b>A capture card helps:</b> on its picture, the bot sees when the battle waits for a move. Without one it looks in the game's memory.</li>
     <li><b>Fight And Catch</b> off: the bot saves in front of the shiny raid and stops, so you can catch it yourself. Press <b>Start</b> again for the next one.</li>
     <li><b>Polteageist Too</b>: also takes a shiny Antique Polteageist, which a purple beam's 5-star raids can have.</li>
-    <li>You can stop at any time and go on later.</li>
+    <li>You can stop at any time and go on later. Don't save the game in between, by hand or with another bot: the raid it saved for you can be gone then, and the bot looks for the next shiny one. Stand in front of the den again before you press <b>Start</b>.</li>
   </ul>
 
   <h3 id="alcremie">Alcremie forms: Sword/Shield</h3>
@@ -525,6 +548,7 @@
   <p><b>Encounter viewer</b> (under <b>More</b> on every game's Hunt tab) opens a window that reads the wild Pokémon straight from the game's memory, the same way the hunts do, and shows everything about it: species and <b>form</b>, shiny (star or square), gender, level, nature, ability, IVs, EVs, stats, moves, held item, Tera Type, alpha, Gigantamax Factor, encounter marks, size (Mini / Jumbo), PID and more. It only reads; it never presses a button on its own. It's made for things the game barely shows, like <b>Antique</b> Sinistea / Polteageist (Sword/Shield) and <b>Artisan</b> Poltchageist / Sinistcha (Scarlet/Violet): the rare form gets a green ✔ line and a sound.</p>
   <ul>
     <li><b>Watch live</b> reads every 2 seconds. Each new Pokémon is added to <b>This session</b> on the right (gold = shiny, green = Antique / Artisan form). Pick which finds play the alert sound: shiny, Antique / Artisan form, or alpha / mark / Mini / Jumbo size.</li>
+    <li><b>On the Switch, it waits when the game closes</b> or the connection is lost, because reading while a game starts can crash a Switch with a cheat file. Press <b>Read now</b> when the game is open again. When a ShinyForge bot restarts the game, it goes on by itself.</li>
     <li><b>Sword / Shield:</b> the Pokémon in the current (or last) wild battle, or the legendary / static one, plus the Pokémon <b>walking on the map</b> (species, form, shiny, nature, ability, mark, brilliant aura). Their IVs are only rolled when the battle starts.</li>
     <li><b>Scarlet / Violet:</b> the <b>Pokémon spawned around you</b> with all their data, form included - the one you walk into is one of them. The list is as of the game's last save; with <b>Auto Save</b> on, the game saves after every battle. <b>Save &amp; read the map</b> saves now (X, R, A, B; it asks first; stand in the overworld with no menu open). The Pokémon you're battling isn't read on its own: Scarlet/Violet keep it somewhere new in memory for every battle. Look it up in the map list - it was spawned on the map before you walked into it.</li>
     <li><b>Brilliant Diamond / Shining Pearl, Let's Go</b> (plus the last Pokémon that appeared on the map and whether it was shiny), <b>Legends: Arceus</b> (the battle plus the Pokémon near you), <b>FireRed / LeafGreen on the Switch</b>: the current or last battle.</li>
@@ -649,7 +673,7 @@
         <li>Each Pokémon's trainer (OT and ID) is looked up in DexTracker's <b>OT Registry</b>, or added to it marked "Added by ShinyForge".</li>
         <li>DexTracker's file is backed up on every change (see <a href="#files">Where your files live</a>).</li>
       </ul></li>
-    <li><b>Monitor automatically</b> syncs whenever a new save appears in the game folder (or every 5 minutes for the live Switch game).</li>
+    <li><b>Monitor automatically</b> syncs whenever a new save appears in the game folder (or every 5 minutes for the live Switch game, while ShinyForge knows it's open: press <b>Sync now</b> once after you open the game yourself).</li>
     <li><b>Pokémon the <a href="#inspector">Pokémon inspector</a> looked at count too</b> (Switch trades and the 3DS <b>Read my Pokémon</b>), and so do the ones saved with <a href="#extract">Extract Pokémon</a>: Sync now and Open Pokédex in DexTracker add the game's <b>Inspected Pokémon</b> folder next to the save - a Pokémon in both counts once - and fill the tracker spreadsheet and DexTracker from them. With no save at all, the inspected Pokémon alone are used. Every inspection starts by asking your <b>trainer name</b> in that game (the last one is filled in): Pokémon with that OT get OT = Y, the others In Box = Y and OT = N, and DexTracker keeps them all. A name you haven't used for the game before (capitals count) is taken as another player or save file: its Pokémon go in a folder of their own inside Inspected Pokémon, and the trackers use the folder of the name typed last. Inside it the Pokémon are sorted: event / distribution Pokémon (shiny or not) in <b>Event</b>, your own shiny ones in <b>Shiny</b>, another trainer's in a folder with their OT name (for example <b>Fred</b>) and another trainer's shiny ones in <b>Shiny\Fred</b>; your own other Pokémon stay in the folder itself. This also happens by itself after every Read my Pokémon and Extract Pokémon, and when an inspection is stopped.</li>
   </ul>
   <figure class="shot"><img src="Guide images/tab-collection.webp" alt="The Collection tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Collection</b> tab: <b>Sync now</b> fills DexTracker from your save; <b>Monitor automatically</b> keeps it up to date. <b>OpenHome</b> at the bottom shows the game's bank.</figcaption></figure>
@@ -772,6 +796,13 @@
     <li><b>Open pokeldn</b> starts it. Choose a game and a tool there, then follow the steps it shows for the console.</li>
     <li>New pokeldn versions show up in <b>Tools &amp; Updates</b>.</li>
   </ul>
+  <h3 id="board-firmware">Is my board's firmware up to date?</h3>
+  <p>ShinyForge checks this by itself when you plug a board in, and when ShinyForge starts with one plugged in. If the firmware is old, a bar at the top of the window says so. Nothing is ever put on a board without asking you.</p>
+  <ul>
+    <li><b>Trade board (pokeldn firmware):</b> used by the trade bot, Wireless trades and the Pokémon inspector. It's compared with pokeldn's newest release. <b>Update the board</b> lists what it will do, asks, and installs it. The trade bot also says so in its log when it starts with old firmware.</li>
+    <li><b>Controller board (Pokémon Automation's firmware):</b> used by the HOME Box Sorter, the Turbo button and Alcremie forms. It's compared with the firmware in your own Pokémon Automation folder. <b>How to update</b> opens that folder or their setup guide; you put it on the board yourself.</li>
+  </ul>
+  <p>A board plugged in through its USB-serial socket (often marked <b>COM</b> or <b>UART</b>) is checked once you've used it in ShinyForge at least one time. Other devices, such as 3D printers, use the same USB chip, so ShinyForge leaves the ones it doesn't know alone. A board that's in use is checked later. To turn this off, untick <b>Settings → Updates → Check for updates at start and every hour</b>.</p>
   <p>For the portable version, pokeldn, esptool and the ESP32-S3 firmware can also sit in the <b>Backup Tools</b> folder. ShinyForge uses them from there.</p>
 
   <h3 id="eventbot">Trade bot: events, giveaways and touch trades (Link Trades)</h3>
@@ -980,7 +1011,7 @@
   <ol class="steps">
     <li><b>Tell ShinyForge where your save is.</b> Put it in the game's save folder (Saves tab → <b>Open save folder</b>), or on that tab <b>Browse</b> to the folder your save backups go to and click <b>Find save</b> (or use <b>Find in Checkpoint</b>, or <b>Choose save file</b> on the Collection tab). For FireRed / LeafGreen on the Switch, ShinyForge can also read the live game over sys-botbase.</li>
     <li><b>Open Achievements and press Check now.</b> The first time ShinyForge reads a game, everything you've already done is recorded quietly, with one summary pop-up instead of dozens.</li>
-    <li><b>Play.</b> Whenever a newer save appears in that folder (back up your save with Checkpoint / JKSV, or let FullDex save), ShinyForge checks the achievements by itself and shows a pop-up for each new one. FireRed / LeafGreen on the Switch is also read live every few minutes while no hunt is running, and the hunt achievements count your hunters' encounters and shinies.</li>
+    <li><b>Play.</b> Whenever a newer save appears in that folder (back up your save with Checkpoint / JKSV, or let FullDex save), ShinyForge checks the achievements by itself and shows a pop-up for each new one. FireRed / LeafGreen on the Switch is also read live every few minutes while no hunt is running and ShinyForge knows the game is open. If you opened it yourself, press <b>Check now</b> once to start that. The hunt achievements count your hunters' encounters and shinies.</li>
     <li>Optional: <b>Stream pop-ups</b> puts the pop-ups on your stream (below).</li>
   </ol>
   <h3>The page</h3>
@@ -1108,7 +1139,7 @@
         <li><b>SysBot.exe</b>: a copy ShinyForge downloaded updates with one click. A copy you built from source (with your own routines, such as FRLG) is only reported, because the download wouldn't have your routines.</li>
         <li><b>Pokémon Automation</b>: its version comes from the unzipped folder. The update opens their download page; unzip the new version next to the old one and ShinyForge uses the newest. A copy you built or patched yourself can be kept: put a file named <code>ShinyForge-keep-this-version.txt</code> next to its <code>SerialPrograms-Windows.cmd</code> and ShinyForge stops offering the update (its row says why). Delete the file to get offers again.</li>
         <li><b>The parts the tools need</b> besides their program file, at every start (also when update checks are off), with every update check and after every update: the Python hunter's packages and files, Microsoft's Visual C++ runtime (Pokémon Automation), Pokémon Automation's own program and Resources folder, .NET Framework 4.7 (SysBot), pokeldn's files and radio firmware, the 3DS capture board's FTDI driver, and Windows' text recognition (HOME sorter). What belongs only to you is repaired at once without asking: missing Python packages are installed with pip, a missing hunter file is copied in from ShinyForge's own copy (your files, like <code>config.yaml</code>, are never replaced), and missing pokeldn files are downloaded again. The rest needs Windows' admin prompt or a download page, so the banner lists it as <b>missing parts the tools need</b>, and <b>Install all updates</b> (or its row in Tools &amp; Updates) fixes it.</li>
-        <li><b>sys-botbase on the Switch</b>, when the Switch answers and no hunt is running: the original against olliz0r's latest release, sys-botbase-cpp against Pokémon Automation's.</li>
+        <li><b>sys-botbase on the Switch</b>, when no hunt is running: the version your Switch reported the last time you used it with ShinyForge (this check doesn't contact the Switch). The original is compared with olliz0r's latest release, sys-botbase-cpp with Pokémon Automation's.</li>
       </ul>
       Each row says what the check found: <b>Up to date</b> with the newest version it compared against, <b>Update available</b>, or why it couldn't check. Microsoft Excel publishes no version to compare with; it's updated by Office itself (in Excel: File → Account → Update Options → Update Now).</li>
   </ul>
@@ -1272,9 +1303,12 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>The same Pokémon keeps appearing</td><td>The soft reset isn't registering. The same-Pokémon guard fixes this automatically. If it keeps happening, close other programs that use sys-botbase, then restart the Switch.</td></tr>
     <tr><td>Egg boxes: "The game never had an egg ready"</td><td>Check that both parents are in the Route 5 Nursery and that the cheat is on. If it is, the code in your cheat file is probably wrong for your game: walk ten steps and talk to the Nursery person yourself to be sure. For Sword 1.3.2 (<code>A3B75BCD3311385A.txt</code>) the lines are <code>04000000 01401594 D503201F</code> and <code>04000000 014016E4 D503201F</code> for on, <code>04000000 01401594 7102D53F</code> and <code>04000000 014016E4 540000C2</code> for off. For Shield 1.3.2 (<code>A16802625E7826BF.txt</code>) the addresses are <code>014015C4</code> and <code>01401714</code>, with the same values. Restart the game after changing the file.</td></tr>
     <tr><td>Egg boxes: "No egg came in for a while"</td><td>Check that the cheat is on, that both parents are in the Nursery, that you face the person who gives the eggs, and that <b>Send to Boxes</b> is Automatic. If presses get lost, lower <b>Presses Per Second</b> in Bot settings.</td></tr>
+    <tr><td>Picnic eggs: "No egg came in for a while"</td><td>Check that the instant egg mod is on the SD card for this game and that you restarted the game after copying it. The picnic must be open, you must stand right in front of the basket, and two Pokémon in your party must be able to have an egg together. If the basket is often still empty, raise <b>Wait For Eggs</b> in Bot settings.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The Switch's clock couldn't be changed" or "The den doesn't change when the day does"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time, and connect the Switch to the internet.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The den stopped following the days, though the Switch's clock works"</td><td>Open and close the game's menu, stand in front of the den and press <b>Start</b>. Right after a Wishing Piece, the game can take a while to count the days. The bot waits up to about a minute and a half for that.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The game was saved by something else than the bot"</td><td>Turn <b>Autosave</b> off in the game's options, then press <b>Start</b>.</td></tr>
+    <tr><td>Shiny Antique Sinistea: "The bot couldn't close the game"</td><td>Close the game yourself without saving, open it, load your save and press <b>Start</b>. The hunt goes on where it was.</td></tr>
+    <tr><td>Atmosphère's error screen with program ID <code>010000000000000d</code> while a bot restarts the game</td><td>Atmosphère's cheat manager and sys-botbase got in each other's way while the game started. It only happens with a cheat file for that game on the SD card. Restart the Switch. ShinyForge avoids it now by sending nothing while a game starts, in the bots and when it opens a game for you. To be safe, move the game's <code>cheats</code> folder out of <code>atmosphere/contents</code> while you hunt.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The raid couldn't be won and caught in 10 tries"</td><td>The shiny raid is saved in front of you. Put a stronger Pokémon first in your party, or catch it yourself, then press <b>Start</b>.</td></tr>
     <tr><td>Alcremie forms: "The Switch's clock couldn't be changed"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time. It also needs sys-botbase 3 or newer. Or set <b>Time Of Day</b> to Wait for real time in Bot settings.</td></tr>
     <tr><td>Alcremie forms: "The Milcery became ... instead of ..."</td><td>Close the game without saving: the Milcery is back. Check that your PC and your Switch are in the same time zone, then press <b>Start</b>.</td></tr>
@@ -1452,7 +1486,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
     "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks",
-    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
+    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding picnic basket", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
 

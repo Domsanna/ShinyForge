@@ -51,7 +51,7 @@ public static class EncounterBotService
                 "The same for a Switch that isn't hacked: an ESP32-S3 board presses the buttons and the bot reads your capture card's picture. It finds the Milcery in your boxes, " +
                 "gives them the sweets from your Bag, changes the time in System Settings and spins. The game and the Switch must be in English."),
             new(PokeRoutineType.SWSH_AntiqueDen, "Shiny Antique Sinistea (raid den)",
-                "NOT PROVEN on a real Switch yet - back up your save and watch the first run. Reads a Crown Tundra den, skips the days to its next shiny raid with the Switch's clock over WiFi, rolls until that raid is an Antique Sinistea, and catches it. " +
+                "New, with one catch on a real Switch so far - back up your save and watch the first run. Reads a Crown Tundra den, skips the days to its next shiny raid with the Switch's clock over WiFi, rolls until that raid is an Antique Sinistea, and catches it. " +
                 "Stand in front of the den at the Old Cemetery, Giant's Bed or Ballimere Lake that the guide shows. It stops after two, or as many as you set."),
         },
         BotKind.SysBotBDSP => new EncounterRoutine[]
@@ -59,6 +59,12 @@ public static class EncounterBotService
             new(PokeRoutineType.BDSP_RNG, "RNG",
                 "Reads the game's RNG: generates upcoming results, calculates the delay, and advances to a shiny / wanted target by itself (statics, wild, eggs, events)."),
             new(PokeRoutineType.BDSP_EggBot, "Egg boxes", EggAbout("the man outside the Nursery")),
+        },
+        _ when game.Id is "sw_scarlet" or "sw_violet" => new EncounterRoutine[]
+        {
+            new(PokeRoutineType.SV_EggBot, "Picnic eggs",
+                "NOT PROVEN on a real Switch yet - back up your save and watch the first run. For the instant egg mod: start a picnic, stand in front of the basket and press Start. It takes the eggs out, " +
+                "closes the basket so it fills again, and goes on until every box is full, or until it has as many as you set. It hatches and releases nothing. You save the game yourself."),
         },
         _ => Array.Empty<EncounterRoutine>(),
     };
@@ -69,7 +75,7 @@ public static class EncounterBotService
 
     public static bool IsEggBot(PokeRoutineType type) => type is PokeRoutineType.SWSH_EggBot or PokeRoutineType.BDSP_EggBot;
     /// <summary>ShinyForge's own bots (not Sys-EncounterBot's): they only know one update of the game.</summary>
-    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type is PokeRoutineType.SWSH_AlcremieBot or PokeRoutineType.SWSH_AntiqueDen || IsBoardBot(type);
+    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type is PokeRoutineType.SWSH_AlcremieBot or PokeRoutineType.SWSH_AntiqueDen or PokeRoutineType.SV_EggBot || IsBoardBot(type);
     /// <summary>Runs without sys-botbase: a controller board and a capture card.</summary>
     public static bool IsBoardBot(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBoard;
     public static EggBoxSettings EggSettings(PokeRoutineType type) => type == PokeRoutineType.BDSP_EggBot ? Config.BDSP_Eggs : Config.SWSH_Eggs;
@@ -194,6 +200,7 @@ public static class EncounterBotService
             PokeRoutineType.SWSH_AlcremieBot => new EggBoxBotSWSH(state, new PokeBotHub<PK8>(c), evolve: true),
             PokeRoutineType.SWSH_AntiqueDen => new AntiqueDenBot(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.BDSP_EggBot => new EggBoxBotBDSP(state, new PokeBotHub<PK8>(c)),
+            PokeRoutineType.SV_EggBot => new PicnicEggBotSV(state, c),
             PokeRoutineType.BDSP_RNG => new BDSPBotRNG(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_OverworldScan => new BotOverworld(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_EncounterBot => c.SWSH_Encounter.EncounteringType switch
@@ -231,6 +238,7 @@ public static class EncounterBotService
             PokeRoutineType.SWSH_AlcremieBoard => "Alcremie forms (ESP32 board): " + (c.SWSH_AlcremieBoard.HowManyForms is > 0 and < 63 and var f ? $"the first {f}" : "all 63") +
                                                   (c.SWSH_AlcremieBoard.StartWithForm > 0 ? $", from form {c.SWSH_AlcremieBoard.StartWithForm}" : ""),
             PokeRoutineType.SWSH_AntiqueDen => $"Shiny Antique Sinistea: {Math.Max(1, c.SWSH_AntiqueDen.HowMany)}, den at {AntiqueDens.Name(c.SWSH_AntiqueDen.Den)}",
+            PokeRoutineType.SV_EggBot => "Picnic eggs: " + (c.SV_Eggs.MaxEggs is > 0 and var e ? $"{e} eggs" : "until every box is full"),
             _ when IsEggBot(type) => "Egg boxes: " + (EggSettings(type).MaxEggs is > 0 and var n ? $"{n} eggs" : "until every box is full"),
             _ => type.ToString(),
         };
@@ -392,6 +400,7 @@ public static class EncounterBotService
     {
         PokeRoutineType.SWSH_AlcremieBot => "Alcremie bot",
         PokeRoutineType.SWSH_AntiqueDen => "Antique Sinistea bot",
+        PokeRoutineType.SV_EggBot => "picnic egg bot",
         _ => "egg box program",
     };
 

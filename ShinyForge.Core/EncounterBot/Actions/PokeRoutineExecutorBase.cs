@@ -74,10 +74,41 @@ namespace ShinyForge.EncounterBot
         public abstract Task HardStop();
         public void SoftStop() => Config.Pause();
 
+        private readonly GameLaunch _launch = new();
+
+        protected async Task<bool> GameRuns(CancellationToken token) => (await SwitchConnection.GetTitleID(token).ConfigureAwait(false)).Length > 0;
+
+        /// <summary>Opens the game from the HOME menu; see <see cref="GameLaunch"/> for why nothing is sent while it starts.</summary>
+        protected async Task OpenClosedGame(TimingSettings timing, CancellationToken token, Func<SwitchButton, Task>? press = null)
+        {
+            if (!await _launch.Open(timing, press ?? (b => Click(b, 0, token)), () => GameRuns(token), token).ConfigureAwait(false))
+                throw new InvalidOperationException("The game didn't open again. Open it, load your save and press Start again.");
+        }
+
+        /// <summary>
+        /// The A's for the title screen. When the game stopped with an error message, they would close it and start the game again,
+        /// with the next A right after: it's opened the quiet way then, and gets its time to load (<paramref name="loadMs"/>).
+        /// </summary>
+        protected async Task PressThroughTitle(TimingSettings timing, int times, int loadMs, CancellationToken token)
+        {
+            for (int i = 0, again = 0; i < times; i++)
+            {
+                if (!await GameRuns(token).ConfigureAwait(false))
+                {
+                    if (++again > 3) throw new InvalidOperationException("The game keeps closing while it loads. Start it yourself and see what it says.");
+                    Log("The game closed while it was loading. Opening it again.");
+                    await OpenClosedGame(timing, token).ConfigureAwait(false);
+                    await EggInput.Wait(loadMs, token).ConfigureAwait(false);
+                    i = 0;
+                }
+                await Click(SwitchButton.A, 1_000, token).ConfigureAwait(false);
+            }
+        }
+
         public async Task Click(SwitchButton b, int delay, CancellationToken token)
         {
             await Connection.SendAsync(SwitchCommand.Click(b), token).ConfigureAwait(false);
-            await Task.Delay(delay, token).ConfigureAwait(false);
+            await EggInput.Wait(delay, token).ConfigureAwait(false);
         }
 
         public async Task Click(SwitchButton b, int delayMin, int delayMax, CancellationToken token) =>

@@ -4,7 +4,8 @@ using ShinyForge.EncounterBot;
 
 /// <summary>
 /// The Alcremie bot for a Switch that isn't hacked, in the same made-up Sword as the egg bot, but only by what's on the screen.
-/// `SelfTest WORK alcremieboard`; EGG_PART=20..24 runs one part.
+/// `SelfTest WORK alcremieboard`; EGG_PART=20..26 runs one part.
+/// How many presses the clock takes depends on the minute, so EGG_CLOCK=17:20 plays a run of that time again.
 /// </summary>
 internal static partial class EggTest
 {
@@ -19,7 +20,8 @@ internal static partial class EggTest
         public bool Sync;
         public SwitchDateOrder Order;
         public int LoseAny, Lost;
-        private int _count;
+        private int _count, _lose;
+        private readonly Random _luck = new(13);
         public readonly string[] BoxNames = Enumerable.Range(1, 32).Select(i => "Box " + i).ToArray();
         private int _eyeRow, _eyeCol;                // -1 = the names over the boxes and the party; 5 (party 6) = the buttons below
         private bool _panel;
@@ -33,7 +35,12 @@ internal static partial class EggTest
         {
             lock (_lock)
             {
-                if (LoseAny > 0 && ++_count % LoseAny == 0) { Lost++; return; }
+                // one of every so many, but not always the same one: a way of the bot that's just as long would lose its same press forever
+                if (LoseAny > 0)
+                {
+                    if (_count++ % LoseAny == 0) _lose = _luck.Next(LoseAny);
+                    if ((_count - 1) % LoseAny == _lose) { Lost++; return; }
+                }
                 var b = button.ToString();
                 if (b == "HOME") { if (_os == Os.Home) _os = Os.Game; else (_os, _icon) = (Os.Home, -1); return; }
                 if (_os == Os.Game) { Press(b); _down.Clear(); return; }
@@ -196,8 +203,19 @@ internal static partial class EggTest
         public sealed class Pad(Sim s) : ISwShPad
         {
             public CancellationTokenSource? StopAfter; public int Presses, StopAt = -1;
-            public void Press(SwitchButton button, int waitMs, int holdMs = 100) { if (++Presses == StopAt) StopAfter?.Cancel(); s.Push(button); }
-            public void Spin(bool clockwise, int ms) => s.SpinStick(clockwise, ms);
+            /// <summary>Stops the run once the evolution has had this many presses, -1 = not.</summary>
+            public int StopEvolving = -1;
+            /// <summary>Stops the run as soon as an Alcremie is in a box.</summary>
+            public bool StopStored;
+            public void Press(SwitchButton button, int waitMs, int holdMs = 100)
+            {
+                if (++Presses == StopAt) StopAfter?.Cancel();
+                s.Push(button);
+                if (Environment.GetEnvironmentVariable("EGG_TRACE") == "1") Console.WriteLine($"      {button} -> {s._os} {s._at} icon {s._icon} side {s._side} line {s._line} date {s._dateLine} field {s._field} {s._dialog:yyyy-MM-dd HH:mm}, lost {s.Lost}");
+                if (s._at == At.Evolve && StopEvolving > 0 && --StopEvolving == 0) StopAfter?.Cancel();
+                if (StopStored && s.Box.Any(b => b.Any(p => p?.Species == (int)Species.Alcremie))) StopAfter?.Cancel();
+            }
+            public void Spin(bool clockwise, int ms) { s.SpinStick(clockwise, ms); if (StopEvolving == 0) { StopEvolving = -1; StopAfter?.Cancel(); } }
         }
     }
 
@@ -205,28 +223,30 @@ internal static partial class EggTest
     {
         var speed = EggInput.Speed;
         EggInput.Speed = 0.002;
-        AlcremieBoardProgress.FileName = $"Alcremie board test {Part}.json";     // the parts run at the same time
+        var now = AlcremieBoardRun.Now;
+        if (TimeSpan.TryParse(Environment.GetEnvironmentVariable("EGG_CLOCK"), out var time)) AlcremieBoardRun.Now = () => DateTime.Today + time;
+        AlcremieBoardProgress.FileName = $"Alcremie board test {Environment.ProcessId}.json";     // several may run at the same time
         var lines = new List<string>();
         void Fresh() { try { File.Delete(AlcremieBoardProgress.File); } catch (DirectoryNotFoundException) { } lines.Clear(); }
         static List<PKM> Own(Sim sim) => sim.Party.Concat(sim.Box.SelectMany(b => b).OfType<PKM>()).ToList();
         static PKM Milk(Sim sim, bool shiny) { var p = sim.Make(false, shiny); p.Species = (int)Species.Milcery; p.RefreshChecksum(); return p; }
-        Exception? Go(Sim sim, AlcremieBoardSettings set, int stopAt = -1)
+        Exception? Go(Sim sim, AlcremieBoardSettings set, int stopAt = -1, int stopEvolving = -1, bool stopStored = false)
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(70));
-            var pad = new Sim.Pad(sim) { StopAt = stopAt, StopAfter = cts };
+            var pad = new Sim.Pad(sim) { StopAt = stopAt, StopEvolving = stopEvolving, StopStored = stopStored, StopAfter = cts };
             try { lines.Add(new AlcremieBoardRun(new Sim.Eyes(sim), pad, set, l => { lines.Add(l); if (Environment.GetEnvironmentVariable("EGG_LOG") == "1") Console.WriteLine("   " + l); }, cts.Token).Run()); return null; }
             catch (Exception e) { return e; }
         }
         static bool InOrder(Sim sim, int box, int n) => Enumerable.Range(0, n).All(f => AlcremieForms.Of(sim.Box[box + f / 30][f % 30]) == f) && sim.Box.Sum(b => b.Count(p => p?.Species == (int)Species.Alcremie)) == n;
         string Bad(Sim sim) => sim.Bad.Count == 0 ? "" : ": " + string.Join(", ", sim.Bad.Distinct());
-        bool Right(Sim sim) => Math.Abs((sim.Clock - DateTime.Now).TotalMinutes) < 3;
+        bool Right(Sim sim) => Math.Abs((sim.Clock - AlcremieBoardRun.Now()).TotalMinutes) < 3;
         try
         {
             foreach (var (part, order, lose) in new[] { (20, SwitchDateOrder.MonthDayYear, 0), (21, SwitchDateOrder.DayMonthYear, 29), (25, SwitchDateOrder.YearMonthDay, 13) })
             {
                 if (!Runs(part)) continue;
                 Fresh();
-                using var sim = new Sim(false) { ByEye = true, Order = order, LoseAny = lose, OpenBox = 3, MenuAt = 8, BagTab = 1 };
+                using var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now(), Order = order, LoseAny = lose, OpenBox = 3, MenuAt = 8, BagTab = 1 };
                 sim.Party.Add(sim.Make(false, false));
                 sim.Fill(0, 8); sim.Fill(6, 30);
                 sim.Box[2][29] = sim.Make(true, false);
@@ -234,7 +254,7 @@ internal static partial class EggTest
                 var milk = Enumerable.Range(0, 65).Select(i => Milk(sim, i % 20 == 0)).ToList();
                 for (var i = 0; i < 65; i++) sim.Box[8 + i / 30][i % 30] = milk[i];
                 var e = Go(sim, new AlcremieBoardSettings());
-                var name = lose == 0 ? "Board" : $"Board, every {lose}th press lost";
+                var name = lose == 0 ? "Board" : $"Board, one of {lose} presses lost";
                 check(e == null && lines.Last().StartsWith("Finished: all 63"), $"{name}: finishes ({e?.Message ?? lines.Last()})");
                 var at = Array.FindIndex(sim.Box, b => b.Any(p => p?.Species == (int)Species.Alcremie));
                 check(at >= 0 && InOrder(sim, at, 63), $"{name}: all 63 forms in Serebii's order from box {at + 1} on");
@@ -247,7 +267,7 @@ internal static partial class EggTest
             if (Runs(22))
             {
                 Fresh();
-                using var sim = new Sim(false) { ByEye = true, Order = SwitchDateOrder.YearMonthDay };
+                using var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now(), Order = SwitchDateOrder.YearMonthDay };
                 for (var i = 0; i < 12; i++) sim.Box[5][i] = Milk(sim, false);
                 var own = Own(sim).Where(p => p.Species != (int)Species.Milcery).ToList();
                 Exception? e = null; var stops = 0; var set = new AlcremieBoardSettings { HowManyForms = 9 };
@@ -270,11 +290,53 @@ internal static partial class EggTest
                 check(again == null && set.StartWithForm == 0 && sim.Box.Count(b => AlcremieForms.Of(b[0]) == 0) == 2, $"Board: another collection on request ({again?.Message ?? lines.Last()})");
             }
 
+            // ---- stopped at every moment of an evolution: B would call it off, so it must end first, whether the clock has to be set right or not
+            if (Runs(26))
+            {
+                var usual = AlcremieBoardRun.Now;
+                var (whole, stops) = (true, 0);
+                var why = "";
+                try
+                {
+                    foreach (var hour in new[] { 12, 2 })
+                        for (var press = 0; press < 7; press++)
+                        {
+                            Fresh();
+                            AlcremieBoardRun.Now = () => DateTime.Today.AddHours(hour);
+                            using var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now() };
+                            sim.Box[4][0] = Milk(sim, false);
+                            var set = new AlcremieBoardSettings { HowManyForms = 1 };
+                            var e = Go(sim, set, stopEvolving: press);
+                            if (e is not OperationCanceledException) { (whole, why) = (false, $"at {hour}:00 not stopped at press {press}: {e?.Message}"); continue; }
+                            stops++;
+                            var right = Right(sim);
+                            e = Go(sim, set);
+                            if (e == null && right && sim.Bad.Count == 0 && sim.Spins == 1 && InOrder(sim, 0, 1)) continue;
+                            (whole, why) = (false, $"at {hour}:00, press {press}: {e?.Message}{Bad(sim)}, {sim.Spins} spins");
+                        }
+                }
+                finally { AlcremieBoardRun.Now = usual; }
+                check(whole && stops == 14, $"Board: stopped {stops} times while a Milcery evolved, and every one became an Alcremie {why}");
+
+                // it's in its slot, but the bot was stopped before it wrote that down
+                foreach (var forms in new[] { 1, 2 })
+                {
+                    Fresh();
+                    using var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now() };
+                    for (var i = 0; i < forms; i++) sim.Box[4][i] = Milk(sim, false);
+                    var set = new AlcremieBoardSettings { HowManyForms = forms };
+                    var stopped = Go(sim, set, stopStored: true) is OperationCanceledException && !lines.Any(l => l.StartsWith("Form 1 "));
+                    var saves = sim.Saves;
+                    var e = Go(sim, set);
+                    check(stopped && e == null && InOrder(sim, 0, forms) && sim.Saves > saves && sim.Bad.Count == 0, $"Board: stopped just as form 1 of {forms} was put away, it counts all the same ({e?.Message ?? lines.Last()}){Bad(sim)}");
+                }
+            }
+
             // ---- which Milcery, and what must stop it
             if (Runs(23))
             {
                 Fresh();
-                using (var sim = new Sim(false) { ByEye = true })
+                using (var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now() })
                 {
                     for (var i = 0; i < 6; i++) sim.Box[4][i * 3] = Milk(sim, i is 2 or 5);
                     var e = Go(sim, new AlcremieBoardSettings { Milcery = MilceryChoice.Shiny_only, HowManyForms = 3 });
@@ -293,7 +355,7 @@ internal static partial class EggTest
                     check(e == null && InOrder(sim, 0, 1), $"Board: goes on once that's off ({e?.Message ?? lines.Last()})");
                 }
                 Fresh();
-                using (var sim = new Sim(false) { ByEye = true, IgnoreSpins = 1 })
+                using (var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now(), IgnoreSpins = 1 })
                 {
                     for (var i = 0; i < 8; i++) sim.Box[4][i] = Milk(sim, false);
                     sim.Pouch[4].RemoveAll(x => x.Item == AlcremieForms.Item(5));
@@ -305,7 +367,7 @@ internal static partial class EggTest
                     check(e == null && InOrder(sim, 0, 8) && sim.BagCount(80) == 51, $"Board: goes on with more of it, and what a Milcery held is back in the Bag ({e?.Message ?? lines.Last()})");
                 }
                 Fresh();
-                using (var sim = new Sim(false) { ByEye = true })
+                using (var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now() })
                 {
                     sim.Box[4][0] = Milk(sim, false);
                     sim.BoxNames[7] = "Box 3";
@@ -322,7 +384,7 @@ internal static partial class EggTest
             if (Runs(24))
             {
                 Fresh();
-                using var sim = new Sim(false) { ByEye = true };
+                using var sim = new Sim(false) { ByEye = true, Clock = AlcremieBoardRun.Now() };
                 for (var i = 0; i < 24; i++) sim.Box[4][i] = Milk(sim, false);
                 sim.AlwaysDay = true;
                 var e = Go(sim, new AlcremieBoardSettings { HowManyForms = 24 });
@@ -330,6 +392,6 @@ internal static partial class EggTest
                 check(BoardPad.Position(3, 12, true).X > 0xF00 && BoardPad.Position(3, 12, false).X < 0x100 && BoardPad.Position(0, 12, true).Y > 0xF00, "Board: clockwise goes up, right, down");
             }
         }
-        finally { EggInput.Speed = speed; Fresh(); }
+        finally { (EggInput.Speed, AlcremieBoardRun.Now) = (speed, now); Fresh(); }
     }
 }

@@ -45,6 +45,7 @@ public sealed class EncounterBotSettingsWindow : Window
             PokeRoutineType.SWSH_AlcremieBot => c.SWSH_Alcremie,
             PokeRoutineType.SWSH_AlcremieBoard => c.SWSH_AlcremieBoard,
             PokeRoutineType.SWSH_AntiqueDen => c.SWSH_AntiqueDen,
+            PokeRoutineType.SV_EggBot => c.SV_Eggs,
             _ when eggs => EncounterBotService.EggSettings(routine),
             _ => null,
         };
@@ -58,11 +59,12 @@ public sealed class EncounterBotSettingsWindow : Window
         {
         var general = new StackPanel { Spacing = 4 };
         if (eggs) AddProperty(general, c.Timings, typeof(TimingSettings).GetProperty(nameof(TimingSettings.KeypressTime))!, 0);
-        AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ScreenDetection))!, 0);
-        AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ConsoleLanguage))!, 0);
-        body.Children.Add(Header(eggs ? "Waiting and overworld detection" : "Overworld detection"));
+        var picnic = routine == PokeRoutineType.SV_EggBot;      // never looks for the overworld
+        if (!picnic) AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ScreenDetection))!, 0);
+        if (!picnic) AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ConsoleLanguage))!, 0);
+        body.Children.Add(Header(picnic ? "Waiting" : eggs ? "Waiting and overworld detection" : "Overworld detection"));
         body.Children.Add(general);
-        Section(body, "Files (encounter log, saved Pokémon)", c.Folder);
+        if (!picnic) Section(body, "Files (encounter log, saved Pokémon)", c.Folder);
         }
 
         var close = new FancyButton("Save and close", Skin.GlyphCheck, Skin.Accent);

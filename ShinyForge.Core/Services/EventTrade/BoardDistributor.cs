@@ -158,8 +158,13 @@ internal sealed class BoardDistributor
             throw new InvalidOperationException($"Your pokeldn ({PokeldnService.InstalledAppTag(exe) ?? "unknown version"}) can't trade back in Pokémon {TradeGames.Name(_v)} yet - " +
                                                 "update pokeldn (Switch game page → Wireless trades (pokeldn)) or untick Touch trade.");
         _status("Looking for the ESP32 board...");
-        var port = FindRadio();
-        _say($"ESP32 board with pokeldn's radio firmware on {port}.");
+        var (port, firmware) = FindRadio();
+        _say($"ESP32 board with pokeldn's radio firmware {firmware.Version} on {port}.");
+        _ = Task.Run(async () =>        // the trade doesn't wait for GitHub
+        {
+            if (await BoardFirmware.NewerThan(new BoardAnswer(false, firmware.Version, firmware.Target)) is { } newer)
+                _say($"The board's firmware is old: {firmware.Version}, and {newer} is the newest. If trades fail, stop the bot and update it (Switch game page → Saves → Wireless trades (pokeldn)).");
+        });
         // pokeldn writes what it receives into a staging folder; each file is then kept under the Pokémon's name in the game's folder
         ReceivedPokemon.Organize(_v);
         return (exe, port, host, ReceivedPokemon.IncomingDir);
@@ -412,7 +417,7 @@ internal sealed class BoardDistributor
     }
 
     /// <summary>The serial port of a board that answers as pokeldn's radio firmware.</summary>
-    private string FindRadio()
+    private (string Port, FirmwareInfo Firmware) FindRadio()
     {
         var boards = PokeldnService.FindBoards();
         if (boards.Count == 0) throw new InvalidOperationException("No ESP32 board is plugged in - connect it with a USB data cable to its native USB port.");
@@ -420,7 +425,7 @@ internal sealed class BoardDistributor
         foreach (var b in boards)
         {
             var info = PokeldnService.QueryFirmware(b.Port);
-            if (info.Answered) return b.Port;
+            if (info.Answered) return (b.Port, info);
             why.Add($"{b.Port}: {info.Error}");
         }
         throw new InvalidOperationException("No board answers as pokeldn's radio (" + string.Join("; ", why) + "). Flash pokeldn's Wireless firmware on it " +

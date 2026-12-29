@@ -227,7 +227,7 @@ public static class HuntProfiles
         {
             BotKind.FrlgSwitch => HuntService.IsPythonHuntRunning(),
             BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP => EncounterBotService.RunningGame?.Id == g.Id || HuntService.SysBotProcesses().Count > 0,
-            _ => false,
+            _ => EncounterBotService.RunningGame?.Id == g.Id,
         };
 
     /// <summary>What hunts a game now, for the Hunts page ("the SOS chain bot"...), or null when nothing does.</summary>
@@ -240,6 +240,7 @@ public static class HuntProfiles
             BotKind.FrlgSwitch when HuntService.IsPythonHuntRunning() => "the FireRed / LeafGreen hunter",
             BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when EncounterBotService.RunningGame?.Id == g.Id => "the encounter bot",
             BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when HuntService.SysBotProcesses().Count > 0 => "SysBot",
+            _ when EncounterBotService.RunningGame?.Id == g.Id => "the picnic egg bot",
             _ => null,
         };
     }

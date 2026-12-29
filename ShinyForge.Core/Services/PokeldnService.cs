@@ -21,6 +21,8 @@ public sealed record UsbBoard(string Port, string Name, string Vid, string Pid)
 /// <summary>What the pokeldn radio firmware answered (HELLO → INFO "pokeldn-radio esp32s3 version=1.11.0"), or why it didn't.</summary>
 public sealed record FirmwareInfo(bool Answered, string? Version, string Text, string? Error)
 {
+    /// <summary>Another program has the board open.</summary>
+    public bool InUse { get; init; }
     /// <summary>The chip the firmware was built for ("esp32s3"), the second word of the INFO text.</summary>
     public string Target => Text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } w && !w[1].Contains('=') ? w[1] : "";
 }
@@ -121,6 +123,30 @@ public static class PokeldnService
         long size = (j["assets"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(a => a["name"]?.ToString() == AppAsset)?["size"]?.GetValue<long>() ?? 0;
         return new PokeldnRelease(j["tag_name"]?.ToString() ?? "", Url(AppAsset), size, Url(FirmwareAsset), Url("SHA256SUMS"),
             j["html_url"]?.ToString() ?? $"https://github.com/{Repo}/releases/latest");
+    }
+
+    private static (string? Version, DateTime Until) _latestFirmware;
+
+    /// <summary>
+    /// The version of the newest release's ESP32-S3 firmware, or null when GitHub can't be reached. Only the 48 bytes of the file
+    /// that hold the version are downloaded (no GitHub API quota used). Remembered for an hour, a failure for five minutes.
+    /// </summary>
+    public static async Task<string?> LatestFirmwareVersionAsync()
+    {
+        if (DateTime.UtcNow < _latestFirmware.Until) return _latestFirmware.Version;
+        string? version = null;
+        try
+        {
+            using var ask = new HttpRequestMessage(HttpMethod.Get, $"https://github.com/{Repo}/releases/latest/download/{FirmwareAsset}");
+            ask.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(DescriptorAt, DescriptorAt + DescriptorSize - 1);
+            using var resp = await Http.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            resp.EnsureSuccessStatusCode();
+            if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent) throw new IOException("GitHub sent the whole file instead of a part.");
+            version = DescriptorVersion(await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false)) ?? throw new IOException("no version in the firmware file");
+        }
+        catch (Exception e) { AppPaths.Log("Newest pokeldn firmware: " + e.Message); }
+        _latestFirmware = (version, DateTime.UtcNow + TimeSpan.FromMinutes(version != null ? 60 : 5));
+        return version;
     }
 
     /// <summary>"name" → sha256 hex, from a SHA256SUMS file's text.</summary>
@@ -309,6 +335,18 @@ public static class PokeldnService
     /// <summary>Asks the board's pokeldn radio firmware who it is (HELLO → INFO "version=x.y.z").</summary>
     public static FirmwareInfo QueryFirmware(string port, int timeoutMs = 4000)
     {
+        lock (Asking)       // the plug-in check, the trade bot and the Wireless trades window can ask at the same moment
+        {
+            var info = AskFirmware(port, timeoutMs);
+            if (info.Answered) BoardFirmware.Answered(port, new BoardAnswer(false, info.Version, info.Target));
+            return info;
+        }
+    }
+
+    private static readonly object Asking = new();
+
+    private static FirmwareInfo AskFirmware(string port, int timeoutMs)
+    {
         try
         {
             using var sp = new SerialPort(port, 115200) { ReadTimeout = 200, WriteTimeout = 1000, DtrEnable = false, RtsEnable = false };
@@ -342,7 +380,7 @@ public static class PokeldnService
             }
             return new FirmwareInfo(false, null, "", "no pokeldn firmware answered");
         }
-        catch (UnauthorizedAccessException) { return new FirmwareInfo(false, null, "", $"{port} is in use by another program (close pokeldn first)"); }
+        catch (UnauthorizedAccessException) { return new FirmwareInfo(false, null, "", $"{port} is in use by another program (close pokeldn first)") { InUse = true }; }
         catch (Exception e) { return new FirmwareInfo(false, null, "", e.Message); }
     }
 
@@ -357,19 +395,37 @@ public static class PokeldnService
         try
         {
             using var f = File.OpenRead(bin);
-            if (f.Length < 0x10020 + 48) return null;
-            var head = new byte[48];
-            f.Position = 0x10020;
+            if (f.Length < DescriptorAt + DescriptorSize) return null;
+            var head = new byte[DescriptorSize];
+            f.Position = DescriptorAt;
             f.ReadExactly(head);
-            if (BitConverter.ToUInt32(head, 0) != 0xABCD5432) return null;
-            var v = Encoding.ASCII.GetString(head, 16, 32).TrimEnd('\0').Trim();
-            return v.TrimStart('v');
+            return DescriptorVersion(head);
         }
         catch { return null; }
     }
 
+    private const int DescriptorAt = 0x10020, DescriptorSize = 48;
+
+    internal static string? DescriptorVersion(byte[] head) =>
+        head.Length < DescriptorSize || BitConverter.ToUInt32(head, 0) != 0xABCD5432 ? null
+        : Encoding.ASCII.GetString(head, 16, 32).Split('\0')[0].Trim().TrimStart('v') is { Length: > 0 } v ? v : null;
+
     /// <summary>Writes the ESP32-S3 radio firmware to the board with esptool. The board must not be in use.</summary>
     public static async Task<string> FlashFirmware(string port, Action<string> progress)
+    {
+        Flashing = true;
+        try
+        {
+            await Task.Run(() => { lock (Asking) { } });    // a version check that's going on lets go of the board first
+            return await WriteFirmware(port, progress);
+        }
+        finally { Flashing = false; }
+    }
+
+    /// <summary>Firmware is being written to a board.</summary>
+    internal static bool Flashing { get; private set; }
+
+    private static async Task<string> WriteFirmware(string port, Action<string> progress)
     {
         var esptool = FindEsptool() ?? throw new IOException("esptool isn't installed yet.");
         var fw = FindFirmware() ?? throw new IOException("The pokeldn firmware file isn't downloaded yet.");

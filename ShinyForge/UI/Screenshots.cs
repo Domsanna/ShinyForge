@@ -43,6 +43,14 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=viewer: the encounter viewer with made-up Pokémon, long enough for its timer to read too (touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "viewer")
+            {
+                await Window(new EncounterViewerWindow(GameCatalog.Get("sw_sword"), () => new DemoEncounters()), Path.Combine(dir, "6_encounter_viewer.png"), log, 5000);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=extract: a game page's header and the Extract Pokémon window of each kind of game (touches no console)
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "extract")
             {
@@ -86,6 +94,40 @@ public static class Screenshots
                 page.SelectTab(2);
                 await Settle(2000);
                 await Snap(main, Path.Combine(dir, "3_openhome_collection.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=board: the banner for a trade board with old firmware (portable copies only; touches no board)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "board" && AppPaths.IsPortable)
+            {
+                main.ShowBoardBanner(new OldFirmware(new UsbBoard("COM4", "USB Serial Device (COM4)", "303A", "1001"), false, "1.11.0", "1.16.0"));
+                await Settle(1500);
+                await Snap(main, Path.Combine(dir, "3_board_banner.png"), log);
+                main.ShowBoardBanner(new OldFirmware(new UsbBoard("COM7", "USB-Enhanced-SERIAL CH343 (COM7)", "1A86", "55D3"), true, "2026101400", "2026102500"));
+                await Settle(800);
+                await Snap(main, Path.Combine(dir, "3_controller_banner.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=picnic: the Scarlet / Violet picnic egg bot on the Hunt tab, its settings and the question before it starts (portable copies only; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "picnic" && AppPaths.IsPortable)
+            {
+                var game = GameCatalog.Get("sw_violet");
+                var page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                await Settle(2500);
+                await Snap(main, Path.Combine(dir, "3_picnic.png"), log);
+                await Window(new EncounterBotSettingsWindow(game, EncounterBot.PokeRoutineType.SV_EggBot), Path.Combine(dir, "6_picnic_settings.png"), log);
+                var question = page.ConfirmPicnicEggs();
+                await Settle(1200);
+                if (main.OwnedWindows.LastOrDefault() is { } asked)
+                {
+                    await Snap(asked, Path.Combine(dir, "6_picnic_question.png"), log);
+                    asked.Close();
+                }
+                log.Add("closing the question starts the bot: " + await question);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;

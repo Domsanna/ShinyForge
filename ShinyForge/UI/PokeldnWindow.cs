@@ -28,14 +28,21 @@ public sealed class PokeldnWindow : Window
         public List<UsbBoard> Boards = new();
         public UsbBoard? Board;
         public FirmwareInfo? Firmware;
-        public string? FirmwareFile, FirmwareFileVersion, App, AppTag, Esptool, LatestTag, LatestError;
+        public string? FirmwareFile, FirmwareFileVersion, FirmwareLatest, App, AppTag, Esptool, LatestTag, LatestError;
         public bool AppOutdated => LatestTag != null && (AppTag == null || AppInfo.ParseTag(AppTag) < AppInfo.ParseTag(LatestTag));
-        public bool FirmwareOutdated => Firmware is { Answered: true, Version: { } v } && FirmwareFileVersion != null && Version.TryParse(v, out var a) && Version.TryParse(FirmwareFileVersion, out var b) && a < b;
+        public bool FirmwareFileOutdated => BoardFirmware.IsOlder(FirmwareFileVersion, FirmwareLatest);
+        /// <summary>The newest firmware known: the newest release's, or the downloaded file's when GitHub can't be reached.</summary>
+        public string? FirmwareNewest => FirmwareFileVersion == null || FirmwareFileOutdated ? FirmwareLatest : FirmwareFileVersion;
+        public bool FirmwareOutdated => Firmware is { Answered: true } f && BoardFirmware.IsOlder(f.Version, FirmwareNewest);
         public bool FirmwareMissing => Board != null && Firmware is { Answered: false } f && !(f.Error ?? "").Contains("in use");
     }
 
-    public PokeldnWindow()
+    private readonly bool _offerUpdate;
+
+    /// <param name="offerUpdate">asks to install what's old right after the check (the "board needs an update" banner)</param>
+    public PokeldnWindow(bool offerUpdate = false)
     {
+        _offerUpdate = offerUpdate;
         Title = "ShinyForge - wireless trades and Mystery Gift (pokeldn)";
         Icon = UI.App.Icon;
         Width = 880; Height = 740;
@@ -77,7 +84,11 @@ public sealed class PokeldnWindow : Window
             }
         }
         await Check();
-        if (AppSettings.Current.PokeldnSetupDone) return;
+        if (AppSettings.Current.PokeldnSetupDone)
+        {
+            if (_offerUpdate && NeedsInstall()) await InstallEverything();
+            return;
+        }
         if (_s.Board == null)
         {
             await Dialogs.Info(this, "Plug the ESP32-S3 into this computer now (native USB socket, data cable), then click OK.", "ShinyForge - plug in the board");
@@ -95,7 +106,7 @@ public sealed class PokeldnWindow : Window
         await Check();
     }
 
-    private bool NeedsInstall() => _s.App == null || _s.AppOutdated || _s.Esptool == null || _s.FirmwareFile == null || _s.FirmwareMissing || _s.FirmwareOutdated;
+    private bool NeedsInstall() => _s.App == null || _s.AppOutdated || _s.Esptool == null || _s.FirmwareFile == null || _s.FirmwareFileOutdated || _s.FirmwareMissing || _s.FirmwareOutdated;
 
     private async Task Check()
     {
@@ -110,6 +121,7 @@ public sealed class PokeldnWindow : Window
                 s.FirmwareFileVersion = PokeldnService.FirmwareVersionOf(s.FirmwareFile);
                 s.Board = s.Boards.FirstOrDefault(b => b.NativeUsb) ?? s.Boards.FirstOrDefault();
                 if (s.Board != null) s.Firmware = PokeldnService.QueryFirmware(s.Board.Port);
+                s.FirmwareLatest = await PokeldnService.LatestFirmwareVersionAsync();
                 try { s.LatestTag = await PokeldnService.LatestTagAsync(); } catch (Exception e) { s.LatestError = e.Message; }
                 return s;
             });
@@ -129,12 +141,13 @@ public sealed class PokeldnWindow : Window
         Row(s.Firmware is { Answered: true } && !s.FirmwareOutdated ? Skin.Good : s.Board == null ? Skin.Muted : Skin.Warn, "Radio firmware",
             s.Board == null ? "Plug in the board to check its firmware." :
             s.Firmware is { Answered: true } f ? $"pokeldn firmware {f.Version ?? "(unversioned)"}{(f.Target.Length > 0 ? $" for {f.Target}" : "")}" +
-                (f.Target.Length > 0 && f.Target != "esp32s3" ? " - this board isn't an ESP32-S3" : s.FirmwareOutdated ? $" - update available ({s.FirmwareFileVersion})" : " - up to date") :
+                (f.Target.Length > 0 && f.Target != "esp32s3" ? " - this board isn't an ESP32-S3" : s.FirmwareOutdated ? $" - update available ({s.FirmwareNewest})" : s.FirmwareLatest != null ? " - up to date" : " (couldn't check for a newer one)") :
             $"Not installed or not answering ({s.Firmware?.Error}).");
         Row(s.App != null && !s.AppOutdated ? Skin.Good : s.App != null ? Skin.Warn : Skin.Bad, "pokeldn app",
             s.App == null ? "Not installed." + (s.LatestTag != null ? $" Latest: {s.LatestTag}." : "") :
             $"{s.AppTag ?? "installed"}  •  {s.App}" + (s.AppOutdated ? $"  - update available ({s.LatestTag})" : s.LatestTag != null ? " - up to date" : $"  (couldn't check for updates: {s.LatestError})"));
-        Row(s.FirmwareFile != null ? Skin.Good : Skin.Bad, "Firmware file", s.FirmwareFile == null ? "Not downloaded yet." : $"{PokeldnService.FirmwareAsset} {s.FirmwareFileVersion}  •  {s.FirmwareFile}");
+        Row(s.FirmwareFile == null ? Skin.Bad : s.FirmwareFileOutdated ? Skin.Warn : Skin.Good, "Firmware file", s.FirmwareFile == null ? "Not downloaded yet." :
+            $"{PokeldnService.FirmwareAsset} {s.FirmwareFileVersion}  •  {s.FirmwareFile}" + (s.FirmwareFileOutdated ? $"  - update available ({s.FirmwareLatest})" : ""));
         Row(s.Esptool != null ? Skin.Good : Skin.Bad, "esptool (firmware installer)", s.Esptool ?? "Not installed.");
         var keys = AppSettings.Current.ProdKeysPath;
         var missing = File.Exists(keys) ? PokeldnService.MissingKeys(keys) : null;
@@ -168,7 +181,7 @@ public sealed class PokeldnWindow : Window
         var todo = new List<string>();
         if (s.App == null) todo.Add("download and install the pokeldn app (" + (s.LatestTag ?? "latest") + ")");
         else if (s.AppOutdated) todo.Add($"update pokeldn {s.AppTag} → {s.LatestTag}");
-        if (s.FirmwareFile == null || s.AppOutdated) todo.Add("download the ESP32-S3 radio firmware");
+        if (s.FirmwareFile == null || s.AppOutdated || s.FirmwareFileOutdated) todo.Add("download the ESP32-S3 radio firmware");
         if (s.Esptool == null) todo.Add("download esptool (Espressif's official firmware installer)");
         var mayFlash = s.Board is { NativeUsb: true } && (s.FirmwareMissing || s.FirmwareOutdated || (s.FirmwareFile == null && s.Firmware is { Answered: true }));
         if (mayFlash) todo.Add($"install or update the radio firmware on the board ({s.Board!.Port}) if it isn't current");
@@ -181,7 +194,7 @@ public sealed class PokeldnWindow : Window
         void P(string m) => Dialogs.Ui(() => _status.Text = m);
         try
         {
-            if (s.App == null || s.AppOutdated || s.FirmwareFile == null) results.Add(await PokeldnService.InstallAppAndFirmware(P));
+            if (s.App == null || s.AppOutdated || s.FirmwareFile == null || s.FirmwareFileOutdated) results.Add(await PokeldnService.InstallAppAndFirmware(P));
             if (PokeldnService.FindEsptool() == null) results.Add(await PokeldnService.InstallEsptool(P));
             if (mayFlash)
             {

@@ -64,6 +64,7 @@ public sealed class PaBotBase2 : IDisposable
     public string DeviceName { get; private set; } = "";
     public uint ProtocolVersion { get; private set; }
     public uint FirmwareVersion { get; private set; }
+    public uint DeviceId { get; private set; }
     public uint ControllerMode { get; private set; }
     public List<uint> Controllers { get; } = new();
     /// <summary>Set when the console turned the controller away (off, rejected, wired communication disabled).</summary>
@@ -86,6 +87,35 @@ public sealed class PaBotBase2 : IDisposable
     /// </summary>
     public static PaBotBase2 Connect(string portName, Action<string>? log = null)
     {
+        var link = Open(portName, log, onlyAsk: false);
+        BoardFirmware.Answered(portName, new BoardAnswer(true, link.FirmwareVersion.ToString(), ChipOf(link.DeviceId)));
+        return link;
+    }
+
+    /// <summary>
+    /// Only reads which firmware the board runs: no button, no change of controller. Null when it isn't a PABotBase2 board.
+    /// Throws an IOException with an UnauthorizedAccessException inside when another program has the port.
+    /// </summary>
+    internal static BoardAnswer? AskFirmware(string portName)
+    {
+        try
+        {
+            using var link = Open(portName, null, onlyAsk: true);
+            return new BoardAnswer(true, link.FirmwareVersion.ToString(), ChipOf(link.DeviceId));
+        }
+        catch (Exception e) when (e is IOException { InnerException: not UnauthorizedAccessException } or TimeoutException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The chip as Pokémon Automation's firmware files name it (the ids are from its SerialPABotBase_Protocol_IDs.h).</summary>
+    internal static string ChipOf(uint deviceId) => deviceId switch
+    {
+        0x10 => "ESP32", 0x12 => "ESP32-S3", 0x20 => "RP2040", 0x21 => "RP2350", 0x24 => "Pico1W", 0x25 => "Pico2W", _ => "",
+    };
+
+    private bool _onlyAsk;
+
+    private static PaBotBase2 Open(string portName, Action<string>? log, bool onlyAsk)
+    {
         log ??= _ => { };
         var port = new SerialPort(portName, 921600) { ReadTimeout = 50, WriteTimeout = 1000, Handshake = System.IO.Ports.Handshake.None };
         try { port.Open(); }
@@ -96,7 +126,7 @@ public sealed class PaBotBase2 : IDisposable
         // ESP32 boards reset on (DTR=0, RTS=1): bring the lines to the steady state DTR=1, RTS=0 like Pokémon Automation does
         port.RtsEnable = false;
         port.DtrEnable = true;
-        var link = new PaBotBase2(port, log);
+        var link = new PaBotBase2(port, log) { _onlyAsk = onlyAsk };
         link._reader.Start();
         link._resender.Start();
         try
@@ -182,7 +212,8 @@ public sealed class PaBotBase2 : IDisposable
     {
         ProtocolVersion = QueryU32(MsgProtocolVersion);
         FirmwareVersion = QueryU32(MsgFirmwareVersion);
-        var id = QueryU32(MsgDeviceId);
+        var id = DeviceId = QueryU32(MsgDeviceId);
+        if (_onlyAsk) return;
         DeviceName = System.Text.Encoding.ASCII.GetString(QueryData(MsgDeviceName)).TrimEnd('\0');
         _log($"Board: {DeviceName} (program id 0x{id:x2}), firmware {FirmwareVersion}, message protocol {ProtocolVersion}.");
         SendMessage(MsgSetLogging, U32(0)); // no log chatter from the board
@@ -564,7 +595,7 @@ public sealed class PaBotBase2 : IDisposable
 
     public void Dispose()
     {
-        if (!_closed)
+        if (!_closed && !_onlyAsk)
         {
             try { Command(Button.None, 20); } catch { } // let go of everything
             Thread.Sleep(50);

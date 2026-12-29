@@ -16,6 +16,10 @@ public sealed class AlcremieBoardProgress
     public List<string> Boxes { get; set; } = new();
     /// <summary>How many of the party's Pokémon are the user's own while the bot has some of its in there, -1 = none are.</summary>
     public int Own { get; set; } = -1;
+    /// <summary>The character spun and the evolution isn't known to be over: until then B must not be pressed, also after a stop.</summary>
+    public bool Evolving { get; set; }
+    /// <summary>The next form is on its way from the party to its place: after a stop it may be there without being counted.</summary>
+    public bool Storing { get; set; }
     public Dictionary<int, SwShIcon> Creams { get; set; } = new();
 
     internal static string FileName { get; set; } = "Alcremie board.json";
@@ -105,6 +109,7 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
         for (var i = 0; i < 25; i++)
         {
             var place = eyes.Where();
+            if (_p.Evolving && place is not (SwShPlace.HomeMenu or SwShPlace.Settings or SwShPlace.DatePage or SwShPlace.DateDialog)) { Evolving(); continue; }
             if (place == SwShPlace.Overworld) { Wait(300); if (eyes.Where() == SwShPlace.Overworld) return; continue; }
             if (place is SwShPlace.HomeMenu or SwShPlace.Settings or SwShPlace.DatePage or SwShPlace.DateDialog) { Press(HOME, 1800); continue; }
             Press(B, 700);
@@ -276,11 +281,13 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
         {
             log($"Starting with form {settings.StartWithForm}, as set.");
             _p.Finished = Math.Min(settings.StartWithForm, AlcremieForms.Count) - 1;
+            _p.Storing = false;
             if (_p.Finished == 0) { _p.Boxes = new(); _p.Creams.Clear(); }
             settings.StartWithForm = 0;     // once: a stopped run goes on where it was
         }
         if (_p.Finished >= Forms)
             throw Stop($"The first {_p.Finished} forms are finished already, in {string.Join(", ", _p.Boxes)}. To make more, raise How Many Forms. For another collection, set Start With Form to 1.");
+        var stored = _p.Storing && StoredBefore();
         ChooseBoxes();
         FindMilcery();
 
@@ -295,6 +302,7 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
 
         try
         {
+            if (stored && _p.Finished >= Forms) SaveGame("so nothing is lost");
             while (_p.Finished < Forms)
             {
                 if (_p.Own < 0) { (inParty, made) = (Fetch(), 0); SaveGame("before evolving"); }
@@ -443,19 +451,38 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
             var form = _p.Finished;
             GoToBox(NameIndex(_p.Boxes[form / PerBox]));
             if (_boxes[_open].Icons[form % PerBox] != null) throw Stop($"The place for {AlcremieForms.Name(form)} in {_p.Boxes[form / PerBox]}, slot {form % PerBox + 1} is taken. Move what's there, then press Start: it goes on from here.");
-            Carry(true, _p.Own, false, form % PerBox, "Alcremie");
-            var icon = _boxes[_open].Icons[form % PerBox]!;
-            var cream = form / AlcremieForms.Sweets.Length;
-            var twin = _p.Creams.Where(c => c.Key != cream && c.Value.Is(icon)).Select(c => (int?)c.Key).FirstOrDefault();
-            if (twin != null || _p.Creams.TryGetValue(cream, out var known) && !known.Is(icon))
-                throw Stop($"Form {form + 1} should be {AlcremieForms.Name(form)}, but its icon looks {(twin is { } t ? "like " + AlcremieForms.Creams[t].Name : "different from the other " + AlcremieForms.Creams[cream].Name)}. " +
-                           "The game was saved before this one evolved, so close it without saving to get the Milcery back. Check the Switch's clock and that there's room to spin, then press Start.");
-            _p.Creams[cream] = icon;
-            _p.Finished++;
-            if (n == 1) _p.Own = -1;
+            _p.Storing = true;
             _p.Save();
-            log($"Form {form + 1} of {AlcremieForms.Count} done: {AlcremieForms.Name(form)}, {_p.Boxes[form / PerBox]}, slot {form % PerBox + 1}.");
+            Carry(true, _p.Own, false, form % PerBox, "Alcremie");
+            Stored(_boxes[_open].Icons[form % PerBox]!, n == 1);
         }
+    }
+
+    /// <summary>Stopped just after one was put at its place: it's there, but wasn't counted yet.</summary>
+    private bool StoredBefore()
+    {
+        var box = _p.Finished / PerBox < _p.Boxes.Count ? _boxes.FindIndex(b => b.Name == _p.Boxes[_p.Finished / PerBox]) : -1;
+        if (box >= 0 && _boxes[box].Icons[_p.Finished % PerBox] is { } icon && !icon.Is(Milcery)) { Stored(icon, false); return true; }
+        _p.Storing = false;
+        _p.Save();
+        return false;
+    }
+
+    /// <summary>The next form is at its place: compares its icon with the others and counts it.</summary>
+    private void Stored(SwShIcon icon, bool last)
+    {
+        var form = _p.Finished;
+        var cream = form / AlcremieForms.Sweets.Length;
+        var twin = _p.Creams.Where(c => c.Key != cream && c.Value.Is(icon)).Select(c => (int?)c.Key).FirstOrDefault();
+        if (twin != null || _p.Creams.TryGetValue(cream, out var known) && !known.Is(icon))
+            throw Stop($"Form {form + 1} should be {AlcremieForms.Name(form)}, but its icon looks {(twin is { } t ? "like " + AlcremieForms.Creams[t].Name : "different from the other " + AlcremieForms.Creams[cream].Name)}. " +
+                       "The game was saved before this one evolved, so close it without saving to get the Milcery back. Check the Switch's clock and that there's room to spin, then press Start.");
+        _p.Creams[cream] = icon;
+        _p.Finished++;
+        _p.Storing = false;
+        if (last) _p.Own = -1;
+        _p.Save();
+        log($"Form {form + 1} of {AlcremieForms.Count} done: {AlcremieForms.Name(form)}, {_p.Boxes[form / PerBox]}, slot {form % PerBox + 1}.");
     }
 
     internal void SaveGame(string why)
@@ -485,6 +512,8 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
             ToOverworld();
             Wait(1200);
             log($"Next is form {form + 1} of {AlcremieForms.Count}: {AlcremieForms.Name(form)}. Spinning {(cream.Clockwise ? "clockwise" : "counterclockwise")} for {cream.SpinMs / 1000.0:0.#} seconds ({cream.When}).");
+            _p.Evolving = true;
+            _p.Save();
             pad.Spin(cream.Clockwise, cream.SpinMs);
             Evolving();
             OpenParty();
@@ -496,16 +525,22 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
         throw Stop("The Milcery doesn't evolve when the character spins. Stand outside with some room around you, then press Start: it goes on from here.");
     }
 
-    /// <summary>B would stop an evolution, so only A is pressed, and only while the character can't move.</summary>
+    /// <summary>
+    /// Waits for the evolution to begin and end. B would stop it, so only A is pressed, and only while no screen the bot knows is
+    /// there: a stopped run may go on in a menu, where A would do something else.
+    /// </summary>
     private void Evolving()
     {
         var began = 0;
-        for (var i = 0; i < 24 && began < 2; i++) { Wait(400); began = eyes.Where() != SwShPlace.Overworld ? began + 1 : 0; }
-        for (int i = 0, free = 0; began >= 2 && i < 90 && free < 4; i++)
+        for (var i = 0; i < 24 && began < 2; i++) { Wait(400); began = eyes.Where() == SwShPlace.Unknown ? began + 1 : 0; }
+        for (int i = 0, over = 0; began >= 2 && i < 90 && over < 4; i++)
         {
-            free = eyes.Where() == SwShPlace.Overworld ? free + 1 : 0;
-            if (free > 0) Wait(500); else Press(A, 1100);
+            // a flash can look like another screen for a moment, so it has to stay
+            over = eyes.Where() != SwShPlace.Unknown ? over + 1 : 0;
+            if (over > 0) Wait(500); else Press(A, 1100);
         }
+        _p.Evolving = false;
+        _p.Save();
     }
 
     // ---------------------------------------------------------------- the sweets
@@ -612,7 +647,13 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
     private void SetRight()
     {
         if (token.IsCancellationRequested) { log("Setting the Switch's clock right again first."); new AlcremieBoardRun(eyes, pad, settings, log, CancellationToken.None).SetRight(); return; }
-        try { SetClock(Now()); log("The Switch's clock is right again."); }
+        try
+        {
+            // stopped while one evolves: that ends first, with the time it began with
+            if (_p.Evolving) { log("A Milcery is evolving. Waiting for that first."); Evolving(); }
+            SetClock(Now());
+            log("The Switch's clock is right again.");
+        }
         catch (Exception e) when (e is EggStopException or IOException or TimeoutException) { log("The Switch's clock couldn't be set right again. Do that in System Settings > System > Date and Time, or turn on Synchronize Clock via Internet. " + e.Message); }
     }
 

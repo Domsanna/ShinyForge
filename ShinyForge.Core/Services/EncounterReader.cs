@@ -235,6 +235,8 @@ internal sealed class SwitchEncounters : EncounterReader
         _gameName = SwitchGameLauncher.GameName(title);
     }
 
+    public string Title => _title;
+
     public static SwitchEncounters Open(Game game, string ip, int port)
     {
         if (string.IsNullOrWhiteSpace(ip)) throw new InvalidOperationException("The Switch's IP address isn't set yet.");
@@ -270,8 +272,9 @@ internal sealed class SwitchEncounters : EncounterReader
     public override EncounterSnapshot Read()
     {
         var snap = new EncounterSnapshot();
-        var now = _bot.TitleId()?.ToUpperInvariant();
-        if (now != null && now != _title)
+        // closed: say so and stop reading, the next command could hit the start of another game (see EncounterWatch)
+        var now = _bot.TitleId()?.ToUpperInvariant() ?? throw new IOException($"{_gameName} was closed on the Switch.");
+        if (now != _title)
             throw new InvalidOperationException($"The Switch now runs {SwitchGameLauncher.GameName(now)}, not {_gameName} - close this window and open it again.");
         switch (_title)
         {
