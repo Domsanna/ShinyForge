@@ -173,7 +173,7 @@ public sealed partial class GamePage
         var c = EncounterBotService.Config.SWSH_AntiqueDen;
         var n = Math.Max(1, c.HowMany);
         return await Dialogs.Show(this,
-            "This bot is new: it has caught one on a real Switch so far, a Polteageist. Watch the first run.\n\n" +
+            "This bot is new: it has caught two on a real Switch so far, a Sinistea and a Polteageist. Watch the first run.\n\n" +
             $"The bot catches {(n == 1 ? "one shiny Antique Sinistea" : $"{n} shiny Antique Sinistea, one after the other")}. It saves the game several times and skips thousands of days, so back up your save first (JKSV on the Switch does that).\n\n" +
             "Before you press Start:\n" +
             $"•  You stand right in front of the den at {AntiqueDens.Name(c.Den)}, off your bike. Another one of the three dens? Pick it in Bot settings. The guide shows where they are.\n" +

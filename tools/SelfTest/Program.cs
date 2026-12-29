@@ -4254,6 +4254,25 @@ if (tests.Contains("huntprofiles"))
                   $"an SOS hunt started before any encounter gets the chain's target: \"{before}\" -> \"{named.Name}\"");
             HuntProfiles.Delete(early.Id);
         }
+        // 2026-12-29: a new, empty hunt in the second between the catch and the bot's end
+        {
+            var sword = GameCatalog.Get("sw_sword");
+            foreach (var p in HuntProfiles.All.Where(x => x.GameId == sword.Id).ToList()) HuntProfiles.Delete(p.Id);
+            int Hunts() => HuntProfiles.All.Count(x => x.GameId == sword.Id);
+            EncounterBotService.RunningGame = sword;
+            HuntProfiles.Tick();
+            Check(Hunts() == 1 && HuntProfiles.ActiveFor(sword) != null, "a running encounter bot gets a hunt by itself");
+            EncounterBotService.FoundIt();
+            HuntProfiles.OnFound(HuntProfiles.BotGroup(sword), "Sinistea", true);
+            HuntProfiles.Tick();
+            Check(Hunts() == 1 && HuntProfiles.ActiveFor(sword) == null, $"after its last find no empty hunt starts while it stops ({Hunts()} hunt)");
+            EncounterBotService.RunningGame = null;
+            EncounterBotService.RunningGame = sword;
+            HuntProfiles.Tick();
+            Check(Hunts() == 2 && HuntProfiles.ActiveFor(sword) != null, "the next start gets a new hunt");
+            EncounterBotService.RunningGame = null;
+            foreach (var p in HuntProfiles.All.Where(x => x.GameId == sword.Id).ToList()) HuntProfiles.Delete(p.Id);
+        }
         Check(HuntProfiles.Format(TimeSpan.FromSeconds(3725)) == "1h 02m 05s" && HuntProfiles.Format(TimeSpan.FromHours(50)) == "2d 2h 00m", "time format");
         HuntProfiles.Flush();
         var reread = System.Text.Json.JsonSerializer.Deserialize<List<HuntProfile>>(File.ReadAllText(file))!;

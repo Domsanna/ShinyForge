@@ -2,6 +2,14 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.6.3
+
+### Changed
+- **Shiny Antique Sinistea: the first Sinistea is caught on a real Switch.** On 29 December 2026, in Sword at the Old Cemetery, the hunt took 23 minutes: it skipped 3,130 days, found the Antique Form on the second raid and caught it on the first try. The bot changed moves each turn there too. The guide, the README and the bot's own texts say what is proven now, and what has only run in a simulator: the third and fourth move, going on from a disabled move, more than one catch in a row, and the other two dens.
+
+### Fixed
+- **An empty extra hunt could appear after a catch.** When an encounter bot found its Pokémon, the hunt was finished correctly, but a new, empty one could start in the second before the bot had stopped. That no longer happens. If you have one on the Hunts page, you can delete it.
+
 ## 3.6.2
 
 ### New

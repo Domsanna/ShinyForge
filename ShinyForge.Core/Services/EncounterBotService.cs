@@ -51,7 +51,7 @@ public static class EncounterBotService
                 "The same for a Switch that isn't hacked: an ESP32-S3 board presses the buttons and the bot reads your capture card's picture. It finds the Milcery in your boxes, " +
                 "gives them the sweets from your Bag, changes the time in System Settings and spins. The game and the Switch must be in English."),
             new(PokeRoutineType.SWSH_AntiqueDen, "Shiny Antique Sinistea (raid den)",
-                "New, with one catch on a real Switch so far - back up your save and watch the first run. Reads a Crown Tundra den, skips the days to its next shiny raid with the Switch's clock over WiFi, rolls until that raid is an Antique Sinistea, and catches it. " +
+                "New, with two catches on a real Switch so far - back up your save and watch the first run. Reads a Crown Tundra den, skips the days to its next shiny raid with the Switch's clock over WiFi, rolls until that raid is an Antique Sinistea, and catches it. " +
                 "Stand in front of the den at the Old Cemetery, Giant's Bed or Ballimere Lake that the guide shows. It stops after two, or as many as you set."),
         },
         BotKind.SysBotBDSP => new EncounterRoutine[]
@@ -164,7 +164,14 @@ public static class EncounterBotService
     private static Task? _task;
 
     /// <summary>The game whose bot runs now (null when none runs).</summary>
-    public static Game? RunningGame { get; private set; }
+    public static Game? RunningGame { get => _running; internal set => (_running, _found) = (value, false); }
+    private static Game? _running;
+    private static volatile bool _found;
+    /// <summary>The game whose bot still hunts: not from its last find on, while it lets go of the Switch. The hunt is finished then,
+    /// and a new, empty one started by itself in that second (2026-12-29).</summary>
+    public static Game? HuntingGame => _found ? null : RunningGame;
+    /// <summary>The bot found what it was looking for, and stops.</summary>
+    internal static void FoundIt() => _found = true;
     public static PokeRoutineType RunningRoutine { get; private set; }
     public static bool IsRunning => _task is { IsCompleted: false };
 
@@ -433,6 +440,7 @@ public static class EncounterBotService
             var name = what ?? (pk == null ? "a match" : (pk.IsShiny ? "Shiny " : "") + SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English));
             var shiny = pk?.IsShiny ?? name.StartsWith("Shiny", StringComparison.Ordinal);
             var species = pk != null ? SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English) : name.Replace("Shiny ", "");
+            FoundIt();
             try { HuntProfiles.OnFound(HuntProfiles.BotGroup(game), species, shiny); } catch (Exception e) { AppPaths.Log("Hunt profile: " + e.Message); }
             if (AppSettings.Current.NotifyShiny)
                 NotifyService.Send((shiny ? "✨ " : "Found ") + name + " (encounter bot)",

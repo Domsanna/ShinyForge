@@ -269,7 +269,7 @@ public static class HuntProfiles
         Game? Last(string group, string fallback) =>
             (s.LastHuntGames.TryGetValue(group, out var id) ? GameCatalog.All.FirstOrDefault(g => g.Id == id) : null) ?? GameCatalog.All.FirstOrDefault(g => g.Id == fallback);
         if (HuntService.IsPythonHuntRunning() && Last("python", "sw_frlg_lg") is { } py) yield return py;
-        if (EncounterBotService.RunningGame is { } eb) yield return eb;
+        if (EncounterBotService.HuntingGame is { } eb) yield return eb;
         else if (HuntService.SysBotProcesses().Count > 0 && Last("sysbot", "") is { } sb) yield return sb;
         foreach (var id in HuntingNow.Keys)
             if (GameCatalog.All.FirstOrDefault(g => g.Id == id) is { } g3) yield return g3;
