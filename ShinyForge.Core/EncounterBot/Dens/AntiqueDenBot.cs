@@ -436,7 +436,7 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
             den = Den();
             OnCounted();
             var antique = AntiqueDens.Antique(den);
-            if (antique == Species.Sinistea || antique == Species.Polteageist && Settings.PolteageistToo)
+            if (Wanted(antique))
             {
                 Log($"Raid {n}: shiny Antique {antique}, {den.Stars + 1} stars! Saving in front of it.");
                 await CollectWatts(token).ConfigureAwait(false);
@@ -479,9 +479,9 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
     }
 
     /// <summary>Another bot or the player saved since the last run (2026-12-29: the egg bot). That raid is gone, so the next one is looked for.</summary>
-    private async Task StartOver(CancellationToken token)
+    private async Task StartOver(CancellationToken token, string why = "The raid from the last run isn't in your save any more: the game was saved since.")
     {
-        Log("The raid from the last run isn't in your save any more: the game was saved since. Looking for the next shiny raid.");
+        Log(why + " Looking for the next shiny raid.");
         _s.Forget();
         _s.Save();
         _slips = 0;
@@ -520,6 +520,11 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
                     _s.Save();
                     throw new InvalidOperationException("The shiny raid isn't in the save any more. Turn Autosave off in the game's options, then press Start again.");
                 }
+            }
+            if (!Wanted(AntiqueDens.Antique(den)))
+            {
+                await StartOver(token, $"The raid from the last run is a {AntiqueDens.Antique(den)}, and Polteageist Too is off.").ConfigureAwait(false);
+                return;
             }
             if (!Settings.FightAndCatch) return;
             if (attempt == 10)
@@ -674,7 +679,13 @@ public sealed class AntiqueDenBot : PokeRoutineExecutor8
 
     private Task Down(int steps, CancellationToken token) => _in.Press(steps < 0 ? DUP : DDOWN, 250, token, Math.Abs(steps));
 
-    private bool IsNew(PKM pk) => pk.IsShiny && AntiqueDens.IsAntique(pk) && !_s.Before.Contains(EggSession.Key(pk));
+    private bool Wanted(Species s) => s == Species.Sinistea || s == Species.Polteageist && Settings.PolteageistToo;
+
+    /// <summary>
+    /// A catch of this hunt. Only a Pokémon the hunt is for: on 2026-12-29 a hunt left from days before took a Polteageist that was
+    /// caught in the meantime for its own, with Polteageist Too off.
+    /// </summary>
+    private bool IsNew(PKM pk) => pk.IsShiny && AntiqueDens.IsAntique(pk) && Wanted((Species)pk.Species) && !_s.Before.Contains(EggSession.Key(pk));
 
     /// <summary>Counts the new shiny Antique one and saves the game. False = it isn't there.</summary>
     private async Task<bool> CountCatch(CancellationToken token)

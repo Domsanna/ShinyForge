@@ -590,6 +590,14 @@ static partial class AntiqueDenTest
         Case("the raid isn't in the save any more", _ => { }, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
         Case("the same, HOME lost and the Bag open", s => { s.LoseFirstPress = true; s.OpenBag(); }, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
         Case("the saved raid is over", s => s.G.Days[1][0].Type = 0, null, Over, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], 1)));
+        // 2026-12-29: an unfinished hunt, and a Polteageist it didn't know that was caught since
+        static List<PK8> Teas(Sim s) => Caught(s).Where(p => p.Species == 854).ToList();
+        static (bool, string) OnlyTea(Sim s, Result r) => (r.Error == null && Teas(s).Count == 1 && Caught(s).Count - Teas(s).Count <= 1 && r is { Found: 1, Kept: 0 }, $"{Teas(s).Count} Sinistea caught, {Caught(s).Count - Teas(s).Count} Polteageist there");
+        static void Clock(Sim s) => s.Bad.RemoveAll(b => b.StartsWith("the clock was ahead"));
+        Case("an old hunt and a Polteageist caught since", s => s.G.Box[0] = s.Mon(855, 1, true), c => c.HowMany = 1, (s, r) => { Clock(s); return OnlyTea(s, r); }, s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
+        Case("the same with Polteageist Too on", s => s.G.Box[0] = s.Mon(855, 1, true), c => (c.HowMany, c.PolteageistToo) = (1, true), (s, r) => (r.Error == null && Caught(s).Count == 1 && r.Found == 1 && s.Raids == 0, "it counts"), s => Notes(s, AntiqueDens.Later(s.G.Seed[1], -6)));
+        Case("the saved raid is a Polteageist, not wanted now", s => { while (!AntiqueDens.IsShiny(s.G.Seed[1])) s.G.Seed[1] = AntiqueDens.Later(s.G.Seed[1], 1); for (var j = 0; j < 3; j++) s.G.Days[1][j] = (4, Enumerable.Range(1, 100).First(n => AntiqueDens.Antique(new DenState(0, 4, n, 2, 0)) == Species.Polteageist), 2); }, c => c.HowMany = 1,
+             (s, r) => { Clock(s); var (ok, m) = OnlyTea(s, r); return (ok && Caught(s).Count == 1 && r.Lines.Any(l => l.Contains("Polteageist Too is off")), m); }, s => Notes(s, s.G.Seed[1]));
         Case("the Bag is open at the start", s => s.OpenBag(), null, Two);
         Case("something else saves meanwhile", s => s.Autosave = true, null, (s, r) => (r.Error is InvalidOperationException && r.Error.Message.Contains("Autosave"), "stops and says so"));
     }
