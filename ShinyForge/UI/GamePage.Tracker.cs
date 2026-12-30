@@ -106,10 +106,27 @@ public sealed partial class GamePage
             try { await OpenHomeBanks.FillAsync(_game, Log, asked: true); await Refresh(); }
             finally { fill.IsEnabled = true; }
         };
+        var rescan = new FancyButton("Rescan and sort...", Skin.GlyphSync, Skin.PanelHi);
+        rescan.Click += async (_, _) =>
+        {
+            const string all = "All games", one = "This game";
+            var answer = await Dialogs.Show(this,
+                "Read the Inspected Pokémon folders again, add what OpenHome doesn't have yet, and put the banks in National Dex order?\n\n" +
+                "  •  Pokémon files you put in a game's Inspected Pokémon folder yourself are added too.\n" +
+                "  •  Every Pokémon in the game's bank gets its place by National Dex number, also the ones you put there. Boxes you gave a name in OpenHome stay as they are.\n" +
+                "  •  One you released or moved out in OpenHome isn't put back.\n" +
+                "  •  The banks are backed up first. OpenHome has to be closed; if it's open, this happens when you close it.",
+                "Rescan and sort", all, one, "Cancel");
+            if (answer is not (all or one)) return;
+            fill.IsEnabled = rescan.IsEnabled = false;
+            try { await OpenHomeBanks.RescanAsync(answer == all ? GameCatalog.All.ToList() : new[] { _game }, Log); await Refresh(); }
+            finally { fill.IsEnabled = rescan.IsEnabled = true; }
+        };
         card.Body.Children.Add(Info("Extract Pokémon, Read my Pokémon and the trade inspection put this game's Pokémon in its own OpenHome bank. " +
-                                    "OpenHome has to be closed for that; if it's open, they're added when you close it. Pokémon you put there yourself aren't touched."));
+                                    "OpenHome has to be closed for that; if it's open, they're added when you close it. Scans don't change or move Pokémon you put there yourself. " +
+                                    "Rescan and sort also adds files you put in the Inspected Pokémon folders, and puts the banks in National Dex order."));
         card.Body.Children.Add(status);
-        card.Body.Children.Add(Skin.Wrap(fill, auto));
+        card.Body.Children.Add(Skin.Wrap(fill, rescan, auto));
         // what's shown is from before the last scan or before OpenHome was closed: read again every time the tab is opened
         status.AttachedToVisualTree += async (_, _) => { auto.IsChecked = AppSettings.Current.OpenHomeFill; await Refresh(); };
     }

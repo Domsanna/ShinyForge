@@ -87,13 +87,21 @@ public static class Screenshots
             {
                 var game = GameCatalog.Get("sw_shield");
                 Services.OpenHome.OpenHomeBanks.TestDataDir = Path.Combine(AppPaths.DataDir, "OpenHome demo");
-                await Services.InspectedTracker.SyncAsync(game, log.Add);
+                await Services.OpenHome.OpenHomeBanks.FillAsync(game, log.Add);
                 var page = new GamePage(game);
                 main.Navigate(() => page, "Pokémon " + game.Title);
                 await Settle(1500);
                 page.SelectTab(2);
                 await Settle(2000);
                 await Snap(main, Path.Combine(dir, "3_openhome_collection.png"), log);
+                // Rescan and sort: its question, and the page after "This game"
+                page.GetVisualDescendants().OfType<FancyButton>().First(b => b.Text.StartsWith("Rescan")).PerformClick();
+                await Settle(1000);
+                var question = main.OwnedWindows.First();
+                await Snap(question, Path.Combine(dir, "6_openhome_rescan.png"), log);
+                question.GetVisualDescendants().OfType<FancyButton>().First(b => b.Text == "This game").PerformClick();
+                await Settle(2500);
+                await Snap(main, Path.Combine(dir, "3_openhome_sorted.png"), log);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;

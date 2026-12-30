@@ -140,6 +140,10 @@ public static class GameFolders
     public static List<string> SameIn(string dir, PKM pk) =>
         PokemonFiles(dir).Where(x => InspectedTracker.Identity(x.Pk) == InspectedTracker.Identity(pk)).Select(x => x.File).ToList();
 
+    /// <summary>Whether a file is a Pokémon by its name (.pk9 .pb8 .pa8 .ck3 .xk3 .bk4...); PKHeX may still not be able to read it.</summary>
+    public static bool IsPokemonFile(string file) =>
+        Path.GetExtension(file).ToLowerInvariant() is { Length: >= 4 } ext && ext[1] is ('p' or 'c' or 'x' or 'b') && char.IsDigit(ext[^1]);
+
     /// <summary>Every Pokémon file in <paramref name="dir"/> (.pk9 .pb8 .pa8 .ck3 .xk3 .bk4...) that PKHeX can read.</summary>
     public static List<(string File, PKM Pk)> PokemonFiles(string dir)
     {
@@ -147,8 +151,7 @@ public static class GameFolders
         if (!Directory.Exists(dir)) return found;
         foreach (var f in Directory.EnumerateFiles(dir))
         {
-            var ext = Path.GetExtension(f).ToLowerInvariant();
-            if (ext.Length < 4 || ext[1] is not ('p' or 'c' or 'x' or 'b') || ext.EndsWith(".txt") || !char.IsDigit(ext[^1])) continue;
+            if (!IsPokemonFile(f)) continue;
             if (ReceivedPokemon.Read(f) is { Species: > 0 } pk) found.Add((f, pk));
         }
         return found;

@@ -226,7 +226,8 @@ public sealed partial class GamePage
         const string go = "Start";
         var c = EncounterBotService.Config.SV_Eggs;
         return await Dialogs.Show(this,
-            "This bot is NOT PROVEN yet: it has only run in a simulator, never on a real Switch. Back up your save first (JKSV on the Switch does that) and watch the first run.\n\n" +
+            "Back up your save first (JKSV on the Switch does that) and watch the first few minutes. " +
+            (_game.Id == "sw_scarlet" ? "It filled every box on a real Switch in Scarlet." : "It filled every box on a real Switch in Scarlet, but it hasn't been tried in Violet yet.") + "\n\n" +
             "Before you press Start:\n" +
             "•  The instant egg mod for Pokémon " + _game.Title + " is on the SD card, and you restarted the game after copying it.\n" +
             "•  Two Pokémon in your party can have an egg together, such as any Pokémon and a Ditto.\n" +

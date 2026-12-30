@@ -89,6 +89,10 @@ public static class OpenHomeFile
         return Pack(fresh);
     }
 
+    /// <summary>A stored Pokémon's National Dex number and form; null when the file isn't one ShinyForge can read.</summary>
+    public static (int Species, int Form)? DexOf(byte[] file) =>
+        Read(file)?.First(s => s.Tag == (ushort)Tag.Main).Data is { } main ? (U16(main, 8), U16(main, 10)) : null;
+
     /// <summary>True for a file in the version ShinyForge writes.</summary>
     public static bool IsKnownFormat(byte[] file) => Read(file) != null;
 

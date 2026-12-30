@@ -63,8 +63,8 @@ public static class EncounterBotService
         _ when game.Id is "sw_scarlet" or "sw_violet" => new EncounterRoutine[]
         {
             new(PokeRoutineType.SV_EggBot, "Picnic eggs",
-                "NOT PROVEN on a real Switch yet - back up your save and watch the first run. For the instant egg mod: start a picnic, stand in front of the basket and press Start. It takes the eggs out, " +
-                "closes the basket so it fills again, and goes on until every box is full, or until it has as many as you set. It hatches and releases nothing. You save the game yourself."),
+                "For the instant egg mod: start a picnic, stand in front of the basket and press Start. It takes the eggs out, " +
+                "closes the basket so it fills again, and goes on until every box is full, or until it has as many as you set. It hatches and releases nothing. You save the game yourself. Tried on a real Switch in Scarlet (938 eggs in one run), not in Violet yet: back up your save first."),
         },
         _ => Array.Empty<EncounterRoutine>(),
     };

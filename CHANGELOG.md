@@ -2,6 +2,17 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.7.0
+
+### Added
+- **OpenHome: Rescan and sort.** A new button on a game's Collection tab reads the Inspected Pokémon folders again, for all games or only this one. Pokémon files you put in a folder yourself are added to that game's bank in OpenHome, and the bank is put in National Dex order. Nothing is added twice, no Pokémon is changed by the sorting, and boxes you gave a name in OpenHome stay as they are. If OpenHome is open, it happens as soon as you close it. Filling the banks after a scan works as before.
+
+### Changed
+- **Picnic eggs: proven on a real Switch.** On 29 December 2026, in Scarlet, the bot filled every box: 938 eggs in 46 minutes, about 3 seconds an egg, without a stop. The guide, the README and the bot's own text no longer call it "not proven". They say what has only run in a simulator: Violet, a set number of Max Eggs, and naming a shiny egg.
+
+### Fixed
+- **OpenHome: a bank could stay unfilled with "Access to the path is denied".** It happened when the Collection tab, or another program, read a file at the very moment ShinyForge saved it. ShinyForge now waits its turn and tries again.
+
 ## 3.6.3
 
 ### Changed

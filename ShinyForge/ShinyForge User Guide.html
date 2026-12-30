@@ -292,7 +292,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.6.3</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.7.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -372,7 +372,7 @@
   </ul>
 
   <h3 id="picnic-eggs">Picnic eggs: Scarlet/Violet (with an instant egg mod)</h3>
-  <div class="callout"><strong>Not proven yet</strong>This bot has only run in a simulator, never on a real Switch. Back up your save first (JKSV on the Switch does that) and watch the first run.</div>
+  <div class="callout"><strong>Tried on a real Switch in Scarlet</strong>In one run it filled every box: 938 eggs in 46 minutes, about 3 seconds an egg. Violet, a set number of <b>Max Eggs</b> and naming a shiny egg have only been tested in a simulator. Back up your save first (JKSV on the Switch does that) and watch the first few minutes.</div>
   <p>For a modded Switch with a mod that fills the picnic basket at once. <b>Picnic eggs</b> takes the eggs out of the basket, closes it so the game fills it again, and opens it once more. It goes on until every box is full, or until it has as many as you set in <b>Max Eggs</b>.</p>
   <figure class="shot"><img src="Guide images/picnic-eggs.webp" alt="Picnic eggs on the Hunt tab of Pokémon Violet" width="1320" height="920" loading="lazy"><figcaption><b>Picnic eggs</b> on Pokémon Violet's Hunt tab.</figcaption></figure>
   <p><b>What you need:</b> sys-botbase, the game on update 4.0.0, and an instant egg mod for that update. ShinyForge doesn't come with the mod. Use it offline only.</p>
@@ -692,7 +692,8 @@
     <li><b>A Pokémon that left the game stays</b> in the bank, as it does in the Inspected Pokémon folder.</li>
     <li><b>Which games</b>: X and Y and every later game. Pokémon from the Game Boy to Nintendo DS games, and FireRed/LeafGreen on the Switch, aren't added yet.</li>
     <li>The game's <b>Collection</b> tab shows how many are in the bank. <b>Fill OpenHome now</b> adds everything scanned before, and <b>Fill this game's bank after every scan</b> turns the automatic part on or off for all games.</li>
-    <li>OpenHome's bank file, and every Pokémon that's updated, are copied to <code>Data folder\Backups\OpenHome</code> first (the last 20 times are kept). To go back, close OpenHome and copy <code>banks.json</code> from there to <code>%AppData%\OpenHome\storage</code>, and what's in <code>mons_v2</code> to the folder with that name there.</li>
+    <li><b>Rescan and sort...</b> is for Pokémon files you put in an <b>Inspected Pokémon</b> folder yourself (in the folder itself or any folder inside it, except Reports). Choose <b>All games</b> or <b>This game</b>: ShinyForge reads the folders again, adds what OpenHome doesn't have yet, and puts each game's bank in National Dex order, without gaps. That moves every Pokémon in the game's bank, also the ones you put there yourself, but changes none of them. A box you gave a name in OpenHome stays as it is, and banks that don't belong to one of the games above aren't sorted. The log says how many were added and moved, and how many files were skipped because they're from an older game or can't be read. Scans don't sort: they only fill the next empty slots, so press it again whenever you want the order back.</li>
+    <li>OpenHome's bank file, and every Pokémon that's updated, are copied to <code>Data folder\Backups\OpenHome</code> first (the last 20 times are kept; a rescan of all games makes a folder for each game it changed, one after the other, and the first game's folder has the bank file from before the rescan). To go back, close OpenHome and copy <code>banks.json</code> from there to <code>%AppData%\OpenHome\storage</code>, and what's in <code>mons_v2</code> to the folder with that name there.</li>
   </ul>
   <h3>Excel spreadsheets (if you already have them)</h3>
   <p>The Excel Pokédex trackers are no longer downloaded, because DexTracker replaced them. If you already have one, ShinyForge still keeps it up to date on every sync:</p>
@@ -1485,7 +1486,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "stop rule rules target targets", "3ds rosalina luma luma3ds", "switch atmosphere sysbotbase sys-botbase", "install installer setup download",
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
-    "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks",
+    "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks rescan sort order national",
     "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding picnic basket", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
