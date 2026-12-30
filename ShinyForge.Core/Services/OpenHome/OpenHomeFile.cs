@@ -6,10 +6,10 @@ namespace ShinyForge.Services.OpenHome;
 
 /// <summary>
 /// One Pokémon in OpenHome's own file format (.ohpkm, version 2): numbered sections, of which only the main one is required.
-/// Generation 6 and later. The fields are filled the way OpenHome fills them when a Pokémon is dropped on one of its boxes,
+/// Every generation; what's special about the ones before X and Y is in OpenHomeFile.Old.cs. The fields are filled the way OpenHome fills them when a Pokémon is dropped on one of its boxes,
 /// and the Pokémon's original file is kept inside, so nothing of it is lost.
 /// </summary>
-public static class OpenHomeFile
+public static partial class OpenHomeFile
 {
     private const uint Magic = 0x57575757;
     public const ushort Version = 2;
@@ -18,14 +18,14 @@ public static class OpenHomeFile
     /// <summary>The sections ShinyForge knows (OpenHome has more; those are kept as they are).</summary>
     private enum Tag : ushort
     {
-        Main = 0, Gen67 = 3, SwordShield = 4, LegendsArceus = 6, PastHandlerV1 = 8, MostRecentSave = 0xB, Original = 0xD,
-        ScarletViolet = 7, PastHandlerV2 = 0xF, LegendsZa = 0x11,
+        Main = 0, GameBoy = 1, Gen45 = 2, Gen67 = 3, SwordShield = 4, LegendsArceus = 6, PastHandlerV1 = 8, MostRecentSave = 0xB, Original = 0xD,
+        ScarletViolet = 7, PastHandlerV2 = 0xF, LearnedMoves = 0x10, LegendsZa = 0x11,
     }
 
     /// <summary>OpenHome's number for the original file's format; null = a format ShinyForge doesn't convert.</summary>
     private static ushort? FormatTag(PKM pk) => pk switch
     {
-        PK6 => 6, PK7 => 7, PB7 => 8, PK8 => 9, PA8 => 10, PB8 => 11, PK9 => 12, PA9 => 13, _ => null,
+        PK1 => 1, PK2 => 2, PK3 => 3, PK4 => 4, PK5 => 5, PK6 => 6, PK7 => 7, PB7 => 8, PK8 => 9, PA8 => 10, PB8 => 11, PK9 => 12, PA9 => 13, _ => null,
     };
 
     public static bool CanConvert(PKM pk) => FormatTag(pk) != null;
@@ -33,7 +33,7 @@ public static class OpenHomeFile
     /// <summary>
     /// OpenHome's name for a Pokémon, the same after it levels up or evolves: its family's first Pokémon, trainer ID and PID.
     /// </summary>
-    public static string IdOf(PKM pk) => $"{BaseSpecies(pk):0000}-{pk.TID16:x4}{pk.SID16:x4}-{pk.PID:x8}";
+    public static string IdOf(PKM pk) => $"{BaseSpecies(pk):0000}-{pk.TID16:x4}{pk.SID16:x4}-{PidOf(pk):x8}";
 
     /// <summary>
     /// The first Pokémon of its family. OpenHome goes by the species' normal form (a cap Pikachu is Pichu's family too) and by every
@@ -51,21 +51,38 @@ public static class OpenHomeFile
     }
     private static readonly EntityContext[] Trees = [EntityContext.Gen9, EntityContext.Gen8a, EntityContext.Gen8b, EntityContext.Gen8, EntityContext.Gen9a, EntityContext.Gen7];
 
-    /// <summary>The Pokémon as a new OpenHome file. <paramref name="met"/> is used when it has no met date (eggs), as OpenHome needs one.</summary>
-    public static byte[] Create(PKM pk, DateOnly met) => Pack(Sections(pk, met));
+    /// <summary>
+    /// The Pokémon as a new OpenHome file. <paramref name="met"/> is used when it has no met date (eggs, and every Pokémon before
+    /// Diamond and Pearl), as OpenHome needs one; <paramref name="game"/> is the game it was read from, for Game Boy Pokémon.
+    /// </summary>
+    public static byte[] Create(PKM pk, DateOnly met, GameVersion game = default) => Pack(Sections(pk, met, game));
 
-    private static List<(ushort Tag, byte[] Data)> Sections(PKM pk, DateOnly met)
+    private static List<(ushort Tag, byte[] Data)> Sections(PKM pk, DateOnly met, GameVersion game)
     {
         var tag = FormatTag(pk) ?? throw new NotSupportedException($"{pk.GetType().Name} can't go into OpenHome yet.");
         var list = new List<(ushort, byte[])> { ((ushort)Tag.Main, Main(pk, met)) };
-        if (GameSection(pk) is { } game) list.Add(((ushort)game.Tag, game.Data));
+        if (IsOld(pk)) OldMain(pk, list[0].Item2, game);
+        if (GameSection(pk) is { } own) list.Add(((ushort)own.Tag, own.Data));
+        if (IsOld(pk)) list.Add(((ushort)Tag.LearnedMoves, MovesSection(pk, null)));
         // the original, always at the size it has in the party
-        var original = new byte[2 + pk.SIZE_PARTY];
+        var data = Original(pk);
+        var original = new byte[2 + data.Length];
         BinaryPrimitives.WriteUInt16LittleEndian(original, tag);
-        var data = pk.Data;
-        data[..Math.Min(data.Length, pk.SIZE_PARTY)].CopyTo(original.AsSpan(2));
+        data.CopyTo(original, 2);
         list.Add(((ushort)Tag.Original, original));
         return list;
+    }
+
+    /// <summary>
+    /// Is this file that Pokémon? Event Pokémon with a fixed PID and trainer (the shiny Treasures of Ruin) have the same OpenHome
+    /// name in every game that received them; only the encryption constant tells them apart. A Pokémon from before X and Y has none
+    /// of its own, and Game Boy ones are matched by <see cref="GameBoyKey(PKM)"/>.
+    /// </summary>
+    public static bool IsSame(byte[] file, PKM pk)
+    {
+        if (pk.Format < 6 || Read(file) is not { } s) return true;
+        if (s.FirstOrDefault(x => x.Tag == (ushort)Tag.Original).Data is { Length: >= 2 } o && U16(o, 0) < 6) return true;
+        return BinaryPrimitives.ReadUInt32LittleEndian(s.First(x => x.Tag == (ushort)Tag.Main).Data.AsSpan(4)) == pk.EncryptionConstant;
     }
 
     /// <summary>
@@ -73,14 +90,24 @@ public static class OpenHomeFile
     /// user did in OpenHome stays: notes, tags, favorite, colour. Null when it must be left alone: OpenHome has put it in a
     /// save since (its own copy is then the newer one), or the game's copy has less experience.
     /// </summary>
-    public static byte[]? Update(byte[] existing, PKM pk, DateOnly met)
+    public static byte[]? Update(byte[] existing, PKM pk, DateOnly met, GameVersion game = default)
     {
-        if (Read(existing) is not { } old) return null;
+        if (Read(existing) is not { } old || !IsSame(existing, pk)) return null;
         if (old.Any(s => s.Tag is (ushort)Tag.MostRecentSave or (ushort)Tag.PastHandlerV1 or (ushort)Tag.PastHandlerV2)) return null;
         var was = old.First(s => s.Tag == (ushort)Tag.Main).Data;
         if (BinaryPrimitives.ReadUInt32LittleEndian(was.AsSpan(16)) > pk.EXP) return null;
-        var fresh = Sections(pk, met);
+        var fresh = Sections(pk, met, game);
         var main = fresh[0].Data;
+        if (pk is GBPKM)
+        {
+            // what isn't in the game but made up when it was added: PID, ability, nature
+            was.AsSpan(0, 8).CopyTo(main);
+            was.AsSpan(256, 4).CopyTo(main.AsSpan(256));
+            was.AsSpan(32, 2).CopyTo(main.AsSpan(32));
+        }
+        if (pk.MetDate == null && pk.EggMetDate == null) was.AsSpan(125, 3).CopyTo(main.AsSpan(125));
+        if (old.FirstOrDefault(s => s.Tag == (ushort)Tag.LearnedMoves).Data is { } moves && fresh.FindIndex(s => s.Tag == (ushort)Tag.LearnedMoves) is >= 0 and var at)
+            fresh[at] = ((ushort)Tag.LearnedMoves, MovesSection(pk, moves));
         main[22] = (byte)((main[22] & ~0x18) | (was[22] & 0x18));   // favorite, shadow
         was.AsSpan(160, 4).CopyTo(main.AsSpan(160));                 // display colour
         was.AsSpan(223, 8).CopyTo(main.AsSpan(223));                 // in OpenHome since
@@ -134,6 +161,8 @@ public static class OpenHomeFile
         var d = pk.Data;
         switch (pk)
         {
+            case GBPKM gb: return (Tag.GameBoy, GameBoySection(gb));
+            case PK4 or PK5: return (Tag.Gen45, Gen45Section(pk));
             case PK6 or PK7 or PB7:
             {
                 var s = new byte[33];
@@ -256,7 +285,7 @@ public static class OpenHomeFile
             d.Slice(0x30, 7).CopyTo(m.AsSpan(60));
             m[52] = d[0x38]; m[53] = d[0x39];
         }
-        else if (pk is not PB7)
+        else if (pk is not PB7 && !IsOld(pk))
         {
             d.Slice(0x34, 8).CopyTo(m.AsSpan(60));
             d.Slice(0x40, 6).CopyTo(m.AsSpan(68));
@@ -335,6 +364,8 @@ public static class OpenHomeFile
         if (move == 0) return 0;
         int here = MoveInfo.GetPP(context, move), there = MoveInfo.GetPP(EntityContext.Gen9, move);
         if (here == 0 || there == 0) return (byte)pp;
-        return (byte)Math.Clamp(pp + there * (5 + ups) / 5 - here * (5 + ups) / 5, 0, 255);
+        // the Game Boy games give a move with 40 PP one less for each PP Up
+        var most = here == 40 && context is (EntityContext.Gen1 or EntityContext.Gen2) ? 40 + ups * 7 : here * (5 + ups) / 5;
+        return (byte)Math.Clamp(pp + there * (5 + ups) / 5 - most, 0, 255);
     }
 }

@@ -292,7 +292,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.7.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.8.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -689,10 +689,12 @@
     <li><b>Which bank</b>: the one named after the game, like "Pokemon Shield" or "Ultra Moon" (capitals, spaces and punctuation don't matter). If there is none, ShinyForge makes it. Pokémon go into the empty slots; a full bank gets another box.</li>
     <li><b>Scanning again</b> never adds a Pokémon twice. One that levelled up or evolved is updated in its slot, and your notes, tags and favourite mark on it stay.</li>
     <li><b>Your changes count</b>: a Pokémon you put in OpenHome yourself is never changed, one you released or moved out isn't put back, and one OpenHome has moved into another game's save is left as OpenHome has it.</li>
+    <li><b>The same event Pokémon in two games</b>, like the shiny Ting-Lu in both Scarlet and Violet, has the same ID in both, and OpenHome can keep only one Pokémon per ID. The first one scanned stays; the scan says which one wasn't added. It's still saved in the game's Inspected Pokémon folder.</li>
     <li><b>A Pokémon that left the game stays</b> in the bank, as it does in the Inspected Pokémon folder.</li>
-    <li><b>Which games</b>: X and Y and every later game. Pokémon from the Game Boy to Nintendo DS games, and FireRed/LeafGreen on the Switch, aren't added yet.</li>
+    <li><b>Which games</b>: every game in ShinyForge, from Red and Blue to Legends: Z-A. FireRed and LeafGreen on the Switch go in the same bank as the Game Boy Advance ones, unless you have a bank named "FireRed (Switch)" or "LeafGreen (Switch)".</li>
+    <li><b>Game Boy games</b> (Red to Crystal) don't give a Pokémon a nature, an ability or the day it was met. OpenHome needs them, so it gets a nature from its experience and its Hidden Ability, as OpenHome and Pokémon Bank do, and the day it was scanned. They stay the same when you scan it again. A shiny one is shiny in OpenHome too.</li>
     <li>The game's <b>Collection</b> tab shows how many are in the bank. <b>Fill OpenHome now</b> adds everything scanned before, and <b>Fill this game's bank after every scan</b> turns the automatic part on or off for all games.</li>
-    <li><b>Rescan and sort...</b> is for Pokémon files you put in an <b>Inspected Pokémon</b> folder yourself (in the folder itself or any folder inside it, except Reports). Choose <b>All games</b> or <b>This game</b>: ShinyForge reads the folders again, adds what OpenHome doesn't have yet, and puts each game's bank in National Dex order, without gaps. That moves every Pokémon in the game's bank, also the ones you put there yourself, but changes none of them. A box you gave a name in OpenHome stays as it is, and banks that don't belong to one of the games above aren't sorted. The log says how many were added and moved, and how many files were skipped because they're from an older game or can't be read. Scans don't sort: they only fill the next empty slots, so press it again whenever you want the order back.</li>
+    <li><b>Rescan and sort...</b> is for Pokémon files you put in an <b>Inspected Pokémon</b> folder yourself (in the folder itself or any folder inside it, except Reports). Choose <b>All games</b> or <b>This game</b>: ShinyForge reads the folders again, adds what OpenHome doesn't have yet, and puts each game's bank in National Dex order, without gaps. That moves every Pokémon in the game's bank, also the ones you put there yourself, but changes none of them. A box you gave a name in OpenHome stays as it is, and banks that don't belong to one of the games above aren't sorted. The log says how many were added and moved, and how many files couldn't be read. Scans don't sort: they only fill the next empty slots, so press it again whenever you want the order back.</li>
     <li>OpenHome's bank file, and every Pokémon that's updated, are copied to <code>Data folder\Backups\OpenHome</code> first (the last 20 times are kept; a rescan of all games makes a folder for each game it changed, one after the other, and the first game's folder has the bank file from before the rescan). To go back, close OpenHome and copy <code>banks.json</code> from there to <code>%AppData%\OpenHome\storage</code>, and what's in <code>mons_v2</code> to the folder with that name there.</li>
   </ul>
   <h3>Excel spreadsheets (if you already have them)</h3>
@@ -898,7 +900,9 @@
   </ul>
   <p>Good to know:</p>
   <ul>
-    <li>If the window says your party wasn't found, put those Pokémon in a box and read again.</li>
+    <li><b>Tried on a real Switch</b> in Sword, Shield, Brilliant Diamond, Legends: Arceus, Scarlet, Violet and Legends: Z-A. Shining Pearl has only been tested in a simulator.</li>
+    <li>If the window says your party wasn't found, put those Pokémon in a box and read again. The same goes if it found fewer than you carry.</li>
+    <li><b>Eggs are saved too</b>, and go into your OpenHome bank. Hatch or release them first if you don't want them there.</li>
     <li>In <b>Let's Go</b> your party is part of the Pokémon Box, so it's counted with the boxes.</li>
     <li>In <b>Scarlet / Violet</b> the party is as of your last save. Save in the game first if you just changed it.</li>
   </ul>
@@ -1317,6 +1321,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Alcremie forms (ESP32 board): the bot stops at a menu, or presses get lost</td><td>Check that the game and the Switch are in English and that the capture card shows this Switch in 1920x1080. Then raise <b>Extra Wait</b> in Bot settings to 100.</td></tr>
     <tr><td>Extract Pokémon: "No game is running on the Switch"</td><td>Open the game and load your save, past the title screen, then read again.</td></tr>
     <tr><td>Extract Pokémon: "ShinyForge only knows where update ... keeps your Pokémon"</td><td>The game is on another update than the one the window names. Put the game on that update. On a newer one, wait for a ShinyForge update; nothing was read or saved.</td></tr>
+    <tr><td>Extract Pokémon: "An existing connection was forcibly closed"</td><td>The Switch ended the connection. Nothing was saved. Check that the game is still running, then press <b>Read and save my Pokémon</b> again.</td></tr>
     <tr><td>Extract Pokémon doesn't work on my console</td><td>It needs custom firmware. On a console that isn't hacked, use the <a href="#inspector">Pokémon inspector</a> where the game supports it: see <a href="#extract">Extract Pokémon</a> for every game.</td></tr>
     <tr><td>The wild Pokémon used Struggle and ended my SOS chain</td><td>It ran out of PP. Either Imprison blocks too many of its moves, or a helper with Pickup took its Leppa Berry: see Imprison and Pickup under <a href="#sos-chain">SOS chaining</a>.</td></tr>
     <tr><td>3DS: "Couldn't connect to the 3DS debugger"</td><td>Start ShinyForge Link (Homebrew Launcher → ShinyForge Link), or in Rosalina choose Debugger options → Enable debugger. Turn InputRedirection on as well. Check the IP address.</td></tr>

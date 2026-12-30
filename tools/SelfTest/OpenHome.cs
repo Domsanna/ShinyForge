@@ -85,7 +85,7 @@ static class OpenHomeTest
         return r.ToArray();
     }
 
-    private static string Rescan(params Game[] games)
+    internal static string Rescan(params Game[] games)
     {
         var said = new List<string>();
         OpenHomeBanks.RescanAsync(games, said.Add).GetAwaiter().GetResult();
@@ -119,8 +119,8 @@ static class OpenHomeTest
         var backups = Directory.GetDirectories(OpenHomeBanks.BackupsDir).Length;
         var said = Rescan(shield);
         var now = Slots("Pokemon Shield");
-        check(said.Contains("5 added") && said.Contains("1 skipped (from a game before X and Y)") && said.Contains("1 files couldn't be read") && said.Contains("1 left out") && said.Contains("sorted by National Dex"), "rescan: " + said);
-        check(now.Count == before.Count + 6 && Sorted(now) && hand.All(p => now.Any(m => m.Id == OpenHomeFile.IdOf(p))), "files put in the folder by hand are added, and the bank is in National Dex order: " + string.Join(" ", now.Select(m => Dex(m.Id)).Select(d => d.Form > 0 ? $"{d.Species}-{d.Form}" : $"{d.Species}")));
+        check(said.Contains("6 added") && !said.Contains("skipped") && said.Contains("1 files couldn't be read") && said.Contains("1 left out") && said.Contains("sorted by National Dex"), "rescan: " + said);
+        check(now.Count == before.Count + 7 && Sorted(now) && hand.All(p => now.Any(m => m.Id == OpenHomeFile.IdOf(p))), "files put in the folder by hand are added, and the bank is in National Dex order: " + string.Join(" ", now.Select(m => Dex(m.Id)).Select(d => d.Form > 0 ? $"{d.Species}-{d.Form}" : $"{d.Species}")));
         check(before.All(m => now.Any(n => n.Id == m.Id) && File.ReadAllBytes(MonFile(m.Id)).AsSpan().SequenceEqual(kept[m.Id])) && File.ReadAllBytes(MonFile(OpenHomeFile.IdOf(theirs))).AsSpan().SequenceEqual(theirFile), "sorting loses none and changes no Pokémon's file");
         check(Slots("Pokemon Red").SequenceEqual(red), "another bank isn't sorted");
         check(Directory.GetDirectories(OpenHomeBanks.BackupsDir).Length == backups + 1, "a backup was made first");
@@ -196,7 +196,7 @@ static class OpenHomeTest
         foreach (var d in Directory.GetDirectories(OpenHomeBanks.BackupsDir, "20200101-*")) Directory.Delete(d, true);
     }
 
-    private static string Fill(Game g)
+    internal static string Fill(Game g)
     {
         var said = new List<string>();
         OpenHomeBanks.FillAsync(g, said.Add).GetAwaiter().GetResult();
@@ -358,7 +358,6 @@ static class OpenHomeTest
         Save(violet, Make(new PK9(), 906));
         said = Fill(violet);
         check(InBank("Pokemon Violet").Count == 1, "a game without a bank gets one: " + said);
-        check(Fill(GameCatalog.Get("gb_red")) == "", "older games are left alone");
 
         Rescans(check, shield, bd, violet);
 

@@ -2,6 +2,19 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.8.0
+
+### Added
+- **OpenHome: every game's bank is filled now, also the Game Boy, Game Boy Advance and Nintendo DS games.** Until now it started at X and Y. Scan the game with Extract Pokémon (in the Play tab, or on the Virtual Console for Red to Crystal), or press Fill OpenHome now on the Collection tab for what you scanned before. FireRed and LeafGreen on the Switch work too, and use your FireRed and LeafGreen banks.
+  - Game Boy Pokémon you put in OpenHome yourself are recognised and not added again, and one that levels up or evolves is updated in its place.
+  - A shiny Game Boy Pokémon is shiny in OpenHome too.
+
+### Changed
+- **Extract Pokémon: tried on a real Switch in seven games.** Sword, Shield, Brilliant Diamond, Legends: Arceus, Scarlet, Violet and Legends: Z-A: the scan found and saved their Pokémon. Shining Pearl has only been tested in a simulator. The guide says so, and what to do when the Switch closes the connection.
+
+### Fixed
+- **OpenHome: the same event Pokémon in two games no longer overwrites the first one.** Event Pokémon like the shiny Treasures of Ruin (Wo-Chien, Chien-Pao, Ting-Lu, Chi-Yu) have the same ID in Scarlet and Violet, and OpenHome can keep only one Pokémon per ID. Scanning the second game could replace the first game's one in its bank. ShinyForge now leaves the one that's there alone and says which one wasn't added. It's still saved in the game's Inspected Pokémon folder.
+
 ## 3.7.0
 
 ### Added

@@ -47,6 +47,9 @@ if (tests.Contains("alcremielive")) await EggTest.Evolve(Check);
 if (tests.Contains("turboboard")) TurboTest.Board(Check);
 if (tests.Contains("extract")) ExtractTest.Run(Check, work, devFiles);
 if (tests.Contains("openhome")) OpenHomeTest.Run(Check, work);
+if (tests.Contains("openhomegames")) OpenHomeOldTest.Run(Check, work);
+if (tests.Contains("openhometables")) OpenHomeOldTest.Tables(Check);
+if (tests.Contains("openhomereal")) OpenHomeOldTest.Real(Check);
 if (tests.Contains("openhomecopy")) OpenHomeTest.Copy(Check);
 if (tests.Contains("achievements"))
 {

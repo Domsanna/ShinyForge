@@ -36,7 +36,7 @@ public static class OpenHomeBanks
     };
 
     /// <summary>Checked on Windows only: where OpenHome keeps its data elsewhere hasn't been tried.</summary>
-    public static bool Supported(Game game) => OsInfo.IsWindows && game.Gen >= 6;
+    public static bool Supported(Game game) => OsInfo.IsWindows && !game.AutomationOnly;
 
     /// <summary>OpenHome's data folder, also when the user moved it in OpenHome's settings. Null when it was never opened here.</summary>
     public static string? DataDir()
@@ -73,6 +73,8 @@ public static class OpenHomeBanks
     {
         public string Game { get; set; } = "";
         public Step Step { get; set; }
+        /// <summary>A Game Boy Pokémon's <see cref="OpenHomeFile.GameBoyKey(PKM)"/>: its OpenHome name can't be worked out again after it levelled up.</summary>
+        public string? Key { get; set; }
         /// <summary>The game's Pokémon and the OpenHome file as they were when ShinyForge last wrote it.</summary>
         public string Source { get; set; } = "";
         public string File { get; set; } = "";
@@ -82,9 +84,11 @@ public static class OpenHomeBanks
     {
         /// <summary>Pokémon that got another place by sorting; null = not asked to sort.</summary>
         public int? Moved { get; init; }
-        /// <summary>Files in the folder that can't go into OpenHome: from games before X and Y, or unreadable.</summary>
+        /// <summary>Files in the folder that can't go into OpenHome: a format it doesn't keep, or unreadable.</summary>
         public int Older { get; init; }
         public int Unreadable { get; init; }
+        /// <summary>Not added because OpenHome has another Pokémon under the same name (see <see cref="OpenHomeFile.IsSame"/>).</summary>
+        public IReadOnlyList<string> Twins { get; init; } = [];
     }
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -103,7 +107,7 @@ public static class OpenHomeBanks
     public static async Task RescanAsync(IReadOnlyList<Game> games, Action<string> log)
     {
         var list = games.Where(g => Supported(g) && Directory.Exists(Path.Combine(GameFolders.For(g), GameFolders.Inspected))).ToList();
-        if (list.Count == 0) { log("OpenHome: there are no Inspected Pokémon folders to read yet. Only games from X and Y on can be added so far."); return; }
+        if (list.Count == 0) { log("OpenHome: there are no Inspected Pokémon folders to read yet."); return; }
         if (await Task.Run(DataDir) == null) { log("OpenHome: its data wasn't found on this PC. Install OpenHome and open it once, then try again."); return; }
         var run = DateTime.Now.ToString(RunName);
         foreach (var g in list) await FillAsync(g, log, true, true, run);
@@ -116,7 +120,7 @@ public static class OpenHomeBanks
         await Gate.WaitAsync();
         try
         {
-            if (!Supported(game)) { log("OpenHome: only games from X and Y on can be added so far."); return; }
+            if (!Supported(game)) { log("OpenHome: this only works on Windows so far."); return; }
             if (await Task.Run(DataDir) is not { } dir)
             {
                 if (asked) log("OpenHome: its data wasn't found on this PC. Install OpenHome and open it once, then try again.");
@@ -147,11 +151,12 @@ public static class OpenHomeBanks
 
     private static string Describe(Result r, Game game)
     {
-        if (r.Added + r.Updated + r.Already + r.Left + r.Failed + r.Older + r.Unreadable + (r.Moved ?? 0) == 0) return $"OpenHome: no inspected Pokémon for {game.Title} yet.";
+        if (r.Added + r.Updated + r.Already + r.Left + r.Failed + r.Older + r.Unreadable + r.Twins.Count + (r.Moved ?? 0) == 0) return $"OpenHome: no inspected Pokémon for {game.Title} yet.";
         return $"OpenHome, bank \"{r.Bank}\": {r.Added} added, {r.Updated} updated, {r.Already} already there" +
                (r.Left > 0 ? $", {r.Left} left out (you released or moved them in OpenHome)" : "") +
+               (r.Twins.Count > 0 ? $", {r.Twins.Count} not added ({string.Join(", ", r.Twins)}: OpenHome already has another one with the same ID, like the same event Pokémon from another game, and can only keep one)" : "") +
                (r.Failed > 0 ? $", {r.Failed} couldn't be added (see ShinyForge's log)" : "") +
-               (r.Moved == null ? "" : (r.Older > 0 ? $", {r.Older} skipped (from a game before X and Y)" : "") + (r.Unreadable > 0 ? $", {r.Unreadable} files couldn't be read" : "") +
+               (r.Moved == null ? "" : (r.Older > 0 ? $", {r.Older} skipped (OpenHome doesn't keep that kind of file)" : "") + (r.Unreadable > 0 ? $", {r.Unreadable} files couldn't be read" : "") +
                                        (r.Moved > 0 ? $"; sorted by National Dex number, {r.Moved} moved" : "; already in National Dex order")) + ".";
     }
 
@@ -242,8 +247,10 @@ public static class OpenHomeBanks
 
     private static JsonObject? BankOf(JsonArray banks, Game game)
     {
-        var names = new[] { Plain(GameFolders.Name(game)), Plain(game.Title) };
-        return banks.Cast<JsonObject>().OrderBy(b => (int)b["index"]!).FirstOrDefault(b => names.Contains(Plain((string?)b["name"])));
+        // FireRed / LeafGreen on the Switch: a bank of their own if there is one, else the user's one FireRed bank
+        var names = new[] { Plain(GameFolders.Name(game)), Plain(game.Title), Plain(game.Title.Replace("(Switch)", "")) };
+        var byIndex = banks.Cast<JsonObject>().OrderBy(b => (int)b["index"]!).ToList();
+        return names.Select(n => byIndex.FirstOrDefault(b => Plain((string?)b["name"]) == n)).FirstOrDefault(b => b != null);
     }
 
     private static Result Fill(Game game, string dir, bool sort, string? run)
@@ -255,13 +262,13 @@ public static class OpenHomeBanks
         foreach (var d in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).Prepend(folder)
                      .Where(d => !Path.GetFileName(d).Equals(InspectedTracker.ReportsFolder, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
         {
-            files.AddRange(GameFolders.PokemonFiles(d).OrderBy(f => f.File, StringComparer.OrdinalIgnoreCase));
+            files.AddRange(GameFolders.PokemonFiles(d).OrderBy(f => f.File, StringComparer.OrdinalIgnoreCase).Select(f => (f.File, OpenHomeFile.Usable(f.Pk))));
             named += Directory.EnumerateFiles(d).Count(GameFolders.IsPokemonFile);
         }
         var (older, unreadable) = (files.Count(f => !OpenHomeFile.CanConvert(f.Pk)), named - files.Count);
         // the same Pokémon saved twice (two trainers looked at it): the one that's further along
-        var mons = files.Where(f => OpenHomeFile.CanConvert(f.Pk)).GroupBy(f => OpenHomeFile.IdOf(f.Pk))
-            .Select(g => (Id: g.Key, Mon: g.OrderByDescending(f => f.Pk.EXP).ThenByDescending(f => File.GetLastWriteTimeUtc(f.File)).First())).ToList();
+        var mons = files.Where(f => OpenHomeFile.CanConvert(f.Pk)).GroupBy(f => OpenHomeFile.GameBoyKey(f.Pk) ?? OpenHomeFile.IdOf(f.Pk) + (f.Pk.Format < 6 ? "" : $"-{f.Pk.EncryptionConstant:x8}"))
+            .Select(g => (Id: "", Mon: g.OrderByDescending(f => f.Pk.EXP).ThenByDescending(f => File.GetLastWriteTimeUtc(f.File)).First())).ToList();
         if (mons.Count == 0 && !sort) return new(0, 0, 0, 0, 0, "");
 
         var (banksFile, monsDir) = (BanksFile(dir), MonsDir(dir));
@@ -274,6 +281,17 @@ public static class OpenHomeBanks
             .Select(i => (string?)i.Value ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var state = Load();
+        // Game Boy Pokémon: the name they got in OpenHome, whoever added them; the ones that left it are only on ShinyForge's list
+        var gameBoy = new Dictionary<string, string>();
+        if (mons.Any(m => m.Mon.Pk is GBPKM))
+        {
+            foreach (var (id, a) in state.Mons) if (a.Key != null) gameBoy[a.Key] = id;
+            foreach (var f in Directory.EnumerateFiles(monsDir, "*.ohpkm").Order(StringComparer.Ordinal))
+                if (OpenHomeFile.GameBoyKey(File.ReadAllBytes(f)) is { } key) gameBoy[key] = Path.GetFileNameWithoutExtension(f);
+        }
+        mons = mons.Select(m => (OpenHomeFile.GameBoyKey(m.Mon.Pk) is { } key && gameBoy.TryGetValue(key, out var known) ? known : OpenHomeFile.IdOf(m.Mon.Pk), m.Mon)).ToList();
+        var version = game.Versions[0];
+        var keys = mons.DistinctBy(m => m.Id).ToDictionary(m => m.Id, m => OpenHomeFile.GameBoyKey(m.Mon.Pk));
         foreach (var (id, a) in state.Mons.Where(m => placed.Contains(m.Key)).ToList())
         {
             // planned but never written, and it's there anyway: the user added it, so it's theirs
@@ -284,6 +302,7 @@ public static class OpenHomeBanks
         var write = new List<(string Id, byte[] File, string Source, bool New)>();
         var place = new List<string>();
         int already = 0, left = 0, failed = 0;
+        var (seen, twins) = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new List<string>());
         foreach (var (id, (file, pk)) in mons)
         {
             try
@@ -292,20 +311,22 @@ public static class OpenHomeBanks
                 var source = Hash(pk.Data);
                 var met = DateOnly.FromDateTime(File.GetLastWriteTime(file));
                 var ours = state.Mons.GetValueOrDefault(id);
+                if (File.Exists(target) && !OpenHomeFile.IsSame(File.ReadAllBytes(target), pk) || !seen.Add(id) && !placed.Contains(id))
+                { twins.Add(SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English)); continue; }
                 if (placed.Contains(id))
                 {
-                    if (ours != null && ours.Source != source && File.Exists(target) && OpenHomeFile.Update(File.ReadAllBytes(target), pk, met) is { } newer)
+                    if (ours != null && ours.Source != source && File.Exists(target) && OpenHomeFile.Update(File.ReadAllBytes(target), pk, met, version) is { } newer)
                         write.Add((id, newer, source, false));
                     else already++;
                 }
                 else if (ours == null)
                 {
                     if (File.Exists(target)) already++;   // the user's own, in one of OpenHome's saves
-                    else { write.Add((id, OpenHomeFile.Create(pk, met), source, true)); place.Add(id); }
+                    else { write.Add((id, OpenHomeFile.Create(pk, met, version), source, true)); place.Add(id); }
                 }
                 // written by ShinyForge, but it never reached the bank (stopped halfway, or OpenHome was opened at that moment)
                 else if (ours.Step == Step.Planned || (ours.Step == Step.Written && File.Exists(target) && Hash(File.ReadAllBytes(target)) == ours.File))
-                { write.Add((id, OpenHomeFile.Create(pk, met), source, true)); place.Add(id); }
+                { write.Add((id, OpenHomeFile.Create(pk, met, version), source, true)); place.Add(id); }
                 else left++;
             }
             catch (Exception e) { failed++; AppPaths.Log($"OpenHome: {Path.GetFileName(file)}: {e.Message}"); }
@@ -313,7 +334,7 @@ public static class OpenHomeBanks
 
         var bank = BankOf(banks, game);
         var bankName = (string?)bank?["name"] ?? GameFolders.Name(game);
-        Result Done(int added, int updated, int moved) => new(added, updated, already, left, failed, bankName) { Moved = sort ? moved : null, Older = older, Unreadable = unreadable };
+        Result Done(int added, int updated, int moved) => new(added, updated, already, left, failed, bankName) { Moved = sort ? moved : null, Older = older, Unreadable = unreadable, Twins = twins };
         if (write.Count == 0 && (!sort || bank == null)) { Save(state); return Done(0, 0, 0); }
 
         if (place.Count > 0)
@@ -332,7 +353,7 @@ public static class OpenHomeBanks
         Backup(run == null ? DateTime.Now.ToString(RunName) : $"{run} {game.Id}", banksFile, write.Where(w => !w.New).Select(w => Path.Combine(monsDir, w.Id + ".ohpkm")).Where(File.Exists));
 
         // the list first, then the Pokémon, the bank file last: whatever stops this, the next scan finishes it
-        foreach (var w in write.Where(w => w.New)) state.Mons[w.Id] = new Added { Game = game.Id, Step = Step.Planned, Source = w.Source, File = Hash(w.File) };
+        foreach (var w in write.Where(w => w.New)) state.Mons[w.Id] = new Added { Game = game.Id, Step = Step.Planned, Source = w.Source, File = Hash(w.File), Key = keys.GetValueOrDefault(w.Id) };
         Save(state);
         if (IsOpen())
         {
@@ -352,7 +373,7 @@ public static class OpenHomeBanks
         }
         Save(state);
         var r = Done(place.Count, write.Count - place.Count, moved);
-        AppPaths.Log($"OpenHome: {game.Title} -> \"{bankName}\": {r.Added} added, {r.Updated} updated, {already} already there, {left} left out, {failed} failed{(sort ? $", {moved} moved by sorting" : "")}.");
+        AppPaths.Log($"OpenHome: {game.Title} -> \"{bankName}\": {r.Added} added, {r.Updated} updated, {already} already there, {left} left out, {failed} failed{(twins.Count > 0 ? $", not added (same ID as another): {string.Join(", ", twins)}" : "")}{(sort ? $", {moved} moved by sorting" : "")}.");
         return r;
     }
 
