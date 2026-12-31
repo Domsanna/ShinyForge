@@ -2,6 +2,15 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **RoCs-PC Fixer, a separate download (`RoCs-PC-Fixer.exe`).** It goes through your RoCs-PC collection, finds every Pokémon PKHeX calls illegal, and makes it legal where that's possible, so the trade bot has more to give. It finds the folder by itself and doesn't need ShinyForge.
+  - Most repairs keep the PID, IVs and trainer. Pokémon whose PID and IVs can't exist together only get new ones if you say yes.
+  - The originals go in a backup zip first, and Undo puts them back. Check only writes a report and changes nothing in the collection.
+  - What it can't fix is copied to an Illegal folder, with a text file that says what each one needs. Pokémon that need a Pokémon HOME tracker are listed there: it never makes one up.
+  - In our copy of the collection (67,036 Pokémon, 15,775 of them illegal) it made 15,519 legal. 27 need a HOME tracker and 229 can't be fixed automatically.
+
 ## 3.8.1
 
 ### Added

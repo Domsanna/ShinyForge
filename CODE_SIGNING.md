@@ -13,7 +13,7 @@ Every download is built from the source code in this repository by GitHub Action
 ([`.github/workflows/build.yml`](.github/workflows/build.yml)), not on a personal computer:
 
 1. A version tag (for example `v2.1.2`) starts the build. The tag must match `version.txt`.
-2. The Windows installer and portable ZIP are built on a GitHub-hosted Windows machine with [`build.ps1`](build.ps1)
+2. The Windows installer, portable ZIP and RoCs-PC Fixer are built on a GitHub-hosted Windows machine with [`build.ps1`](build.ps1)
    (Inno Setup for the installer). Third-party web code that ships inside ShinyForge (DexTracker, MIT) is rebuilt from
    its source in [`external/`](external) in the same run.
 3. Each file gets a SHA-256 checksum (`SHA256SUMS.txt`) and a signed
@@ -29,8 +29,8 @@ gh attestation verify ShinyForge-Setup.exe --repo Domsanna/ShinyForge
 
 ## What gets signed
 
-Only ShinyForge's own files, built by the workflow above: `ShinyForge-Setup.exe` and the program files in
-`ShinyForge-Portable.zip`. Files from other open-source projects that ship with ShinyForge
+Only ShinyForge's own files, built by the workflow above: `ShinyForge-Setup.exe`, `RoCs-PC-Fixer.exe` and the program
+files in `ShinyForge-Portable.zip`. Files from other open-source projects that ship with ShinyForge
 ([PKHeX.Core](https://github.com/kwsch/PKHeX), the .NET runtime, DexTracker, TPPFLUSH) are not signed with
 ShinyForge's certificate. Programs ShinyForge can download for you later (FFmpeg, Python, PKHeX, sys-botbase, ...)
 come from their own publishers and are never signed by this project.

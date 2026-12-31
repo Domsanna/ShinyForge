@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RoCs-PC Fixer: finds the Pokémon in a RoCs-PC collection that PKHeX calls illegal, makes them legal where that's possible,
+       and lists what the others need. A console program of its own (it doesn't need ShinyForge.Core). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RoCs-PC Fixer</AssemblyName>
+    <RootNamespace>RocsPcFixer</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>RoCs-PC Fixer</Product>
+    <Description>Makes the illegal Pokémon in a RoCs-PC collection legal.</Description>
+    <ApplicationIcon Condition="Exists('..\..\ShinyForge\Assets\ShinyForge.ico')">..\..\ShinyForge\Assets\ShinyForge.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- the same version as ShinyForge.Core. -p:PKHeXDll=<path> builds against a local PKHeX.Core.dll instead (no NuGet needed) -->
+  <ItemGroup Condition="'$(PKHeXDll)' == ''">
+    <PackageReference Include="PKHeX.Core" Version="26.12.2" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PKHeXDll)' != ''">
+    <Reference Include="PKHeX.Core"><HintPath>$(PKHeXDll)</HintPath></Reference>
+  </ItemGroup>
+</Project>

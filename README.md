@@ -72,6 +72,7 @@ Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/
 **Windows**
 - **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed.
 - **`ShinyForge-Portable.zip`**: unzip and run. Everything stays in its folder, so it works from a USB drive.
+- **`RoCs-PC-Fixer.exe`** (optional, doesn't need ShinyForge): makes the illegal Pokémon in your [RoCs-PC](https://github.com/ReignOfComputer/RoCs-PC) collection legal where that's possible, and lists what the others need. Your originals are backed up first, and you can undo it. [How it works](tools/RocsPcFixer/README.md).
 
 ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (about 130 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
 
@@ -119,7 +120,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Inno Setup 6
 ```powershell
 git clone --recurse-submodules https://github.com/Domsanna/ShinyForge.git
 cd ShinyForge
-.\build.ps1        # → dist\ShinyForge-Setup.exe, dist\ShinyForge-Portable.zip, dist\SHA256SUMS.txt
+.\build.ps1        # → dist\ShinyForge-Setup.exe, dist\ShinyForge-Portable.zip, dist\RoCs-PC-Fixer.exe, dist\SHA256SUMS.txt
 ```
 
 **Releases are built by GitHub Actions** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) with the same

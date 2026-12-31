@@ -61,6 +61,15 @@ if ($iscc) {
 elseif ($onCi) { throw "Inno Setup not found - the release build needs the installer." }
 else { Write-Warning "Inno Setup not found - installer skipped." }
 
+# RoCs-PC Fixer (tools\RocsPcFixer): a separate download, one .exe that needs nothing installed.
+$fixer = Join-Path $dist "RocsPcFixer"
+& $dotnet publish (Join-Path $root "tools\RocsPcFixer\RocsPcFixer.csproj") -c Release -r win-x64 --self-contained true `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=none -p:ContinuousIntegrationBuild=$onCi -o $fixer -nologo -v q
+if ($LASTEXITCODE -ne 0) { throw "RoCs-PC Fixer publish failed" }
+Move-Item (Join-Path $fixer "RoCs-PC Fixer.exe") (Join-Path $dist "RoCs-PC-Fixer.exe")
+Remove-Item $fixer -Recurse -Force
+
 # Checksums of the downloads, so anyone can check a file is exactly what this build made.
 Get-ChildItem $dist -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
     "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
