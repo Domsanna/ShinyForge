@@ -30,7 +30,7 @@ When the collection isn't inside a folder with "RoCs" in its name, these go in a
 
 Every new file is checked again before it's written. A file that changed while the fixer was running is left alone. Legal means it passes PKHeX's checks, not that it's proven genuine.
 
-**Undo** puts back the newest backup.
+**Undo** puts back the originals of the last run. If that run carried on from one that was stopped partway or couldn't replace every file, it puts those originals back too. Until every file in it has been replaced, a backup has `(unfinished)` in its name.
 
 ## Options
 

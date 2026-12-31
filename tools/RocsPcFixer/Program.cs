@@ -59,8 +59,8 @@ int Main2()
     {
         Console.WriteLine("  F  Fix the collection (the originals are backed up first)");
         Console.WriteLine("  C  Check only, change nothing in the collection");
-        if (output.NewestBackup() != null) Console.WriteLine("  U  Undo: put the originals of the last run back");
-        mode = Choose("\nWhat do you want to do?", output.NewestBackup() != null ? "FCU" : "FC");
+        if (output.BackupsToUndo().Count > 0) Console.WriteLine("  U  Undo: put the originals of the last run back");
+        mode = Choose("\nWhat do you want to do?", output.BackupsToUndo().Count > 0 ? "FCU" : "FC");
         if (mode == "F" && rebuild)
         {
             Console.WriteLine("\nSome Pokémon have a PID and IVs that can't exist together. They can only be legal with NEW ones:");
@@ -105,9 +105,10 @@ int Main2()
     {
         stop.Token.ThrowIfCancellationRequested();
         var backup = output.Backup(changed);
-        Console.WriteLine($"Originals backed up:\n  {backup}\n");
         writing = true;
         (var replaced, skipped) = output.Replace(changed, stop.Token);
+        if (replaced == changed.Count) backup = Output.MarkFinished(backup);
+        Console.WriteLine($"Originals backed up:\n  {backup}\n");
         Console.WriteLine($"{replaced:N0} of {changed.Count:N0} files replaced with their legal version.");
         foreach (var s in skipped.Take(20)) Console.WriteLine($"  Not replaced - {s}");
         if (skipped.Count > 20) Console.WriteLine($"  ...and {skipped.Count - 20:N0} more");
@@ -128,10 +129,12 @@ int Main2()
 
 int Undo(Output output)
 {
-    if (output.NewestBackup() is not { } backup) { Console.WriteLine("There's no backup to put back."); return 2; }
-    Console.WriteLine($"Backup:  {backup}\n");
+    var backups = output.BackupsToUndo();
+    if (backups.Count == 0) { Console.WriteLine("There's no backup to put back."); return 2; }
+    foreach (var backup in backups) Console.WriteLine($"Backup:  {backup}");
+    Console.WriteLine(backups.Count > 1 ? "\nThe last run carried on from one that didn't finish, so all of these are put back.\n" : "");
     if (ask && Choose("Put these originals back in the collection? Changes made to those files since then are lost.", "YN") != "Y") return 0;
-    var (restored, skipped) = output.Restore(backup);
+    var (restored, skipped) = output.Restore(backups);
     Console.WriteLine($"{restored:N0} originals put back.");
     foreach (var s in skipped.Take(20)) Console.WriteLine($"  Skipped - {s}");
     return skipped.Count > 0 ? 1 : 0;

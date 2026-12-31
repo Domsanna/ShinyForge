@@ -7,6 +7,7 @@ namespace RocsPcFixer;
 internal sealed class Output(string root, string results, Action<string, int, int> progress)
 {
     private const string BackupPrefix = "Backup of originals";
+    private const string Unfinished = " (unfinished)"; // in a backup's name until every file in it has been replaced, so Undo knows a later run carried on from it
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true); // Excel and Notepad need the mark for the Japanese names
 
     public string IllegalFolder => Path.Combine(results, "Illegal");
@@ -17,22 +18,36 @@ internal sealed class Output(string root, string results, Action<string, int, in
     public string Backup(IReadOnlyList<Entry> changed)
     {
         Directory.CreateDirectory(results);
-        var file = Path.Combine(results, $"{BackupPrefix} {Stamp}.zip");
-        using (var zip = new ZipArchive(new FileStream(file, FileMode.CreateNew), ZipArchiveMode.Create))
+        var file = Path.Combine(results, $"{BackupPrefix} {Stamp}{Unfinished}.zip");
+        var temp = file + ".writing"; // named .zip only once it's complete, so Undo never finds half a backup
+        using (var zip = new ZipArchive(new FileStream(temp, FileMode.CreateNew), ZipArchiveMode.Create))
             for (var i = 0; i < changed.Count; i++)
             {
                 using (var s = zip.CreateEntry(changed[i].Path).Open()) s.Write(changed[i].Original);
                 progress("Backing up", i + 1, changed.Count);
             }
-        using (var zip = ZipFile.OpenRead(file))
+        using (var zip = ZipFile.OpenRead(temp))
         {
             if (zip.Entries.Count != changed.Count) throw new IOException("The backup is incomplete. Nothing in the collection was changed.");
             foreach (var e in changed)
                 if (zip.GetEntry(e.Path) is not { } entry || !Read(entry).AsSpan().SequenceEqual(e.Original))
                     throw new IOException("The backup didn't read back correctly. Nothing in the collection was changed.");
         }
+        File.Move(temp, file);
         return file;
     }
+
+    /// <summary>Takes the unfinished mark off a backup's name. If that fails the mark stays, and Undo only puts back more than it had to.</summary>
+    public static string MarkFinished(string backup)
+    {
+        if (!IsUnfinished(backup)) return backup;
+        var name = Path.GetFileNameWithoutExtension(backup);
+        var file = Path.Combine(Path.GetDirectoryName(backup)!, name[..^Unfinished.Length] + ".zip");
+        try { File.Move(backup, file); return file; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return backup; }
+    }
+
+    private static bool IsUnfinished(string backup) => Path.GetFileNameWithoutExtension(backup).EndsWith(Unfinished, StringComparison.Ordinal);
 
     /// <summary>Puts the legal versions in the collection. A file that changed since it was checked is left alone.</summary>
     public (int Replaced, List<string> Skipped) Replace(IReadOnlyList<Entry> changed, CancellationToken stop)
@@ -114,26 +129,44 @@ internal sealed class Output(string root, string results, Action<string, int, in
 
     // ---- undo
 
-    public string? NewestBackup() => Directory.Exists(results)
-        ? Directory.GetFiles(results, BackupPrefix + "*.zip").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
-        : null;
-
-    public (int Restored, List<string> Skipped) Restore(string backup)
+    /// <summary>
+    /// The backups Undo puts back, newest first: the last run's, and those of unfinished runs right before it. A run that carries on
+    /// after one that stopped only backs up what was left, so its own backup isn't all of it.
+    /// </summary>
+    public List<string> BackupsToUndo()
     {
-        var (restored, skipped, i) = (0, new List<string>(), 0);
+        if (!Directory.Exists(results)) return [];
+        var all = Directory.GetFiles(results, BackupPrefix + "*.zip").OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+        return all.Take(1).Concat(all.Skip(1).TakeWhile(IsUnfinished)).ToList();
+    }
+
+    /// <summary>Puts the originals back. A file that's in more than one backup gets the newest: that's what it was before it was last replaced.</summary>
+    public (int Restored, List<string> Skipped) Restore(IReadOnlyList<string> backups)
+    {
+        var (restored, skipped, done) = (0, new List<string>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var backup in backups) restored += Restore(backup, done, skipped);
+        // all put back: a later run doesn't carry on from these any more
+        if (skipped.Count == 0) foreach (var backup in backups) MarkFinished(backup);
+        return (restored, skipped);
+    }
+
+    private int Restore(string backup, HashSet<string> done, List<string> skipped)
+    {
+        var (restored, i) = (0, 0);
         using var zip = ZipFile.OpenRead(backup);
         var inside = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         foreach (var entry in zip.Entries)
         {
+            progress("Putting back", ++i, zip.Entries.Count);
+            if (!done.Add(entry.FullName)) continue;
             var file = Path.GetFullPath(Collection.FullPath(root, entry.FullName));
             // only files the collection has: a changed zip can't put anything anywhere else
             if (!file.StartsWith(inside, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) skipped.Add($"{entry.FullName}: not in the collection");
             else
                 try { WriteFile(file, Read(entry)); restored++; }
                 catch (Exception x) when (x is IOException or UnauthorizedAccessException) { skipped.Add($"{entry.FullName}: {x.Message}"); }
-            progress("Putting back", ++i, zip.Entries.Count);
         }
-        return (restored, skipped);
+        return restored;
     }
 
     private static byte[] Read(ZipArchiveEntry entry)
