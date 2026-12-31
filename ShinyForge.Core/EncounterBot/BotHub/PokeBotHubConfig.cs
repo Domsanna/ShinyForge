@@ -71,6 +71,10 @@ namespace ShinyForge.EncounterBot
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public PicnicEggSettings SV_Eggs { get; set; } = new();
 
+        [Category(Bots)]
+        [TypeConverter(typeof(ExpandableObjectConverter))]
+        public MiniorSettings SV_Minior { get; set; } = new();
+
 
     }
 }

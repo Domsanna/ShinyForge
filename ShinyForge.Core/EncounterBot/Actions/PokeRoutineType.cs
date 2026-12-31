@@ -21,5 +21,7 @@
         SWSH_AntiqueDen = 11,
         /// <summary>Picnic eggs in Scarlet / Violet, with the instant egg mod.</summary>
         SV_EggBot = 12,
+        /// <summary>Picnic eggs until one is a shiny Minior.</summary>
+        SV_MiniorBot = 13,
     }
 }

@@ -129,6 +129,7 @@
     <li class="sub"><a href="#hunt-sysbot">Switch: encounter bot</a></li>
     <li class="sub"><a href="#egg-boxes">Egg boxes (Sword/Shield, BD/SP)</a></li>
     <li class="sub"><a href="#picnic-eggs">Picnic eggs (Scarlet/Violet)</a></li>
+    <li class="sub"><a href="#shiny-minior">Shiny Minior (Scarlet/Violet)</a></li>
     <li class="sub"><a href="#antique-sinistea">Shiny Antique Sinistea (Sword/Shield)</a></li>
     <li class="sub"><a href="#hunt-3ds">Nintendo 3DS</a></li>
     <li class="sub"><a href="#partner-cap">Partner Cap Pikachu (USUM)</a></li>
@@ -341,7 +342,7 @@
         <li><b>Let's Go</b>: <b>Encounter bot</b> (stationary Pokémon, gifts, trades, GO Park, live stats, the Fortune Teller's nature) and <b>Overworld scan</b> (spawns, catch combos, the wild birds).</li>
         <li><b>Sword/Shield</b>: <b>Encounter bot</b> (soft resets, Pokémon in a line, the legendary dogs and birds, Keldeo, <b>Max Lair</b> with <b>Edit Lair Path</b> to pick the legendary - with <b>Keep shinies</b> on, any other shiny met on the way is caught, clipped and announced and the bot carries on; only the legendary stops it, fossils, eggs, live stats), <b>Overworld scan</b>, <a href="#egg-boxes"><b>Egg boxes</b></a> and <a href="#antique-sinistea"><b>Shiny Antique Sinistea</b></a>.</li>
         <li><b>BD/SP</b>: the <b>RNG</b> tool (wild, stationary and roaming targets, advances to the shiny) and <a href="#egg-boxes"><b>Egg boxes</b></a>.</li>
-        <li><b>Scarlet/Violet</b>: <a href="#picnic-eggs"><b>Picnic eggs</b></a>.</li>
+        <li><b>Scarlet/Violet</b>: <a href="#picnic-eggs"><b>Picnic eggs</b></a> and <a href="#shiny-minior"><b>Shiny Minior</b></a>.</li>
       </ul></li>
     <li><b>Bot settings</b> opens every setting of the bot, with Sys-EncounterBot's own description under each one: the bot's mode (for Sword/Shield <i>Encountering Type</i>), Max Lair, fossil and egg options, stop conditions, timings and overworld detection. <b>Reset to defaults</b> puts them back. The first time, ShinyForge takes over the settings of the SysBot.exe you used before.</li>
     <li><b>Start</b> / <b>Stop</b> run the bot. Its log shows under the buttons, and every Pokémon it meets is written to the encounter log shown below it. A find stops the bot, counts in the hunt profile and is sent to your alerts; shiny clips are saved as for the other hunts.</li>
@@ -349,7 +350,7 @@
   </ul>
   <figure class="shot"><img src="Guide images/hunt-encounter-bot.webp" alt="The encounter bot on the Hunt tab of Pokémon Shield" width="1320" height="920" loading="lazy"><figcaption>The built-in encounter bot on Pokémon Shield's Hunt tab: pick the <b>Bot</b>, then <b>Bot settings</b>, <b>Stop targets</b> and <b>Start</b>.</figcaption></figure>
   <div class="callout warn"><strong>Sword/Shield and BD/SP need ldn_mitm over WiFi</strong>These games switch the Switch to local wireless (an <b>L</b> next to the WiFi icon), which takes the home WiFi down, and sys-botbase with it. <b>WiFi fix (ldn_mitm)</b> on those games' <b>Console tools</b> tab installs <a href="#ldn-mitm">ldn_mitm</a>, which keeps WiFi up.</div>
-  <p>Legends: Arceus and Legends: Z-A don't have a hunting bot yet, and Scarlet/Violet only have the <a href="#picnic-eggs">picnic egg bot</a>. Recording, tracking and save export still work for them.</p>
+  <p>Legends: Arceus and Legends: Z-A don't have a hunting bot yet, and Scarlet/Violet only have the <a href="#picnic-eggs">picnic egg bot</a> and the <a href="#shiny-minior">shiny Minior bot</a>. Recording, tracking and save export still work for them.</p>
 
   <h3 id="egg-boxes">Egg boxes: Sword/Shield, Brilliant Diamond/Shining Pearl (with an instant egg cheat)</h3>
   <p>For a modded Switch with a cheat that makes the Nursery always have an egg. <b>Egg boxes</b> collects eggs until every box is full, or until it has as many as you set in <b>Max Eggs</b>, the way Pokémon Automation's egg programs do: <kbd>A</kbd> takes the egg, <kbd>B</kbd> ends the talk. Then it saves the game and stops. In Sword/Shield it walks a little between eggs, because the game only makes an egg after a step.</p>
@@ -389,6 +390,51 @@
     <li><b>Counted in your boxes:</b> every egg that comes in is read from the game's memory, and a shiny one is named in the log with its box and slot. Eggs that go to your party aren't counted.</li>
     <li><b>It only collects.</b> It hatches and releases nothing, and your own Pokémon and eggs are left alone.</li>
     <li><b>Stopping:</b> you can stop at any time and go on later. A dropped connection is reconnected by itself.</li>
+  </ul>
+
+  <h3 id="shiny-minior">Shiny Minior: Scarlet/Violet (with an instant egg mod)</h3>
+  <div class="callout warn"><strong>Not tried on a real Switch yet</strong>This bot has only run in a simulator. The <a href="#picnic-eggs">picnic egg bot</a> it's built on has filled every box on a real Switch. Back up your save first (JKSV on the Switch does that) and watch the first few minutes.</div>
+  <p>In the wild, a shiny Minior looks like any other until its shell breaks. In an egg, ShinyForge reads at once whether it's shiny. The bot takes eggs from the picnic basket until one is a shiny Minior. Then it stops, names the egg's box and slot in the log, and sends an alert if you have those on.</p>
+  <figure class="shot"><img src="Guide images/shiny-minior.webp" alt="Shiny Minior on the Hunt tab of Pokémon Violet" width="1320" height="920" loading="lazy"><figcaption><b>Shiny Minior</b> on Pokémon Violet's Hunt tab.</figcaption></figure>
+  <p><b>Your odds per egg:</b></p>
+  <table>
+    <tr><th>Parents</th><th>Without Shiny Charm</th><th>With Shiny Charm</th></tr>
+    <tr><td>Games in the same language</td><td>1 in 4,096</td><td>1 in 1,365</td></tr>
+    <tr><td>Games in different languages (Masuda Method)</td><td>1 in 683</td><td>1 in 512</td></tr>
+  </table>
+  <p>In 512 eggs at 1 in 512, about 63 in 100 hunts find one. At the 3 seconds an egg the picnic egg bot needed, that's about 25 minutes.</p>
+  <p><b>What you need:</b> sys-botbase, the game on update 4.0.0, and an instant egg mod for that update (ShinyForge doesn't come with it). You also need a Minior: they're in the Terarium of The Indigo Disk, or bring one over from Pokémon HOME. Use the mod offline only.</p>
+  <p><b>Before each run:</b></p>
+  <ol class="steps">
+    <li>Put a Ditto and one or more Minior in your party (see <b>One Minior or several</b> below), best a Ditto from a game in another language. Leave out other Pokémon that can have eggs.</li>
+    <li>In the game's options, set <b>Send to Boxes</b> to Automatic and <b>Autosave</b> to off. Then save the game: the bot reads your party and Shiny Charm from the last save.</li>
+    <li>Start a picnic and stand right in front of the basket, so that <kbd>A</kbd> opens it.</li>
+    <li>Pick <b>Shiny Minior (picnic eggs)</b> on the <b>Hunt</b> tab and press <b>Start</b>.</li>
+  </ol>
+  <p><b>One Minior or several:</b> an egg always has the core colour of its own parent. One Minior never gives eggs in other colours. Minior also only has eggs with a Ditto, so the Ditto is always one of your six. Both of these work:</p>
+  <table>
+    <tr><th>Your party</th><th>Eggs</th><th>Good for</th></tr>
+    <tr><td>A Ditto and one Minior</td><td>All in that Minior's colour</td><td>One certain colour, and the fewest eggs for each colour</td></tr>
+    <tr><td>A Ditto and up to five Minior with different cores</td><td>In all of those colours, mixed</td><td>Fewer swaps: with <b>Every Colour</b> on, the bot goes on until each colour in your party is done</td></tr>
+  </table>
+  <ul>
+    <li><b>When it finds one:</b> end the picnic, save the game, and hatch the egg from the box and slot in the log. All seven core colours look the same when shiny.</li>
+    <li><b>When every box is full without one:</b> if the game hasn't saved since you pressed Start, close it without saving and open it again. Your boxes are then as before. Otherwise release the eggs. Start a picnic and press <b>Start</b> again.</li>
+    <li><b>More than one of a colour:</b> set <b>How Many Shinies</b> in Bot settings.</li>
+    <li><b>Wrong parents:</b> if none of the first 10 eggs is a Minior, the bot stops and says so.</li>
+    <li><b>It hatches and releases nothing</b>, and you save the game yourself.</li>
+  </ul>
+  <p><b>A shiny of every colour:</b> tick <b>Every Colour</b> in Bot settings. It hunts the colours in your party, one or up to five at a time:</p>
+  <ol class="steps">
+    <li>The bot looks in your boxes and party which of the seven colours you have shiny, and lists the missing ones in the log. Eggs count too.</li>
+    <li>It hunts until every colour in your party is done. If you have those shiny already, it stops by itself after an egg or a few, or after 40 at most if you swapped Minior without saving.</li>
+    <li>It says which Minior to put in your party next, with the box and slot of the ones you have. End the picnic, swap them in, and save. That also keeps the shiny.</li>
+    <li>Release the other eggs when your boxes get full. Start a picnic and press <b>Start</b> again, until it says you have every colour.</li>
+  </ol>
+  <ul>
+    <li><b>Shinies in Pokémon HOME</b> or another game can't be seen. Tick their colours under <b>Shiny Elsewhere</b>.</li>
+    <li><b>Five at once or one at a time?</b> For five colours at 1 in 512, one at a time takes about 2,600 eggs on average and all five together about 5,800, because some shinies will be a colour you have already. Together you don't have to swap in between. There are seven colours, so the last two need a second party.</li>
+    <li><b>All seven</b>, one at a time, take about 3,600 eggs on average at 1 in 512. That's about 3 hours of collecting, plus the time to empty your boxes.</li>
   </ul>
 
   <h3 id="antique-sinistea">Shiny Antique Sinistea: Sword/Shield</h3>
@@ -1308,7 +1354,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>The same Pokémon keeps appearing</td><td>The soft reset isn't registering. The same-Pokémon guard fixes this automatically. If it keeps happening, close other programs that use sys-botbase, then restart the Switch.</td></tr>
     <tr><td>Egg boxes: "The game never had an egg ready"</td><td>Check that both parents are in the Route 5 Nursery and that the cheat is on. If it is, the code in your cheat file is probably wrong for your game: walk ten steps and talk to the Nursery person yourself to be sure. For Sword 1.3.2 (<code>A3B75BCD3311385A.txt</code>) the lines are <code>04000000 01401594 D503201F</code> and <code>04000000 014016E4 D503201F</code> for on, <code>04000000 01401594 7102D53F</code> and <code>04000000 014016E4 540000C2</code> for off. For Shield 1.3.2 (<code>A16802625E7826BF.txt</code>) the addresses are <code>014015C4</code> and <code>01401714</code>, with the same values. Restart the game after changing the file.</td></tr>
     <tr><td>Egg boxes: "No egg came in for a while"</td><td>Check that the cheat is on, that both parents are in the Nursery, that you face the person who gives the eggs, and that <b>Send to Boxes</b> is Automatic. If presses get lost, lower <b>Presses Per Second</b> in Bot settings.</td></tr>
-    <tr><td>Picnic eggs: "No egg came in for a while"</td><td>Check that the instant egg mod is on the SD card for this game and that you restarted the game after copying it. The picnic must be open, you must stand right in front of the basket, and two Pokémon in your party must be able to have an egg together. If the basket is often still empty, raise <b>Wait For Eggs</b> in Bot settings.</td></tr>
+    <tr><td>Picnic eggs or Shiny Minior: "No egg came in for a while"</td><td>Check that the instant egg mod is on the SD card for this game and that you restarted the game after copying it. The picnic must be open, you must stand right in front of the basket, and two Pokémon in your party must be able to have an egg together. If the basket is often still empty, raise <b>Wait For Eggs</b> in Bot settings.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The Switch's clock couldn't be changed" or "The den doesn't change when the day does"</td><td>Turn on <b>Synchronize Clock via Internet</b> in the Switch's System Settings &rarr; System &rarr; Date and Time, and connect the Switch to the internet.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The den stopped following the days, though the Switch's clock works"</td><td>Open and close the game's menu, stand in front of the den and press <b>Start</b>. Right after a Wishing Piece, the game can take a while to count the days. The bot waits up to about a minute and a half for that.</td></tr>
     <tr><td>Shiny Antique Sinistea: "The game was saved by something else than the bot"</td><td>Turn <b>Autosave</b> off in the game's options, then press <b>Start</b>.</td></tr>
@@ -1492,7 +1538,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
     "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks rescan sort order national",
-    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding picnic basket", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
+    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding picnic basket masuda ditto", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
 

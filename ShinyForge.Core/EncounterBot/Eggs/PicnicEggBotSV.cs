@@ -24,7 +24,7 @@ public sealed class PicnicEggSettings
 /// it again, and opens it once more, until every box is full or enough are there. The button order is EncounterBotEggSV's
 /// (Eppin's SysBot fork). It writes nothing to the game's memory, and hatches, releases and saves nothing.
 /// </summary>
-public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
+public class PicnicEggBotSV : PokeRoutineExecutorBase
 {
     // game update 4.0.0; the same places the trade bot and Extract Pokémon use
     private static readonly long[] BoxStart = { 0x47350D8, 0xD8, 0x8, 0xB8, 0x30, 0x9D0, 0x0 };
@@ -35,9 +35,33 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
     /// <summary>So many A presses in a row without a new egg: the basket is empty.</summary>
     private const int EmptyAfter = 15;
 
-    private readonly PokeBotHubConfig _c;
+    protected readonly PokeBotHubConfig _c;
     private readonly PKM?[][] _boxes = Enumerable.Range(0, BoxCount).Select(_ => new PKM?[Slots]).ToArray();
     private EggSession _s = null!;
+
+    // what the Shiny Minior bot does differently
+    /// <summary>Keeps this bot's unfinished run apart from the other's.</summary>
+    protected virtual string RunName => "";
+    protected virtual int MaxEggs => Math.Max(0, _c.SV_Eggs.MaxEggs);
+    protected virtual int WaitForEggs => _c.SV_Eggs.WaitForEggs;
+    /// <summary>Everything the bot looks for is in the boxes.</summary>
+    protected virtual bool FoundAll => false;
+    protected virtual void BeforeCollecting() { }
+    protected virtual void NoteEgg(PKM egg, int box, int slot)
+    {
+        if (egg.IsShiny) Log($"A SHINY egg: {SpeciesName.GetSpeciesName(egg.Species, (int)LanguageID.English)} in box {box + 1}, slot {slot + 1}.");
+    }
+    /// <summary>Added to the line that comes every minute.</summary>
+    protected virtual string Progress(int eggs) => "";
+    /// <summary>What the bot did; also says whether the run is over (else the next Start goes on with it).</summary>
+    protected virtual (string Text, bool Over) Finish(int eggs)
+    {
+        var shiny = Mine().Count(p => p.IsShiny);
+        return ($"Finished: {eggs} eggs collected{(shiny > 0 ? $", {shiny} of them shiny" : "")}. The game is NOT saved yet: end the picnic and save it yourself.", true);
+    }
+    /// <summary>The find was announced already, so the end isn't announced again.</summary>
+    protected bool Announced;
+    protected void SaveRun() => _s.Save();
 
     public PicnicEggBotSV(PokeBotState cfg, PokeBotHubConfig config) : base(cfg) => _c = config;
 
@@ -51,10 +75,10 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
             Config.IterateNextRoutine();
             var sav = Trainer();
             InitSaveData(sav);
-            _s = EggSession.Open($"{await Connection.GetTitleID(token).ConfigureAwait(false)}-{sav.TID16:00000}{sav.SID16:00000}");
+            _s = EggSession.Open($"{await Connection.GetTitleID(token).ConfigureAwait(false)}-{sav.TID16:00000}{sav.SID16:00000}{RunName}");
             var summary = await Run(token).ConfigureAwait(false);
             Log(summary);
-            OnDone(summary);
+            if (!Announced) OnDone(summary);
         }
         finally
         {
@@ -68,7 +92,7 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
     private async Task<string> Run(CancellationToken token)
     {
         await ReadBoxes(token).ConfigureAwait(false);
-        if (Full) throw new EggStopException("Every box is full already, so there's no room for eggs. Free some boxes, then press Start.");
+        if (Full && !FoundAll) throw new EggStopException("Every box is full already, so there's no room for eggs. Free some boxes, then press Start.");
         // a stopped run whose eggs are all gone (hatched and released, closed without saving...) is over
         if (_s.Before.Count > 0 && Count == 0) _s.Restart();
         if (_s.Before.Count == 0)
@@ -79,18 +103,18 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
             _s.Save();
         }
         else Log($"Going on collecting: {Count} eggs so far.");
+        BeforeCollecting();
         await Collect(token).ConfigureAwait(false);
-        _s.Done = true;
+        var (text, over) = Finish(_s.Collected);
+        _s.Done = over;
         _s.Save();
-        var shiny = Mine().Count(p => p.IsShiny);
-        return $"Finished: {_s.Collected} eggs collected{(shiny > 0 ? $", {shiny} of them shiny" : "")}. The game is NOT saved yet: end the picnic and save it yourself.";
+        return text;
     }
 
     private async Task Collect(CancellationToken token)
     {
-        var settings = _c.SV_Eggs;
-        var max = Math.Max(0, settings.MaxEggs);
-        var refill = Math.Clamp(settings.WaitForEggs, 1, 600) * 1000;
+        var max = MaxEggs;
+        var refill = Math.Clamp(WaitForEggs, 1, 600) * 1000;
         var input = new EggInput(this, _c.Timings.KeypressTime);
         Log($"Checking the basket until {(max > 0 ? $"there are {max} eggs" : "every box is full")}.");
         var (start, count) = (Count, Count);
@@ -99,7 +123,7 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
         // two full tries, however long one takes, and at least half a minute
         var patience = TimeSpan.FromMilliseconds((30_000 + 2 * refill) * EggInput.Speed);
         var emptyBaskets = 0;
-        bool Enough() => max > 0 && count >= max || Full;
+        bool Enough() => max > 0 && count >= max || FoundAll || Full;
         async Task<int> NewEggs()
         {
             var n = 0;
@@ -145,7 +169,7 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
                     "Then press Start: it goes on from here.");
             if (said.Elapsed > TimeSpan.FromMinutes(1))
             {
-                Log($"{count} eggs collected ({count - saidCount} in the last minute).");
+                Log($"{count} eggs collected ({count - saidCount} in the last minute).{Progress(count)}");
                 saidCount = count;
                 said.Restart();
             }
@@ -153,15 +177,18 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
         }
         _s.Collected = count;
         _s.Save();
-        Log(max > 0 && count >= max ? $"{count} eggs collected, as set." : $"Every box is full: {count} eggs collected.");
+        if (!FoundAll) Log(max > 0 && count >= max ? $"{count} eggs collected, as set." : $"Every box is full: {count} eggs collected.");
         if (count > start) Log($"That took {all.Elapsed.TotalSeconds / (count - start):0.0} seconds per egg.");
     }
 
     private bool Full => _boxes.All(b => b.All(p => p != null));
-    private IEnumerable<PKM> Mine() => _boxes.SelectMany(b => b).OfType<PKM>().Where(_s.IsMine);
+    /// <summary>Everything in the boxes, with its box and slot (from 0).</summary>
+    protected IEnumerable<(PKM Pk, int Box, int Slot)> InBoxes() =>
+        _boxes.SelectMany((b, box) => b.Select((p, slot) => (p, box, slot))).Where(x => x.p != null).Select(x => (x.p!, x.box, x.slot));
+    protected IEnumerable<PKM> Mine() => _boxes.SelectMany(b => b).OfType<PKM>().Where(_s.IsMine);
     private int Count => Mine().Count();
 
-    /// <summary>Notes the new eggs in a box, names the shiny ones, and says how many there are.</summary>
+    /// <summary>Notes the new eggs in a box and says how many there are.</summary>
     private int NoteEggs(int box)
     {
         var n = 0;
@@ -169,7 +196,7 @@ public sealed class PicnicEggBotSV : PokeRoutineExecutorBase
         {
             if (_boxes[box][i] is not { IsEgg: true } egg || _s.Before.Contains(EggSession.Key(egg)) || !_s.Mine.Add(EggSession.Key(egg))) continue;
             n++;
-            if (egg.IsShiny) Log($"A SHINY egg: {SpeciesName.GetSpeciesName(egg.Species, (int)LanguageID.English)} in box {box + 1}, slot {i + 1}.");
+            NoteEgg(egg, box, i);
         }
         return n;
     }

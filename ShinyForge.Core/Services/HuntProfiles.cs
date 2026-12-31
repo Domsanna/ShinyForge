@@ -240,7 +240,7 @@ public static class HuntProfiles
             BotKind.FrlgSwitch when HuntService.IsPythonHuntRunning() => "the FireRed / LeafGreen hunter",
             BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when EncounterBotService.RunningGame?.Id == g.Id => "the encounter bot",
             BotKind.SysBotLGPE or BotKind.SysBotSWSH or BotKind.SysBotBDSP when HuntService.SysBotProcesses().Count > 0 => "SysBot",
-            _ when EncounterBotService.RunningGame?.Id == g.Id => "the picnic egg bot",
+            _ when EncounterBotService.RunningGame?.Id == g.Id => EncounterBotService.RunningRoutine == EncounterBot.PokeRoutineType.SV_MiniorBot ? "the shiny Minior bot" : "the picnic egg bot",
             _ => null,
         };
     }

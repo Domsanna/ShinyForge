@@ -136,6 +136,29 @@ public static class Screenshots
                     asked.Close();
                 }
                 log.Add("closing the question starts the bot: " + await question);
+                AppSettings.Current.For(game.Id).EncounterRoutine = EncounterBot.PokeRoutineType.SV_MiniorBot.ToString();
+                page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                await Settle(2500);
+                await Snap(main, Path.Combine(dir, "3_minior.png"), log);
+                await Window(new EncounterBotSettingsWindow(game, EncounterBot.PokeRoutineType.SV_MiniorBot), Path.Combine(dir, "6_minior_settings.png"), log);
+                question = page.ConfirmMinior();
+                await Settle(1200);
+                if (main.OwnedWindows.LastOrDefault() is { } minior)
+                {
+                    await Snap(minior, Path.Combine(dir, "6_minior_question.png"), log);
+                    minior.Close();
+                }
+                log.Add("closing the question starts the bot: " + await question);
+                EncounterBotService.Config.SV_Minior.EveryColour = true;
+                question = page.ConfirmMinior();
+                await Settle(1200);
+                if (main.OwnedWindows.LastOrDefault() is { } every)
+                {
+                    await Snap(every, Path.Combine(dir, "6_minior_question_every.png"), log);
+                    every.Close();
+                }
+                log.Add("closing the question starts the bot: " + await question);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;

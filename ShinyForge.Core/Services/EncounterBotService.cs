@@ -65,6 +65,10 @@ public static class EncounterBotService
             new(PokeRoutineType.SV_EggBot, "Picnic eggs",
                 "For the instant egg mod: start a picnic, stand in front of the basket and press Start. It takes the eggs out, " +
                 "closes the basket so it fills again, and goes on until every box is full, or until it has as many as you set. It hatches and releases nothing. You save the game yourself. Tried on a real Switch in Scarlet (938 eggs in one run), not in Violet yet: back up your save first."),
+            new(PokeRoutineType.SV_MiniorBot, "Shiny Minior (picnic eggs)",
+                "For the instant egg mod: put a Minior and a Ditto in your party, start a picnic, stand in front of the basket and press Start. It takes eggs out until one is a shiny Minior, " +
+                "and says which box and slot it's in. An egg always has the core colour of its own parent, never a random one: use a Ditto and one Minior, or a Ditto and up to five Minior with different cores. With Every Colour on, it hunts the colours you don't have shiny yet. It checks your party and Shiny Charm first and tells you your odds. It hatches and releases nothing, and you save the game yourself. " +
+                "New, and not tried on a real Switch yet; the picnic egg bot it's built on is. Back up your save first."),
         },
         _ => Array.Empty<EncounterRoutine>(),
     };
@@ -75,7 +79,9 @@ public static class EncounterBotService
 
     public static bool IsEggBot(PokeRoutineType type) => type is PokeRoutineType.SWSH_EggBot or PokeRoutineType.BDSP_EggBot;
     /// <summary>ShinyForge's own bots (not Sys-EncounterBot's): they only know one update of the game.</summary>
-    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type is PokeRoutineType.SWSH_AlcremieBot or PokeRoutineType.SWSH_AntiqueDen or PokeRoutineType.SV_EggBot || IsBoardBot(type);
+    public static bool IsBoxBot(PokeRoutineType type) => IsEggBot(type) || type is PokeRoutineType.SWSH_AlcremieBot or PokeRoutineType.SWSH_AntiqueDen || IsPicnicBot(type) || IsBoardBot(type);
+    /// <summary>At a picnic's basket in Scarlet / Violet.</summary>
+    public static bool IsPicnicBot(PokeRoutineType type) => type is PokeRoutineType.SV_EggBot or PokeRoutineType.SV_MiniorBot;
     /// <summary>Runs without sys-botbase: a controller board and a capture card.</summary>
     public static bool IsBoardBot(PokeRoutineType type) => type == PokeRoutineType.SWSH_AlcremieBoard;
     public static EggBoxSettings EggSettings(PokeRoutineType type) => type == PokeRoutineType.BDSP_EggBot ? Config.BDSP_Eggs : Config.SWSH_Eggs;
@@ -208,6 +214,7 @@ public static class EncounterBotService
             PokeRoutineType.SWSH_AntiqueDen => new AntiqueDenBot(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.BDSP_EggBot => new EggBoxBotBDSP(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SV_EggBot => new PicnicEggBotSV(state, c),
+            PokeRoutineType.SV_MiniorBot => new MiniorBotSV(state, c),
             PokeRoutineType.BDSP_RNG => new BDSPBotRNG(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_OverworldScan => new BotOverworld(state, new PokeBotHub<PK8>(c)),
             PokeRoutineType.SWSH_EncounterBot => c.SWSH_Encounter.EncounteringType switch
@@ -246,6 +253,7 @@ public static class EncounterBotService
                                                   (c.SWSH_AlcremieBoard.StartWithForm > 0 ? $", from form {c.SWSH_AlcremieBoard.StartWithForm}" : ""),
             PokeRoutineType.SWSH_AntiqueDen => $"Shiny Antique Sinistea: {Math.Max(1, c.SWSH_AntiqueDen.HowMany)}, den at {AntiqueDens.Name(c.SWSH_AntiqueDen.Den)}",
             PokeRoutineType.SV_EggBot => "Picnic eggs: " + (c.SV_Eggs.MaxEggs is > 0 and var e ? $"{e} eggs" : "until every box is full"),
+            PokeRoutineType.SV_MiniorBot => c.SV_Minior.EveryColour ? "Shiny Minior: every core colour, from picnic eggs" : $"Shiny Minior: {Math.Max(1, c.SV_Minior.HowManyShinies)}, from picnic eggs",
             _ when IsEggBot(type) => "Egg boxes: " + (EggSettings(type).MaxEggs is > 0 and var n ? $"{n} eggs" : "until every box is full"),
             _ => type.ToString(),
         };
@@ -408,6 +416,7 @@ public static class EncounterBotService
         PokeRoutineType.SWSH_AlcremieBot => "Alcremie bot",
         PokeRoutineType.SWSH_AntiqueDen => "Antique Sinistea bot",
         PokeRoutineType.SV_EggBot => "picnic egg bot",
+        PokeRoutineType.SV_MiniorBot => "shiny Minior bot",
         _ => "egg box program",
     };
 
@@ -444,8 +453,8 @@ public static class EncounterBotService
             try { HuntProfiles.OnFound(HuntProfiles.BotGroup(game), species, shiny); } catch (Exception e) { AppPaths.Log("Hunt profile: " + e.Message); }
             if (AppSettings.Current.NotifyShiny)
                 NotifyService.Send((shiny ? "✨ " : "Found ") + name + " (encounter bot)",
-                    $"Pokémon {game.Title}: {Describe(type)} found {name}" + (pk != null ? $" Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" : "") +
-                    ". The bot stopped.", important: true);
+                    $"Pokémon {game.Title}: {(type == PokeRoutineType.SV_MiniorBot ? "the shiny Minior bot" : Describe(type))} found {name}" + (pk != null ? $" Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" : "") +
+                    (type == PokeRoutineType.SV_MiniorBot ? ". It's an egg: the bot's log says which box and slot. Save the game yourself. The bot stopped." : ". The bot stopped."), important: true);
             Found?.Invoke(game, pk, name);
         };
         bot.Encountered += pk =>
@@ -459,8 +468,8 @@ public static class EncounterBotService
             var name = SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English);
             if (AppSettings.Current.NotifyShiny)
                 NotifyService.Send($"✨ Kept a shiny {name} (encounter bot)",
-                    $"Pokémon {game.Title}: {(IsEggBot(type) ? "Egg boxes hatched" : Describe(type) + " caught")} a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
-                    (IsEggBot(type) ? ". It's in your party, and collecting goes on." : type == PokeRoutineType.SWSH_AntiqueDen ? " and goes on with the next one." : " and goes on hunting the legendary."), important: true);
+                    $"Pokémon {game.Title}: {(IsEggBot(type) ? "Egg boxes hatched" : type == PokeRoutineType.SV_MiniorBot ? "the shiny Minior bot has an egg of" : Describe(type) + " caught")} a shiny {name} Lv.{pk.CurrentLevel}, {(Nature)pk.Nature}, IVs {pk.IV_HP}/{pk.IV_ATK}/{pk.IV_DEF}/{pk.IV_SPA}/{pk.IV_SPD}/{pk.IV_SPE}" +
+                    (IsEggBot(type) ? ". It's in your party, and collecting goes on." : type is PokeRoutineType.SWSH_AntiqueDen or PokeRoutineType.SV_MiniorBot ? " and goes on with the next one." : " and goes on hunting the legendary."), important: true);
             Kept?.Invoke(game, pk);
         };
         return (conn, bot);

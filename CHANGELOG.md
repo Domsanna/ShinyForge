@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## Unreleased
+
+### Added
+- **Shiny Minior, for Scarlet/Violet.** A new bot on the Hunt tab for a modded Switch with an instant egg mod (it isn't part of ShinyForge). Put a Ditto and one to five Minior in your party, start a picnic, stand in front of the basket and press Start. The bot takes eggs out until one is a shiny Minior, says which box and slot it's in, and sends you an alert.
+  - An egg always has the core colour of its own parent, never a random one. Use a Ditto and one Minior for one colour at a time, or a Ditto and up to five Minior with different cores for several at once. ShinyForge says so before you start.
+  - It reads your party and Shiny Charm from the last save and tells you your odds, for example 1 in 512 with a Ditto from a game in another language and the Shiny Charm. It also says what would make them better.
+  - **Every Colour** in Bot settings goes for a shiny of all seven core colours. The bot looks in your boxes and party which ones you have, hunts the missing colours in your party, and then says which Minior to put in next, with their boxes and slots. Tick the shiny colours you keep in Pokémon HOME, so they aren't hunted again.
+  - Set How Many Shinies for more than one of the same colour. It hatches and releases nothing, and you save the game yourself.
+  - **Not tried on a real Switch yet: this bot has only run in a simulator.** It's built on the picnic egg bot, which has run on one. Back up your save and watch the first run.
+
 ## 3.8.1
 
 ### Fixed

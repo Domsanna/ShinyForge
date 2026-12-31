@@ -46,6 +46,7 @@ public sealed class EncounterBotSettingsWindow : Window
             PokeRoutineType.SWSH_AlcremieBoard => c.SWSH_AlcremieBoard,
             PokeRoutineType.SWSH_AntiqueDen => c.SWSH_AntiqueDen,
             PokeRoutineType.SV_EggBot => c.SV_Eggs,
+            PokeRoutineType.SV_MiniorBot => c.SV_Minior,
             _ when eggs => EncounterBotService.EggSettings(routine),
             _ => null,
         };
@@ -59,7 +60,7 @@ public sealed class EncounterBotSettingsWindow : Window
         {
         var general = new StackPanel { Spacing = 4 };
         if (eggs) AddProperty(general, c.Timings, typeof(TimingSettings).GetProperty(nameof(TimingSettings.KeypressTime))!, 0);
-        var picnic = routine == PokeRoutineType.SV_EggBot;      // never looks for the overworld
+        var picnic = EncounterBotService.IsPicnicBot(routine);      // never looks for the overworld
         if (!picnic) AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ScreenDetection))!, 0);
         if (!picnic) AddProperty(general, c, typeof(PokeBotHubConfig).GetProperty(nameof(PokeBotHubConfig.ConsoleLanguage))!, 0);
         body.Children.Add(Header(picnic ? "Waiting" : eggs ? "Waiting and overworld detection" : "Overworld detection"));

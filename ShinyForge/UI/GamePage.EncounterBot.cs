@@ -17,7 +17,7 @@ public sealed partial class GamePage
     private void BuildEncounterBotHunt(Card card)
     {
         var routines = EncounterBotService.RoutinesFor(_game);
-        var picnic = routines.All(r => r.Type == PokeRoutineType.SV_EggBot);     // meets no Pokémon, so it logs no encounters
+        var picnic = routines.All(r => EncounterBotService.IsPicnicBot(r.Type));     // meets no Pokémon, so it logs no encounters
         card.Body.Children.Add(Info("Reads the game's memory over sys-botbase" + (picnic ? "" : ", logs every encounter and stops on what you set") + ". Open the game where the bot should start, then press Start."));
         var pick = Skin.Combo(routines.Select(r => r.Title), null, 260);
         var saved = routines.ToList().FindIndex(r => r.Type.ToString() == _gs.EncounterRoutine);
@@ -92,6 +92,7 @@ public sealed partial class GamePage
             if (EncounterBotService.IsEggBot(routine) && !await ConfirmEggBoxes(routine)) return;
             if (routine == PokeRoutineType.SWSH_AlcremieBot && !await ConfirmAlcremie()) return;
             if (routine == PokeRoutineType.SV_EggBot && !await ConfirmPicnicEggs()) return;
+            if (routine == PokeRoutineType.SV_MiniorBot && !await ConfirmMinior()) return;
             if (routine == PokeRoutineType.SWSH_AntiqueDen && !await ConfirmAntiqueDen()) return;
             Say("Connecting to the Switch...");
             await StartBot(routine);
@@ -236,6 +237,30 @@ public sealed partial class GamePage
             (c.MaxEggs > 0 ? $"It collects {c.MaxEggs} eggs" : "It fills every free slot in your boxes with eggs") + " and stops. It hatches and releases nothing. " +
             "It doesn't save: end the picnic and save the game yourself.\n\nLeave the Switch alone while the bot runs.",
             "Picnic eggs", Dialogs.Cancel, go) == go;
+    }
+
+    /// <summary>What must be ready before the bot looks for a shiny Minior. False = don't start.</summary>
+    internal async Task<bool> ConfirmMinior()
+    {
+        const string go = "Start";
+        var every = EncounterBotService.Config.SV_Minior.EveryColour;
+        var n = Math.Max(1, EncounterBotService.Config.SV_Minior.HowManyShinies);
+        return await Dialogs.Show(this,
+            "This bot is new and hasn't run on a real Switch yet. The picnic egg bot it's built on has (938 eggs in one run, in Scarlet). Back up your save first (JKSV on the Switch does that) and watch the first few minutes.\n\n" +
+            "Before you press Start:\n" +
+            "•  The instant egg mod for Pokémon " + _game.Title + " is on the SD card, and you restarted the game after copying it.\n" +
+            "•  Your party is a Ditto and one or more Minior, and nothing else that can have eggs. An egg always has the core colour of its own parent, never a random one, so you choose:\n" +
+            "     –  One Minior and the Ditto: every egg has that Minior's colour. This takes the fewest eggs for each colour.\n" +
+            "     –  Up to five Minior with different cores and the Ditto: the eggs come in all those colours, mixed. " + (every ? "You swap less often, but it takes more eggs.\n" : "The shiny can be any of them.\n") +
+            "•  The Ditto is best from a game in another language: that gives far better odds (Masuda Method).\n" +
+            "•  You saved the game with that party. The bot reads the parents and your Shiny Charm from the last save to tell you your odds.\n" +
+            "•  Your boxes have plenty of room: the average is 512 eggs with the Masuda Method and the Shiny Charm.\n" +
+            "•  In the game's options, Send to Boxes is Automatic and Autosave is off.\n" +
+            "•  You're offline and playing alone. The picnic is open, and you stand right in front of the basket, so that A opens it.\n\n" +
+            (every ? "It looks which core colours you have shiny, and stops when every colour in your party is done. Then it says which Minior to put in your party next, until you have all seven. It also stops when every box is full. It hatches and releases nothing. " :
+            $"It stops at {(n == 1 ? "the first shiny Minior egg" : $"{n} shiny Minior eggs")}, or when every box is full. It hatches and releases nothing. ") +
+            "It doesn't save: end the picnic and save the game yourself.\n\nLeave the Switch alone while the bot runs.",
+            "Shiny Minior", Dialogs.Cancel, go) == go;
     }
 
     private Action? _botUnsubscribe;
