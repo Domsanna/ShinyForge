@@ -17,7 +17,7 @@ A clear description of the problem.
 **What did you expect to happen?**
 
 **Your setup**
-- ShinyForge version (bottom-right of the window, e.g. `v3.8.1`):
+- ShinyForge version (bottom-right of the window, e.g. `v3.9.0`):
 - Installed or portable:
 - Console and game (e.g. Switch – FireRed, 3DS – Ultra Moon):
 - Windows version:
