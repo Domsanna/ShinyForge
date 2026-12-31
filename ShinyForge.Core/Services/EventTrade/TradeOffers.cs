@@ -67,7 +67,7 @@ internal sealed class OfferQueue
                    ?? throw new InvalidOperationException("Choose your RoCs-PC folder for the giveaway Pokémon (the folder with \"38 - Gen IX - SV Collection\" and the others).");
         var files = EventTrade.Giveaways.Files(root, gameId);
         if (files.Count == 0)
-            throw new InvalidOperationException($"The RoCs-PC folder has no Pokémon for {TradeGames.Name(v)} (looked in: {string.Join(", ", EventTrade.Giveaways.FolderNames(gameId))}).");
+            throw new InvalidOperationException($"The RoCs-PC folder has no Pokémon for {TradeGames.Name(v)} (looked for {EventTrade.Giveaways.LookedFor(gameId)}).");
         say($"Giveaways: a random Pokémon from {files.Count} RoCs-PC files for {TradeGames.Name(v)} ({string.Join(", ", EventTrade.Giveaways.Folders(root, gameId).Select(Path.GetFileName))}).");
         return new OfferQueue(() =>
         {

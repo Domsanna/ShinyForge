@@ -58,7 +58,7 @@ public sealed class EventTradeWindow : Window
         "controller (hold A with turbo on) presses it for them, so they don't have to press A by hand for every trade.";
 
     private const string PickNote =
-        "Tick the Pokémon to trade - every species, form, gender and shiny the game's RoCs-PC folders hold is listed. Without " +
+        "Tick the Pokémon to trade - every Pokémon in the game's RoCs-PC folders (Collection, RNG & Shiny and Events) is listed; search \"events\" for the event ones that have a line of their own. Without " +
         "\"Trade each one back\" the player keeps them: one per trade, in National Dex order (starting over after the last). With it, " +
         "it works like the Pokédex trade: the player trades their box 1 slot 1 Pokémon first, trades each one back for the next, " +
         "and gets their own back at the end.";
@@ -87,6 +87,7 @@ public sealed class EventTradeWindow : Window
     private readonly TextBlock _pickCount = Skin.T("", 12, Skin.Accent2);
     private readonly StackPanel _pickPanel = new() { Spacing = 4 }, _dexPanel = new() { Spacing = 4 };
     private List<CatalogEntry> _catalog = new();
+    private int _notLegal; // files of the game the list leaves out
     private string? _catalogFor;
     private int _catalogLoad;
     private readonly TextBlock _dexInfo = Skin.T("", 12);
@@ -365,7 +366,8 @@ public sealed class EventTradeWindow : Window
         var n = PickedHere();
         _pickCount.Text = _catalogFor == null ? "Reading the RoCs-PC folder..." :
             _catalog.Count == 0 ? "The RoCs-PC folder has no Pokémon for this game."
-            : $"{n} of {_catalog.Count} ticked" + (n == 0 ? " - tick the Pokémon to trade." : ": " + string.Join(", ", _catalog.Where(e => _o.PickedFor(Version).Contains(e.Key)).Take(6).Select(e => e.Label)) + (n > 6 ? ", ..." : "") + ".");
+            : $"{n} of {_catalog.Count} ticked" + (n == 0 ? " - tick the Pokémon to trade." : ": " + string.Join(", ", _catalog.Where(e => _o.PickedFor(Version).Contains(e.Key)).Take(6).Select(e => e.Label)) + (n > 6 ? ", ..." : "") + ".")
+              + (_notLegal > 0 ? $" Left out: {_notLegal} file{(_notLegal == 1 ? "" : "s")} PKHeX doesn't call legal." : "");
     }
 
     /// <summary>The chosen game's list, read in the background (a second or so for a big folder) the first time.</summary>
@@ -373,16 +375,16 @@ public sealed class EventTradeWindow : Window
     {
         var id = Giveaways.GameIdOf(Version);
         var want = $"{_rocsRoot}|{id}|{Version}";
-        if (_rocsRoot == null || id == null) { _catalog = new(); _catalogFor = want; ShowPickList(); return; }
+        if (_rocsRoot == null || id == null) { (_catalog, _notLegal) = (new(), 0); _catalogFor = want; ShowPickList(); return; }
         if (_catalogFor == want) return;
         var (root, v, ticket) = (_rocsRoot, Version, ++_catalogLoad);
         _catalogFor = null;
-        _catalog = new();
+        (_catalog, _notLegal) = (new(), 0);
         ShowPickList();
-        Task.Run(() => GiveawayCatalog.For(root, id, v)).ContinueWith(t => Dialogs.Ui(() =>
+        Task.Run(() => (List: GiveawayCatalog.For(root, id, v), Bad: GiveawayCatalog.NotLegal(root, id, v).Count)).ContinueWith(t => Dialogs.Ui(() =>
         {
             if (ticket != _catalogLoad) return;
-            _catalog = t.IsCompletedSuccessfully ? t.Result : new();
+            (_catalog, _notLegal) = t.IsCompletedSuccessfully ? t.Result : (new(), 0);
             _catalogFor = want;
             ShowPickList();
             _start.IsEnabled = CanStart();
@@ -412,11 +414,11 @@ public sealed class EventTradeWindow : Window
         var n = GiveawayCount();
         _rocsInfo.Text = n > 0
             ? $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). Each trade picks one at random; only legal ones are given."
-            : $"✖ The RoCs-PC folder has nothing for {TradeGames.Name(Version)} (looked for {string.Join(", ", id == null ? Array.Empty<string>() : Giveaways.FolderNames(id))}).";
+            : $"✖ The RoCs-PC folder has nothing for {TradeGames.Name(Version)} (looked for {(id == null ? "" : Giveaways.LookedFor(id))}).";
         _rocsInfo.Foreground = Skin.B(n > 0 ? Skin.Good : Skin.Warn);
         if (_givePick.IsChecked == true && n > 0)
         {
-            _rocsInfo.Text = $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). Only the ticked ones are given (a legal file of each).";
+            _rocsInfo.Text = $"✔ {n} Pokémon files for {TradeGames.Name(Version)} in {string.Join(" + ", folders.Select(Path.GetFileName))} ({_rocsRoot}). Only legal ones are listed, and only the ticked ones are given.";
             LoadCatalog();
         }
         if (_giveDex.IsChecked == true && n > 0)

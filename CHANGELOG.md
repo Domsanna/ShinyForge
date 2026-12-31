@@ -2,6 +2,12 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.8.1
+
+### Fixed
+- **Trade bot: the Events folders of your RoCs-PC collection are used now.** Giveaways, the Pokédex trade and Chosen Pokémon only read a game's Collection and RNG & Shiny folders. Now they read its Events folder too: for Scarlet and Violet 38, 39 and 40, for Legends: Z-A 41, 42 and 43. The shared "Gen VIII - Events" folder is used for Sword, Shield, Brilliant Diamond, Shining Pearl and Legends: Arceus, each with the files made for it. ShinyForge recognises the folders by the game's abbreviation in their name, so a new or renumbered folder is found by itself.
+- **Trade bot: every file can be picked under Chosen Pokémon.** The list had one line for each species, form, gender and shiny, so a second file of the same kind, like an event Charizard next to the one from the Collection, couldn't be chosen. Each has its own line now, with its folder, OT and level. Eggs are in the list too: they're only given when you tick them. Files PKHeX doesn't call legal aren't listed any more (before, they were skipped when their turn came), and the line under the list says how many were left out. What you ticked before stays ticked.
+
 ## 3.8.0
 
 ### Added

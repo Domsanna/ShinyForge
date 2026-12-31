@@ -5937,20 +5937,89 @@ if (tests.Contains("touchtrade"))
 
     // RoCs-PC: every ShinyForge game has its folders, and they all exist in the real collection
     var games = GameCatalog.All.Where(g => !g.AutomationOnly).ToList();
-    var unmapped = games.Where(g => Giveaways.FolderNames(g.Id).Length == 0).Select(g => g.Id).ToList();
-    Check(unmapped.Count == 0, $"every one of {games.Count} games has RoCs-PC folders" + (unmapped.Count > 0 ? ": missing " + string.Join(", ", unmapped) : ""));
+    var unmapped = games.Where(g => !Giveaways.Abbreviations.Values.Any(ids => ids.Contains(g.Id))).Select(g => g.Id).ToList();
+    Check(unmapped.Count == 0, $"every one of {games.Count} games has a RoCs-PC abbreviation" + (unmapped.Count > 0 ? ": missing " + string.Join(", ", unmapped) : ""));
     var outer = Path.Combine(devFiles, "RoCs-PC-master");
     var rocsRoot = Giveaways.Normalize(outer);
     Check(rocsRoot != null && Giveaways.Normalize(rocsRoot) == rocsRoot && Giveaways.Normalize(work) == null,
         $"RoCs-PC folder found from the zip's outer folder or the inner one ({rocsRoot})");
     if (rocsRoot != null)
     {
-        var missingDirs = games.SelectMany(g => Giveaways.FolderNames(g.Id).Where(n => !Giveaways.Folders(rocsRoot, g.Id).Any(d => Path.GetFileName(d).EndsWith(" - " + n))).Select(n => $"{g.Id}: {n}")).ToList();
-        Check(missingDirs.Count == 0, "every mapped folder exists in the RoCs-PC collection" + (missingDirs.Count > 0 ? ": " + string.Join("; ", missingDirs.Distinct()) : ""));
-        Check(Giveaways.Folders(rocsRoot, "sw_violet").Select(Path.GetFileName).SequenceEqual(new[] { "38 - Gen IX - SV Collection", "39 - Gen IX - SV RNG & Shiny" })
-              && Giveaways.Folders(rocsRoot, "sw_za").Select(Path.GetFileName).SequenceEqual(new[] { "41 - Gen IX - PLZA Collection", "42 - Gen IX - PLZA Shinies" })
-              && Giveaways.Folders(rocsRoot, "sw_lge").Select(Path.GetFileName).SequenceEqual(new[] { "29 - Gen VII - LGPE Collection", "30 - Gen VII - LGPE RNG & Shiny" }),
-            "Violet -> 38 SV Collection + 39 SV RNG & Shiny, Z-A -> 41 + 42, Let's Go Eevee -> 29 + 30");
+        // each game's folders in the real collection: its Collection, RNG & Shiny and Events folders, by the folder's number
+        var expectFolders = new Dictionary<string, string>
+        {
+            ["gb_red"] = "02", ["gbc_gold"] = "04", ["gba_ruby"] = "05 08", ["gba_firered"] = "06 08", ["sw_frlg_fr"] = "06 08",
+            ["nds_diamond"] = "09 11 12", ["nds_heartgold"] = "10 11 12", ["nds_black"] = "14 16 17", ["nds_black2"] = "15 16 17",
+            ["3ds_x"] = "19 21 22", ["3ds_or"] = "20 21 22", ["3ds_sun"] = "24 26 27", ["3ds_usun"] = "25 26 27", ["sw_lge"] = "29 30",
+            ["sw_sword"] = "31 32 37", ["sw_bd"] = "33 34 37", ["sw_pla"] = "35 36 37", ["sw_violet"] = "38 39 40", ["sw_za"] = "41 42 43",
+        };
+        string Numbers(string id) => string.Join(" ", Giveaways.Folders(rocsRoot, id).Select(d => Path.GetFileName(d)[..2]));
+        var wrongDirs = games.Select(g => (g.Id, Got: Numbers(g.Id), Want: expectFolders[Giveaways.Abbreviations.Values.First(ids => ids.Contains(g.Id)).First(expectFolders.ContainsKey)]))
+            .Where(x => x.Got != x.Want).Select(x => $"{x.Id}: {x.Got} (should be {x.Want})").ToList();
+        Check(wrongDirs.Count == 0, $"every game reads its Collection, RNG & Shiny and Events folders (Violet: {Numbers("sw_violet")}, Z-A: {Numbers("sw_za")}, Sword: {Numbers("sw_sword")})"
+            + (wrongDirs.Count > 0 ? ": " + string.Join("; ", wrongDirs) : ""));
+
+        // nothing left out: every file of the game's format in those folders can be ticked, and a shared folder gives each game only its own
+        foreach (var (v, ext) in new[] { (GameVersion.VL, ".pk9"), (GameVersion.ZA, ".pa9"), (GameVersion.SW, ".pk8"), (GameVersion.BD, ".pb8"), (GameVersion.PLA, ".pa8"), (GameVersion.GP, ".pb7") })
+        {
+            var id = Giveaways.GameIdOf(v)!;
+            var started = DateTime.Now;
+            var list = GiveawayCatalog.For(rocsRoot, id, v);
+            var all = Giveaways.Folders(rocsRoot, id).SelectMany(d => Directory.EnumerateFiles(d, "*" + ext, SearchOption.AllDirectories)).Where(f => !f.Contains(@"\Save Data\")).ToList();
+            // only the chosen game's own, legal Pokémon: every file behind every line, checked from scratch
+            var table = v switch { GameVersion.VL => (IPersonalTable)PersonalTable.SV, GameVersion.ZA => PersonalTable.ZA, GameVersion.SW => PersonalTable.SWSH, GameVersion.BD => PersonalTable.BDSP, GameVersion.PLA => PersonalTable.LA, _ => PersonalTable.GG };
+            var gameDirs = Giveaways.Folders(rocsRoot, id);
+            var listed = list.SelectMany(e => e.Files).Distinct().Select(f => (File: f, Pk: EntityFormat.GetFromBytes(File.ReadAllBytes(f), v.Context)!)).ToList();
+            var wrong = listed.Where(x => x.Pk.Context != v.Context || !table.IsPresentInGame(x.Pk.Species, x.Pk.Form) || !new LegalityAnalysis(x.Pk).Valid
+                                          || !gameDirs.Any(d => x.File.StartsWith(d + Path.DirectorySeparatorChar))).Select(x => Path.GetFileName(x.File)).ToList();
+            var illegal = all.Where(f => !new LegalityAnalysis(EntityFormat.GetFromBytes(File.ReadAllBytes(f), v.Context)!).Valid).ToHashSet();
+            var notLegal = GiveawayCatalog.NotLegal(rocsRoot, id, v);
+            Check(wrong.Count == 0 && notLegal.Count == illegal.Count && listed.Count + illegal.Count == all.Count,
+                $"{TradeGames.Name(v)}: only its own legal Pokémon are listed ({listed.Count} files; {notLegal.Count} not legal left out)" + (wrong.Count > 0 ? "; wrong: " + string.Join(", ", wrong.Take(5)) : ""));
+            // Kadabra, Haunter...: an Everstone keeps them from evolving in the trade. Let's Go, Legends: Arceus and Z-A have none to hold
+            var evolve = listed.Where(x => !x.Pk.IsEgg && TradeEvolution.Check(x.Pk, v, botIsGame: false).OnPlayer).ToList();
+            var noEverstone = v is GameVersion.GP or GameVersion.PLA or GameVersion.ZA;
+            Check(noEverstone || evolve.Count == 0, $"  {(noEverstone ? $"no Everstone in this game: {evolve.Count} files evolve when traded" : "nothing evolves in the trade")}"
+                + (!noEverstone && evolve.Count > 0 ? ": without an Everstone " + string.Join(", ", evolve.Select(x => Path.GetFileName(x.File))) : ""));
+            var offered = list.Select(e => e.Files[0]).ToHashSet();
+            var hidden = all.Where(f => !offered.Contains(f) && !illegal.Contains(f)).Select(f => (File: f, Pk: EntityFormat.GetFromBytes(File.ReadAllBytes(f), v.Context))).Where(x => x.Pk is { Species: > 0 })
+                .Where(x => !offered.Any(o => Path.GetFileName(o) == Path.GetFileName(x.File))).ToList();
+            var eventFiles = all.Where(f => f.Contains(" Events" + Path.DirectorySeparatorChar)).ToList();
+            var refused = eventFiles.Select(f => (File: f, Ok: Giveaways.Load(f, v, out var no) != null, Why: no)).Where(x => !x.Ok).ToList();
+            Check(hidden.Count == 0 && list.All(e => e.Files.All(f => !Path.GetExtension(f).StartsWith(".p") || Path.GetExtension(f) is ".pkm" || Path.GetExtension(f) == ext)) && (v == GameVersion.GP || eventFiles.Count > 0),
+                $"{TradeGames.Name(v)}: all {all.Count - illegal.Count} legal {ext} files can be ticked ({list.Count} lines, {eventFiles.Count} event files, {eventFiles.Count - refused.Count} of them legal; {(DateTime.Now - started).TotalSeconds:0.0} s)"
+                + (hidden.Count > 0 ? $"; hidden: {string.Join(", ", hidden.Take(5).Select(x => Path.GetFileName(x.File)))}" : ""));
+            // Eggs: a line of their own that gives the Egg, and never part of random giveaways or the Pokédex trade
+            var eggFiles = all.Where(f => EntityFormat.GetFromBytes(File.ReadAllBytes(f), v.Context) is { IsEgg: true }).ToList();
+            var eggs = list.Where(e => e.Egg).ToList();
+            var wantEggs = v switch { GameVersion.BD => 6, GameVersion.VL => 3, _ => 0 };
+            var eggOptions = new EventTradeOptions { Game = v.ToString(), Pick = true, GiveawayFolder = outer };
+            foreach (var e in eggs) eggOptions.PickedFor(v).Add(e.Key);
+            var eggQueue = eggs.Count > 0 ? OfferQueue.Create(eggOptions, v, new SimpleTrainerInfo(v), _ => { }) : null;
+            var eggsGiven = eggs.Select(_ => eggQueue!.Next()).ToList();
+            Check(eggFiles.Count == wantEggs && eggs.Count == wantEggs && eggs.All(e => e.Label.Contains(" Egg")) && eggsGiven.All(g => g.Pk.IsEgg && new LegalityAnalysis(g.Pk).Valid)
+                  && eggsGiven.Select(g => g.Pk.EncryptionConstant).Distinct().Count() == wantEggs
+                  && eggFiles.All(f => Giveaways.Load(f, v, out _) == null) && DexTrade.PlanForms(rocsRoot, id, v).All(g => !g.Pk.IsEgg),
+                $"  Eggs: {eggs.Count} of {eggFiles.Count} can be ticked and are given as Eggs ({string.Join(", ", eggs.Select(e => e.Label))}); giveaways and the Pokédex trade leave them out");
+            foreach (var x in refused) Console.WriteLine($"     PKHeX refuses {Path.GetFileName(x.File)}: {x.Why}");
+            if (list.FirstOrDefault(e => e.OneFile && e.Label.Contains("Events")) is { } ev)
+            {
+                var o = new EventTradeOptions { Game = v.ToString(), Pick = true, GiveawayFolder = outer };
+                var pick = list.First(e => e.OneFile && e.Label.Contains("Events") && Giveaways.Load(e.Files[0], v, out _) != null);
+                o.PickedFor(v).Add(pick.Key);
+                var given = OfferQueue.Create(o, v, new SimpleTrainerInfo(v), _ => { }).Next();
+                Check(given.Pk.Data.SequenceEqual(Giveaways.Load(pick.Files[0], v, out _)!.Data), $"  ticking \"{pick.Label}\" gives exactly that file");
+            }
+        }
+        // folders of a collection laid out differently: abbreviation decides, unknown games and transfer folders stay out
+        var toy = Path.Combine(work, "rocs-toy");
+        if (Directory.Exists(toy)) Directory.Delete(toy, true);
+        var sample = Giveaways.Files(rocsRoot, "sw_violet")[0];
+        foreach (var d in new[] { "50 - Gen IX - SV Events", "51 - Gen IX - SV Shinies", "52 - Gen IX - NEW Collection", "53 - Gen IX - Events", "54 - Gen IX - Gen VIII HOME Transfer", "55 - Gen IX - SV Collection", "56 - Gen IX - PLZA Events" })
+            File.Copy(sample, Path.Combine(Directory.CreateDirectory(Path.Combine(toy, d)).FullName, "0001 - Test.pk9"));
+        Check(string.Join(" ", Giveaways.Folders(toy, "sw_scarlet").Select(d => Path.GetFileName(d)[..2])) == "55 51 50 53" && Numbers2("sw_za") == "56",
+            "a renumbered collection works: SV folders by name, a shared Events folder only for the game whose files it has");
+        string Numbers2(string id) => string.Join(" ", Giveaways.Folders(toy, id).Select(d => Path.GetFileName(d)[..2]));
 
         // a random legal file per trade game, always of that game's format, never from Save Data
         var rng = new Random(1234);

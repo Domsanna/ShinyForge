@@ -41,6 +41,7 @@ public static class DexTrade
     public static List<Giveaway> PlanForms(string root, string gameId, GameVersion v, Action<string>? skipped = null)
     {
         var groups = GiveawayCatalog.For(root, gameId, v)
+            .Where(e => !e.OneFile && !e.Egg) // the kind's own entry has those files too; an Egg registers nothing
             .GroupBy(e => (e.Species, e.Form, e.Gender))
             .Select(g => g.OrderBy(e => e.Shiny).ToList());
         var plan = new List<Giveaway>();
