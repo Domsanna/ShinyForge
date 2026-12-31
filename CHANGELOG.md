@@ -2,7 +2,7 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
-## Unreleased
+## 3.8.1
 
 ### Added
 - **Shiny Minior, for Scarlet/Violet.** A new bot on the Hunt tab for a modded Switch with an instant egg mod (it isn't part of ShinyForge). Put a Ditto and one to five Minior in your party, start a picnic, stand in front of the basket and press Start. The bot takes eggs out until one is a shiny Minior, says which box and slot it's in, and sends you an alert.
@@ -11,8 +11,6 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
   - **Every Colour** in Bot settings goes for a shiny of all seven core colours. The bot looks in your boxes and party which ones you have, hunts the missing colours in your party, and then says which Minior to put in next, with their boxes and slots. Tick the shiny colours you keep in Pokémon HOME, so they aren't hunted again.
   - Set How Many Shinies for more than one of the same colour. It hatches and releases nothing, and you save the game yourself.
   - **Not tried on a real Switch yet: this bot has only run in a simulator.** It's built on the picnic egg bot, which has run on one. Back up your save and watch the first run.
-
-## 3.8.1
 
 ### Fixed
 - **Trade bot: the Events folders of your RoCs-PC collection are used now.** Giveaways, the Pokédex trade and Chosen Pokémon only read a game's Collection and RNG & Shiny folders. Now they read its Events folder too: for Scarlet and Violet 38, 39 and 40, for Legends: Z-A 41, 42 and 43. The shared "Gen VIII - Events" folder is used for Sword, Shield, Brilliant Diamond, Shining Pearl and Legends: Arceus, each with the files made for it. ShinyForge recognises the folders by the game's abbreviation in their name, so a new or renumbered folder is found by itself.
