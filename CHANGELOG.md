@@ -7,7 +7,7 @@ All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` 
 The first How To videos, and fixes for the problems found while filming them.
 
 ### Added
-- **How To videos, a separate download (`ShinyForge-How-To-Videos.zip`).** 17 short narrated videos, each about one part of ShinyForge. Setting up: the tour, installing, a modded Switch, settings and the portable copy. Bots: the Sword and Shield encounter bot, Overworld scan, Max Lair, Partner Cap Pikachu and the Python bot. And stop targets, where to find a Pokémon, the encounter viewer, hunts and statistics, shiny clips, safety and fixing problems, FullDex and mGBA saves, and RoCs-PC Fixer. Videos about the other bots and features will follow.
+- **How To videos, a separate download (`ShinyForge-How-To-Videos.zip`).** 20 short narrated videos, each about one part of ShinyForge. Setting up: the tour, installing, a modded Switch, settings and the portable copy. Bots: the Sword and Shield encounter bot, Overworld scan, Max Lair, Egg boxes, Alcremie forms, Shiny Antique Sinistea, Partner Cap Pikachu and the Python bot. And stop targets, where to find a Pokémon, the encounter viewer, hunts and statistics, shiny clips, safety and fixing problems, FullDex and mGBA saves, and RoCs-PC Fixer. Videos about the other bots and features will follow.
 
 ### Fixed
 - **Encounter bot: on a new installation it stopped at the very first Pokémon, shiny or not.** Its Shiny Target started on DisableOption, which means shiny or not doesn't matter. It starts on AnyShiny now. If your bot had no stop condition at all, ShinyForge changes this for you, once. Any other condition you set stays as it is. If you turn Shiny Target off yourself, the bot's log says that it will stop at the first Pokémon.

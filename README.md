@@ -74,7 +74,7 @@ Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/
 - **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed.
 - **`ShinyForge-Portable.zip`**: unzip and run. Everything stays in its folder, so it works from a USB drive.
 - **`RoCs-PC-Fixer.exe`** (optional, doesn't need ShinyForge): makes the illegal Pokémon in your [RoCs-PC](https://github.com/ReignOfComputer/RoCs-PC) collection legal where that's possible, and lists what the others need. Your originals are backed up first, and you can undo it. [How it works](tools/RocsPcFixer/README.md).
-- **`ShinyForge-How-To-Videos.zip`** (optional): 17 short narrated videos about setting up ShinyForge, several of the bots and other features. More are being made, and each release has the newest set.
+- **`ShinyForge-How-To-Videos.zip`** (optional): 20 short narrated videos about setting up ShinyForge, several of the bots and other features. More are being made, and each release has the newest set.
 
 ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (about 130 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
 
