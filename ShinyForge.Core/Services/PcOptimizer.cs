@@ -59,7 +59,7 @@ public static class PcOptimizer
             found.Add("FFmpeg isn't installed yet, so the video encoders can't be tested. Install it from Tools & Updates, then run the check again.");
         else if (!AppSettings.Current.GpuEncoding)
             found.Add("\"Encode videos on the graphics card\" is off in Settings > Performance, so the processor (x264) encodes clips and recordings. Turn it on to use less processor.");
-        else if (VideoEncoder.Hardware is { } hw)
+        else if (VideoEncoder.Hardware != null)
             found.Add($"Your graphics card is the better choice on this PC: shiny clips and recordings now use {VideoEncoder.Describe()} instead of the processor.");
         else
             found.Add("The processor (x264) stays in charge of clips and recordings: no graphics card encoder on this PC kept up with real time while saving at least half the processor time " +

@@ -76,40 +76,24 @@ namespace ShinyForge.EncounterBot
             LogUtil.LogInfo($"Saved file: {fn}", "Dump");
         }
 
+        /// <summary>"Up, Right, Down" as stick positions with their times (anything else in the list is skipped).</summary>
         public List<int[]> ParseMovements(string moves, int up_ms, int right_ms, int down_ms, int left_ms)
         {
             var buttons = new List<int[]>();
-            var movements = moves.ToUpper() + ",";
-            var index = 0;
-            var word = "";
-
-            while (index < movements.Length - 1)
-            {
-                if ((movements.Length > 1 && (movements[index + 1] == ',' || movements[index + 1] == '.')) || movements.Length == 1)
+            foreach (var word in SplitList(moves))
+                switch (word)
                 {
-                    word += movements[index];
-                    if (word.Equals("UP"))
-                        buttons.Add(new int[] { 0, 30_000, up_ms });
-                    else if (word.Equals("RIGHT"))
-                        buttons.Add(new int[] { 30_000, 0, right_ms });
-                    else if (word.Equals("DOWN"))
-                        buttons.Add(new int[] { 0, -30_000, down_ms });
-                    else if (word.Equals("LEFT"))
-                        buttons.Add(new int[] { -30_000, 0, left_ms });
-                    movements.Remove(0, 1);
-                    word = "";
+                    case "UP": buttons.Add(new[] { 0, 30_000, up_ms }); break;
+                    case "RIGHT": buttons.Add(new[] { 30_000, 0, right_ms }); break;
+                    case "DOWN": buttons.Add(new[] { 0, -30_000, down_ms }); break;
+                    case "LEFT": buttons.Add(new[] { -30_000, 0, left_ms }); break;
                 }
-                else if (movements[index] == ',' || movements[index] == '.' || movements[index] == ' ' || movements[index] == '\n' || movements[index] == '\t' || movements[index] == '\0')
-                    movements.Remove(0, 1);
-                else
-                {
-                    word += movements[index];
-                    movements.Remove(0, 1);
-                }
-                index++;
-            }
-
             return buttons;
         }
+
+        /// <summary>The words of a list typed in the settings (commas, dots or line breaks between them), in capitals.</summary>
+        protected static IEnumerable<string> SplitList(string list) =>
+            list.ToUpperInvariant().Split(new[] { ',', '.', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => w.Replace(" ", "")).Where(w => w.Length > 0);
     }
 }

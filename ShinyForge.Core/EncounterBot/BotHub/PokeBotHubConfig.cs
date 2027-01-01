@@ -75,6 +75,5 @@ namespace ShinyForge.EncounterBot
         [TypeConverter(typeof(ExpandableObjectConverter))]
         public MiniorSettings SV_Minior { get; set; } = new();
 
-
     }
 }

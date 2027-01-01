@@ -51,7 +51,8 @@ public static class NotifyService
                     (file, note) = await Task.Run(() => DiscordVideo(videoPath));
                     if (file != videoPath) made = file;
                 }
-                var payload = new { username = "ShinyForge", content = (important && s.DiscordMentionEveryone ? "@everyone " : "") + $"**{title}**\n{message}{note}" };
+                var body = message.Length > 1600 ? message[..1600] + "…" : message;   // Discord refuses a message over 2,000 characters
+                var payload = new { username = "ShinyForge", content = (important && s.DiscordMentionEveryone ? "@everyone " : "") + $"**{title}**\n{body}{note}" };
                 if (file != null && File.Exists(file))
                 {
                     try
@@ -86,6 +87,8 @@ public static class NotifyService
             }
             catch (Exception e) { results.Add("ntfy: " + e.Message); }
         }
+        // nothing got through: the same message may be tried again right away
+        if (!results.Any(r => r.EndsWith(": sent"))) lock (Recent) Recent.Remove(key);
         var text = string.Join(", ", results);
         AppPaths.Log($"notify '{title}': {text}");
         return text;

@@ -64,7 +64,6 @@ public static class HealthMonitor
     public static void Report(string feature, HealthState state, string message, string? details = null)
     {
         var item = new HealthItem(feature, state, message, DateTime.Now, details);
-        AppPaths.Log($"[health] {state} {feature}: {message}");
         lock (Current) Current["report|" + feature + "|" + message] = item;
         Raise(item, force: true);
         Updated?.Invoke();
@@ -116,8 +115,8 @@ public static class HealthMonitor
             if (!force && LastAlert.TryGetValue(key, out var t) && (DateTime.Now - t).TotalMinutes < 10) return;
             LastAlert[key] = DateTime.Now;
         }
-        if (item.State == HealthState.Ok) return;
         AppPaths.Log($"[health] {item.State} {item.Feature}: {item.Message}");
+        if (item.State == HealthState.Ok) return;
         if (item.AffectsGameplay) Problem?.Invoke(item);
         else ErrorDoctor.LogQuietly(item);   // minor: no pop-up, no sound - kept in issues.log so it can still be reported
     }
@@ -157,8 +156,8 @@ public static class HealthMonitor
             {
                 var drive = new DriveInfo(Path.GetPathRoot(AppPaths.DataDir)!);
                 var gb = drive.AvailableFreeSpace / 1e9;
-                if (gb < 1) items.Add(Error("Disk space", $"Only {gb:0.0} GB free on {drive.Name} - recordings and saves may fail."));
-                else if (gb < 5) items.Add(Warn("Disk space", $"Only {gb:0.0} GB free on {drive.Name}."));
+                if (gb < 1) items.Add(Error("Disk space", $"Less than 1 GB free on {drive.Name} - recordings and saves may fail."));
+                else if (gb < 5) items.Add(Warn("Disk space", $"Less than {Math.Floor(gb) + 1:0} GB free on {drive.Name}."));
             }
             catch { }
             if (!File.Exists(Path.Combine(AppPaths.AssetsDir, "Dex", "dex_index.json")))

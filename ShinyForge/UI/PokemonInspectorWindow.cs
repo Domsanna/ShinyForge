@@ -80,6 +80,7 @@ public sealed class PokemonInspectorWindow : Window
     private readonly LogView _log = Skin.LogBox(260);
     private readonly StackPanel _report = new() { Spacing = 6, Margin = new Thickness(18, 14, 18, 18) };
     private CancellationTokenSource? _cts;
+    private Task? _run;
     private bool _closeConfirmed;
 
     private PokemonInspectorWindow(string? gameId)
@@ -105,7 +106,7 @@ public sealed class PokemonInspectorWindow : Window
         var openFile = new FancyButton("Open a file...", Skin.GlyphFolder, Skin.PanelHi);
         ToolTip.SetTip(openFile, "Inspect a PKHeX Pokémon file (any game: .pk9, .pa9, .pk8, .pb8, .pa8, .pb7, .pk7, .pk6 ...).");
         var folder = new FancyButton("Open folder", Skin.GlyphFolder, Skin.PanelHi);
-        ToolTip.SetTip(folder, "A copy of every Pokémon looked at, with its report as a text file (Documents/ShinyForge/Event Trades/Inspected).");
+        ToolTip.SetTip(folder, "A copy of every Pokémon looked at, with its report as a text file (the game's Inspected Pokémon folder in your ShinyForge Games folder).");
         _steps.MaxWidth = 500;
         _codeRow = Skin.Wrap(Note("Link Trade code (8 digits, blank = the game's default / random online):"), _code);
         _waitRow = Skin.Wrap(Note("Wait for a trainer (s, online):"), _wait);
@@ -167,8 +168,8 @@ public sealed class PokemonInspectorWindow : Window
             _closeConfirmed = true;
             Close();
         };
-        RunningParts.Register(this, () => _cts != null ? "The Pokémon inspector" : null, () => _cts?.Cancel());
-        Closed += (_, _) => { RunningParts.Unregister(this); if (_open == this) _open = null; };
+        RunningParts.Register(this, () => _cts != null ? "The Pokémon inspector" : null, () => RunningParts.StopAndWait(_cts, _run));
+        Closed += (_, _) => { if (_cts == null) RunningParts.Unregister(this); if (_open == this) _open = null; };
         Refill();
     }
 
@@ -299,7 +300,7 @@ public sealed class PokemonInspectorWindow : Window
         _start.IsEnabled = false;
         _stop.IsEnabled = true;
         _log.Clear();
-        try { await inspector.RunAsync(v, online, code, (int)(_wait.Value ?? 60), _cts.Token); }
+        try { await (_run = inspector.RunAsync(v, online, code, (int)(_wait.Value ?? 60), _cts.Token)); }
         catch (OperationCanceledException) { _status.Text = "Stopped."; }
         catch (Exception e)
         {
@@ -311,6 +312,7 @@ public sealed class PokemonInspectorWindow : Window
         {
             _cts?.Dispose();
             _cts = null;
+            if (!IsVisible) RunningParts.Unregister(this);   // the window was closed meanwhile
             if (link) _relearn.IsChecked = false;
             if (looked > 0) await UpdateTrackers(v);
             _stop.IsEnabled = false;

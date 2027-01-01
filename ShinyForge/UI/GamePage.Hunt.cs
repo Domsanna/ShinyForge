@@ -396,7 +396,8 @@ public sealed partial class GamePage
                     Interlocked.Decrement(ref _3dsHunts);
                     HuntProfiles.Set3DSHunting(_game.Id, false);
                     WebServer.ReleaseRemote(remote);
-                    Dialogs.Ui(() => { start.IsEnabled = true; stop.IsEnabled = false; _clips.Stop(); });
+                    Dialogs.Ui(() => { start.IsEnabled = true; stop.IsEnabled = false; });
+                    StopClipsSoon();
                 }
                 // Lost the 3DS and it no longer answers at that IP: ask for its new address and restart.
                 if (failure is IOException or System.Net.Sockets.SocketException or TimeoutException ||
@@ -431,7 +432,7 @@ public sealed partial class GamePage
         AddHuntRow(card, [start, stop, rules], [test, stats, ShinyClipsButton()]);
         card.Body.Children.Add(teachRow);
         if (GiftTarget.PartnerCapPikachu.GameIds.Contains(profile.ShinyForgeId)) card.Body.Children.Add(BuildPartnerCap(profile, Say));
-        if (profile.Gen == 7 && profile.Gb == null) card.Body.Children.Add(BuildSosChain(profile, Say));
+        if (profile.Gen == 7 && profile.Gb == null) card.Body.Children.Add(BuildSosChain(Say));
         card.Body.Children.Add(Skin.Section("Bot log", 14));
         card.Body.Children.Add(log);
         card.Body.Children.Add(Info($"Encounters are logged to {Path.Combine(AppPaths.DataDir, "3ds_encounters.csv")}"));
@@ -524,7 +525,6 @@ public sealed partial class GamePage
         });
     }
 
-    /// <summary>Starts the rolling clip buffer from this game's capture source (Record tab) - unless already recording.</summary>
     /// <summary>Where this game's shiny clips are saved: "Shiny clips" in the game's folder (GameFolders).</summary>
     private string ShinyClipsFolder =>
         Path.Combine(GameFolders.For(_game), GameFolders.ShinyClips);
@@ -549,6 +549,15 @@ public sealed partial class GamePage
 
     private bool _checkingCard;
 
+    /// <summary>A hunt ended: the clip buffer stops a little later, so a shiny clip being saved still gets its last seconds -
+    /// unless another hunt on this page needs it by then.</summary>
+    private void StopClipsSoon() =>
+        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() =>
+        {
+            if (_hunt3ds == null && !SosRunning && !_paHunting && EncounterBotService.RunningGame?.Id != _game.Id) _clips.Stop();
+        }));
+
+    /// <summary>Starts the rolling clip buffer from this game's capture source (Record tab) - unless already recording.</summary>
     private async void StartClipBuffer()
     {
         if (!AppSettings.Current.ShinyClips || _recorder.IsRecording || _clips.Running || _checkingCard) return;

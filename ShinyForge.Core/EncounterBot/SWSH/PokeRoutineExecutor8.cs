@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using PKHeX.Core;
 
-
 using static ShinyForge.EncounterBot.SwitchButton;
 using static ShinyForge.EncounterBot.PokeDataOffsets;
 
@@ -84,7 +83,6 @@ namespace ShinyForge.EncounterBot
             Log("Grabbing trainer data of host console...");
             var sav = await GetFakeTrainerSAV(token).ConfigureAwait(false);
             InitSaveData(sav);
-
 
             if (!IsValidTrainerData())
                 throw new Exception("Trainer data is not valid. Refer to the SysBot.NET wiki for bad or no trainer data.");

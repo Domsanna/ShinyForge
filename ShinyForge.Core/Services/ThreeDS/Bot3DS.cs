@@ -483,19 +483,6 @@ public sealed partial class Bot3DS
         catch (Exception e) when (PlayerPosition.Unmapped(e)) { return null; }
     }
 
-    /// <summary>Tilts the stick for a moment and returns how far the player moved (world units).</summary>
-    private (double Dx, double Dz)? Probe(double sx, double sy, int ms)
-    {
-        var a = Position();
-        if (a == null) return null;
-        _input!.CirclePad(sx, sy);
-        Thread.Sleep(ms);
-        _input.CirclePad(0, 0);
-        Thread.Sleep(250);
-        var b = Position();
-        return b == null ? null : (b.Value.X - a.Value.X, b.Value.Z - a.Value.Z);
-    }
-
     /// <summary>Measures which way the player walks for each tilt of the stick, from steady walking: the stick is held
     /// right for about a second (then left, back to where it was), then up and down, and the speed is taken over the second
     /// half of each hold - Ultra Moon turns on the spot first and finishes a step after a short tap (measured: a 0.3 s tap

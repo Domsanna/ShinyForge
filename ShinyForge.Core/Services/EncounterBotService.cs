@@ -104,7 +104,7 @@ public static class EncounterBotService
     private static PokeBotHubConfig? Load(string path)
     {
         try { return File.Exists(path) ? JsonSerializer.Deserialize<PokeBotHubConfig>(File.ReadAllText(path), Json) : null; }
-        catch (Exception e) { AppPaths.Log("Encounter bot settings unreadable, defaults used: " + e.Message); return null; }
+        catch (Exception e) { AppPaths.Log("Encounter bot settings unreadable, defaults used: " + e.Message); SafeFile.KeepUnreadable(path); return null; }
     }
 
     /// <summary>SysBot.exe's own settings ("Hub" in its config.json), so what the user set there carries over.</summary>
@@ -277,6 +277,8 @@ public static class EncounterBotService
         RunningGame = game;
         RunningRoutine = type;
         Say($"Starting {Describe(type)} for Pokémon {game.Title}.");
+        var watch = CancellationTokenSource.CreateLinkedTokenSource(token);   // ends the watchdog when the bot ends by itself, too
+        var watching = watch.Token;
         _ = Task.Run(async () =>
         {
             // a bot that keeps pressing but gets nowhere for minutes has a dead virtual controller (see BotConnection.Reattach);
@@ -289,7 +291,7 @@ public static class EncounterBotService
             {
                 while (true)
                 {
-                    await Task.Delay(StallTime / 6, token).ConfigureAwait(false);
+                    await Task.Delay(StallTime / 6, watching).ConfigureAwait(false);
                     var now = DateTime.Now;
                     if (_lastSaid != ownLine) stalls = 0;   // the bot logged something since: it got somewhere
                     if (now - _lastSaid < StallTime || now - conn.LastInput > TimeSpan.FromSeconds(30)) continue;
@@ -352,6 +354,7 @@ public static class EncounterBotService
             }
             finally
             {
+                watch.Cancel();
                 // the bots let go of the controller themselves; this also releases anything still held
                 try { conn.Dispose(); } catch { }
                 Say(_frozen != null ? "Bot stopped (the game seems frozen)." : token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
@@ -388,7 +391,7 @@ public static class EncounterBotService
             }
             finally
             {
-                Save();     // Start With Form counts once
+                try { Save(); } catch (Exception e) { AppPaths.Log("Encounter bot settings: " + e.Message); }   // Start With Form counts once
                 Say(token.IsCancellationRequested ? "Bot stopped." : "Bot finished.");
                 RunningGame = null;
                 Stopped?.Invoke(game, failure);
@@ -410,7 +413,7 @@ public static class EncounterBotService
 
     private static bool IsConnectionLoss(Exception e) => e is IOException or System.Net.Sockets.SocketException;
 
-    /// <summary>Why the egg box program can't run in the open game (it releases Pokémon, so the memory layout must be the known one), or null.</summary>
+    /// <summary>The name of one of ShinyForge's own bots, for its messages.</summary>
     private static string Own(PokeRoutineType type) => type switch
     {
         PokeRoutineType.SWSH_AlcremieBot => "Alcremie bot",
@@ -420,6 +423,7 @@ public static class EncounterBotService
         _ => "egg box program",
     };
 
+    /// <summary>Why one of ShinyForge's own bots can't run in the open game (they only know one update's memory layout), or null.</summary>
     private static string? EggProblem(Game game, SysBotSession s)
     {
         if (s.TitleId() is not { } title) return $"No game is running on the Switch. Open Pokémon {game.Title} and load your save first.";

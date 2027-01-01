@@ -204,7 +204,7 @@ public static class PokeldnService
         var zip = Path.Combine(tmp, AppAsset);
         await DownloadVerified(rel.AppUrl, zip, sums.GetValueOrDefault(AppAsset), progress, $"pokeldn {rel.Tag}");
         progress("Unpacking pokeldn...");
-        var unpack = Path.Combine(tmp, "app");
+        var unpack = AppDir + ".unpacking";   // beside its place, never in Temp: a folder can't be moved to another drive
         if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
         await Unpack(zip, unpack);
         if (Directory.Exists(AppDir)) Directory.Delete(AppDir, true);
@@ -221,6 +221,7 @@ public static class PokeldnService
                       ?? throw new IOException($"The pokeldn download doesn't contain {AppFile}.");
             Directory.Move(Path.GetDirectoryName(exe)!, AppDir);
         }
+        try { if (Directory.Exists(unpack)) Directory.Delete(unpack, true); } catch { }
         File.WriteAllText(Path.Combine(AppDir, "shinyforge-version.txt"), rel.Tag);
         AppSettings.Current.PokeldnPath = "";
         AppSettings.Current.Save();

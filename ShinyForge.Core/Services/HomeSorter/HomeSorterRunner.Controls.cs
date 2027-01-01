@@ -160,10 +160,6 @@ public sealed partial class HomeSorterRunner
         catch (Exception e) { _log("  couldn't put it back: " + e.Message); }
     }
 
-    /// <summary>
-    /// The box HOME shows. Once ShinyForge has found it, every L / R press is checked on screen and counted, and that count
-    /// is trusted over the text reader (which can misread the first digit); a confident reading that disagrees stops the run.
-    /// </summary>
     /// <summary>The box counter, read the same twice in a row (null when it can't be read).</summary>
     private int? CounterSure()
     {
@@ -180,6 +176,10 @@ public sealed partial class HomeSorterRunner
         return null;
     }
 
+    /// <summary>
+    /// The box HOME shows. Once ShinyForge has found it, every L / R press is checked on screen and counted, and that count
+    /// is trusted over the text reader (which can misread the first digit); a confident reading that disagrees stops the run.
+    /// </summary>
     private int CurrentBox()
     {
         for (var i = 0; i < 4; i++)

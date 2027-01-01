@@ -288,7 +288,7 @@ public static class GameFolderMigration
             var text = File.ReadAllText(file);
             var esc = (string p) => JsonSerializer.Serialize(p)[1..^1];
             var fixedText = text.Replace(esc(from), esc(to)).Replace(from, to);
-            if (fixedText != text) File.WriteAllText(file, fixedText);
+            if (fixedText != text) SafeFile.WriteAllText(file, fixedText);
         }
         catch (Exception e) { AppPaths.Log("Game folders: " + e.Message); }
     }
@@ -317,7 +317,7 @@ public static class GameFolderMigration
                 lines.Add("PKHeX is open: its save folder list still names the old folders ('Open in PKHeX' adds the new ones).");
                 return;
             }
-            File.WriteAllText(cfg, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(cfg, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             lines.Add("PKHeX's save folder list now names the new Save files folders.");
         }
         catch (Exception e) { AppPaths.Log("Game folders: PKHeX's folder list: " + e.Message); }

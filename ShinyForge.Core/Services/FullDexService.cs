@@ -435,12 +435,13 @@ public static class FullDexService
         var tmp = Path.Combine(Path.GetTempPath(), "ShinyForge-fulldex-" + rel.Tag);
         if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
         Directory.CreateDirectory(tmp);
+        var unpack = AppDir + ".unpacking";   // beside its place, never in Temp: a folder can't be moved to another drive
         try
         {
             var archive = Path.Combine(tmp, AppAsset);
             await PokeldnService.DownloadVerified(rel.AppUrl, archive, expected, progress, $"FullDex {rel.Tag}");
             progress("Unpacking FullDex...");
-            var unpack = Path.Combine(tmp, "app");
+            if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
             await PokeldnService.Unpack(archive, unpack);
             string top;
             if (OsInfo.IsMac)
@@ -460,7 +461,7 @@ public static class FullDexService
             Directory.Move(top, AppDir);
             Directory.CreateDirectory(Path.Combine(AppDir, "roms"));
         }
-        finally { try { Directory.Delete(tmp, true); } catch { } }
+        finally { foreach (var d in new[] { tmp, unpack }) try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } }
         AppSettings.Current.FullDexPath = "";
         AppSettings.Current.Save();
         return $"FullDex {rel.Tag} installed to {AppDir}. Put your own ROMs in its roms folder.";

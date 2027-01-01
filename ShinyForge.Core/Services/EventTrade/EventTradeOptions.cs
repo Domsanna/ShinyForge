@@ -61,6 +61,7 @@ public sealed class EventTradeOptions
         if (!Picked.TryGetValue(v.ToString(), out var list)) Picked[v.ToString()] = list = new();
         return list;
     }
+
     /// <summary>
     /// Chosen Pokémon, Pokédex style: each one is traded back for the next and the player's own Pokémon comes back at the end.
     /// Off = the player keeps each one (one trade per chosen Pokémon, like giveaways).

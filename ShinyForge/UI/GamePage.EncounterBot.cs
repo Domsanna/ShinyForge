@@ -12,8 +12,6 @@ namespace ShinyForge.UI;
 /// <summary>The game page's encounter bot (Sys-EncounterBot built in): Let's Go, Sword/Shield, Brilliant Diamond/Shining Pearl, and ShinyForge's own bots.</summary>
 public sealed partial class GamePage
 {
-    private LogView? _botLog;
-
     private void BuildEncounterBotHunt(Card card)
     {
         var routines = EncounterBotService.RoutinesFor(_game);
@@ -50,7 +48,7 @@ public sealed partial class GamePage
         targets.Click += async (_, _) => await new HuntOptionsWindow(_game, rngAvailable: false, targetsOnly: true).ShowDialog(Dialogs.Owner(this)!);
         var start = new FancyButton("Start", Skin.GlyphPlay, Skin.Accent);
         var stop = new FancyButton("Stop", Skin.GlyphStop, Skin.StopRed);
-        var log = _botLog = Skin.LogBox(220);
+        var log = Skin.LogBox(220);
         void Say(string s) => Dialogs.Ui(() => Skin.Append(log, $"[{DateTime.Now:HH:mm:ss}] {s}"));
         void Buttons()
         {
@@ -121,7 +119,7 @@ public sealed partial class GamePage
 
         Action<string> logged = Say;
         Action<Game, PKM?, string> found = (g, pk, name) => { if (g.Id == _game.Id) OnFound(name, pk?.IsShiny ?? name.StartsWith("Shiny", StringComparison.Ordinal)); };
-        Action<Game, Exception?> stopped = (g, _) => Dialogs.Ui(() => { Buttons(); if (g.Id == _game.Id) _clips.Stop(); });
+        Action<Game, Exception?> stopped = (g, _) => { Dialogs.Ui(Buttons); if (g.Id == _game.Id) StopClipsSoon(); };
         EncounterBotService.Logged += logged;
         EncounterBotService.Found += found;
         Action<Game, PKM> kept = (g, pk) => { if (g.Id == _game.Id) OnFound(SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English), true); };

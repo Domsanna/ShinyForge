@@ -57,7 +57,6 @@ public static class HuntStats
         return rows.OrderBy(r => r.Time).ToList();
     }
 
-
     /// <summary>All encounter logs that exist: the Python hunter (FRLG on Switch) and the 3DS bot (per game).</summary>
     public static List<Source> Sources()
     {
@@ -148,6 +147,7 @@ public static class HuntStats
         {
             var c = SplitCsv(line);
             if (c.Count < h.Count - 1 || ti < 0 || si < 0) continue;
+            if (ti >= c.Count || si >= c.Count || gi >= c.Count) continue;   // a line cut off while it was written
             if (gameFilter != null && gi >= 0 && c[gi] != gameFilter) continue;
             if (!DateTime.TryParse(c[ti], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) &&
                 !DateTime.TryParse(c[ti], out t)) continue;

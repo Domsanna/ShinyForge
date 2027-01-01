@@ -33,6 +33,7 @@ public sealed class HomeSorterWindow : Window
     private readonly FancyButton _stop = new("Stop", Skin.GlyphStop, Skin.StopRed) { IsEnabled = false };
     private readonly StackPanel _rules = new() { Spacing = 4 };
     private CancellationTokenSource? _cts;
+    private Task? _run;
     private bool _forgetOnStop, _closeConfirmed;
     private int _row;
 
@@ -102,6 +103,8 @@ public sealed class HomeSorterWindow : Window
             Save();
             Close();
         };
+        RunningParts.Register(this, () => _cts != null ? "The HOME Box Sorter" : null, () => RunningParts.StopAndWait(_cts, _run));
+        Closed += (_, _) => { if (_cts == null) RunningParts.Unregister(this); };
     }
 
     // ================================================================ options
@@ -387,6 +390,7 @@ public sealed class HomeSorterWindow : Window
     {
         _start.IsEnabled = !on;
         _stop.IsEnabled = on;
+        if (!on && !IsVisible) RunningParts.Unregister(this);   // the window was closed while it ran
     }
 
     // ================================================================ running
@@ -446,7 +450,9 @@ public sealed class HomeSorterWindow : Window
         string result;
         try
         {
-            var plan = await runner.RunAsync();
+            var run = runner.RunAsync();
+            _run = run;
+            var plan = await run;
             result = _o.DryRun ? $"Dry run finished: {plan?.Steps.Count} swaps planned." : $"Sorting finished: {runner.Swaps} swaps.";
         }
         catch (OperationCanceledException)
@@ -559,7 +565,12 @@ public sealed class HomeSorterWindow : Window
         var runner = new HomeSorterRunner(_o, Log, _cts.Token);
         runner.Progress += s => Dialogs.Ui(() => _status.Text = s);
         string result;
-        try { result = done(await job(runner)); }
+        try
+        {
+            var run = job(runner);
+            _run = run;
+            result = done(await run);
+        }
         catch (OperationCanceledException) { result = "Stopped."; }
         catch (Exception e)
         {

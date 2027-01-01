@@ -530,7 +530,6 @@ public sealed class MainWindow : Window
             ToolsPage.OpenBackupFolder();
     }
 
-    /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates (and the tools' support files).</summary>
     /// <summary>
     /// After an update from a version that kept each game's files in several places: asks once whether to move them into
     /// one folder per game (GameFolderMigration).
@@ -570,6 +569,7 @@ public sealed class MainWindow : Window
         if (open == "Open the games folder") OsInfo.OpenFolder(GameFolders.Root);
     }
 
+    /// <summary>Every start: finds the tools, checks for a new ShinyForge and for tool updates (and the tools' support files).</summary>
     private async Task StartupChecks()
     {
         await Task.Run(() => { foreach (var d in DependencyService.All) DependencyService.Refresh(d); });

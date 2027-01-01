@@ -110,7 +110,6 @@ public sealed partial class GamePage
     // ---------------------------------------------------------------- Checkpoint (SD card) saves
     private static readonly HashSet<string> CheckpointWarned = new();
 
-    /// <summary>Finds this game's Checkpoint backups on the SD card, warns first, offers a fresh backup on a rescan, lets the user pick, copies to the computer.</summary>
     private bool _switchFtpStarted; // ShinyForge opened the FTP app on the Switch during this Checkpoint step
 
     private async Task FindInCheckpoint()
@@ -124,6 +123,7 @@ public sealed partial class GamePage
         }
     }
 
+    /// <summary>Finds this game's Checkpoint backups on the SD card, warns first, offers a fresh backup on a rescan, lets the user pick, copies to the computer.</summary>
     private async Task FindInCheckpointSteps()
     {
         var rescan = !string.IsNullOrEmpty(_gs.CheckpointBackup);

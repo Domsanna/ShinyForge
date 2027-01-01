@@ -19,7 +19,6 @@ namespace ShinyForge.UI;
 /// </summary>
 public sealed class AchievementsView : UserControl, IDisposable
 {
-    private readonly bool _popout;
     private readonly StackPanel _games = new() { Spacing = 4 };
     private readonly ContentControl _detail = new();
     private readonly TextBlock _totals = Skin.T("", 13, Skin.Muted);
@@ -41,7 +40,6 @@ public sealed class AchievementsView : UserControl, IDisposable
 
     public AchievementsView(bool popout = false, string? selectGame = null)
     {
-        _popout = popout;
         var check = new FancyButton("Check now", Skin.GlyphSync, Skin.Accent);
         check.Click += async (_, _) => await CheckNow();
         var pop = new FancyButton("Pop out", Skin.GlyphSparkle, Skin.PanelHi) { IsVisible = !popout };

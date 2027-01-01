@@ -34,7 +34,7 @@ Zangoose Relicanth Aron Lairon Aggron Castform Volbeat Illumise Lileep Cradily A
 Gardevoir Bagon Shelgon Salamence Beldum Metang Metagross Regirock Regice Registeel Kyogre Groudon Rayquaza
 Latias Latios Jirachi Deoxys Chimecho"""
 
-NAMES = {i + 1: n for i, n in enumerate(_KANTO_JOHTO.split())}
+NAMES = {i + 1: n.replace("Mr.Mime", "Mr. Mime") for i, n in enumerate(_KANTO_JOHTO.split())}
 NAMES.update({277 + i: n for i, n in enumerate(_HOENN_INTERNAL.split())})
 assert len(_KANTO_JOHTO.split()) == 251 and NAMES[410] == "Deoxys" and NAMES[411] == "Chimecho"
 

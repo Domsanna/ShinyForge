@@ -76,7 +76,7 @@ public sealed partial class HomeSorterRunner
     }
 
     // ================================================================ run
-    public async Task<SortPlan?> RunAsync() => await Task.Run(Run, _ct);
+    public Task<SortPlan?> RunAsync() => Task.Run(Run, _ct);
 
     /// <summary>Diagnostics: goes to box 1, presses L once and returns the box HOME then shows (300 = the boxes wrap around).</summary>
     public async Task<int> ProbeWrap() => await Task.Run(() =>

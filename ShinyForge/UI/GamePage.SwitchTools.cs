@@ -90,7 +90,6 @@ public sealed partial class GamePage
         return grid;
     }
 
-    /// <summary>Shows which sys-botbase the Switch runs and offers to install / update Pokémon Automation's sys-botbase-cpp.</summary>
     /// <summary>
     /// Shows which sys-botbase the Switch runs, whether screenshots work, and offers: install / update Pokémon Automation's
     /// sys-botbase-cpp, switch it between WiFi and USB (Windows), or put the previous sys-botbase back.

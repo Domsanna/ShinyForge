@@ -425,8 +425,9 @@ public static class OpenHomeBanks
         }
     }
 
-    /// <summary>Copies what's about to change; without a copy nothing is changed.</summary>
     private const string RunName = "yyyyMMdd-HHmmss-fff";
+
+    /// <summary>Copies what's about to change; without a copy nothing is changed.</summary>
     private static void Backup(string name, string banksFile, IEnumerable<string> mons)
     {
         var to = Directory.CreateDirectory(Path.Combine(BackupsDir, name)).FullName;

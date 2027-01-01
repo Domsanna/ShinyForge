@@ -53,7 +53,7 @@ public static class PlayerPosition
     }
 
     /// <summary>Finds the player: lists the transforms (remembered place first, then the heap windows), tilts the stick with
-    /// <paramref name="nudge"/> (+1 = out, -1 = back the same way) and keeps the transform that moved out and back with it.
+    /// <paramref name="nudges"/> (+1 = out, -1 = back the same way) and keeps the transform that moved out and back with it.
     /// <paramref name="say"/> gets progress for the log.</summary>
     public static PathPoint? Locate(I3DSMemory mem, Game3DS game, IReadOnlyList<Action<int>> nudges, Action<string>? say = null, bool search = false,
                                     Func<bool>? stop = null)

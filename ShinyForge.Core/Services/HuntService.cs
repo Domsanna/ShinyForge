@@ -377,7 +377,12 @@ public static class HuntService
     {
         JsonObject root;
         try { root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject() : new JsonObject(); }
-        catch { root = new JsonObject(); }
+        catch (Exception e)
+        {
+            AppPaths.Log("SysBot's config.json: " + e.Message);
+            SafeFile.KeepUnreadable(path);
+            root = new JsonObject();
+        }
 
         var bots = root["Bots"] as JsonArray;
         if (bots is null || bots.Count == 0)
@@ -605,7 +610,7 @@ public static class HuntService
             if (j["state"]?.GetValue<string>() == "found") return;
             j["state"] = "stopped";
             j["updated"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            File.WriteAllText(path, j.ToJsonString());
+            SafeFile.WriteAllText(path, j.ToJsonString());
         }
         catch (Exception e) { AppPaths.Log("Marking the hunt stopped: " + e.Message); }
     }

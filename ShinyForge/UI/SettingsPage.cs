@@ -372,8 +372,9 @@ public sealed class SettingsPage : UserControl
             var target = appBundle != null ? Path.Combine(dest, Path.GetFileName(appBundle.TrimEnd(Path.DirectorySeparatorChar))) : dest;
             await Task.Run(() =>
             {
-                foreach (var file in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+                foreach (var file in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).ToList())   // listed first: the copy may be inside this folder
                 {
+                    if (file.StartsWith(dest + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
                     var rel = Path.GetRelativePath(src, file);
                     if (rel.StartsWith("Data" + Path.DirectorySeparatorChar) || rel == "portable.flag") continue;
                     var t = Path.Combine(target, rel);

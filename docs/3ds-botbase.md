@@ -1,6 +1,10 @@
-# 3ds-botbase (planned)
+# 3ds-botbase (the first design, replaced by ShinyForge Link)
 
-A sys-botbase for the 3DS, so ShinyForge controls a 3DS as reliably as a Switch. Not built yet - this is the design.
+> **Replaced.** This is the design from before [ShinyForge Link](../ThreeDS/sflink), the 3DS module ShinyForge comes with since 2.2.
+> The Link is a separate sysmodule that hands its button presses to Rosalina, so the fork of Luma3DS described here wasn't needed.
+> The page is kept for its background; the Link's own commands are in `ThreeDS/sflink/source/main.c`.
+
+The idea: a sys-botbase for the 3DS, so ShinyForge controls a 3DS as reliably as a Switch.
 
 ## Why
 

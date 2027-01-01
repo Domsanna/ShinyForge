@@ -181,8 +181,7 @@ public partial class GamePage
                 HuntProfiles.SetHunting(_game.Id, false);
                 WebServer.ReleaseRemote(remote);
                 changed();
-                // a little later, so a shiny clip being saved still gets its last seconds
-                _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dialogs.Ui(() => { if (_hunt3ds == null && !SosRunning) _clips.Stop(); }));
+                StopClipsSoon();
             }
         });
         return true;

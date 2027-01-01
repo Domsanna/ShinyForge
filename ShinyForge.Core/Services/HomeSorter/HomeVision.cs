@@ -6,17 +6,13 @@ namespace ShinyForge.Services.HomeSorter;
 /// <summary>
 /// Reads Pokémon HOME's screens from capture-card pictures. Screen positions are fractions of the picture (any size), and
 /// most of them are the ones Pokémon Automation measured for its HOME programs (github.com/PokemonAutomation/Arduino-Source,
-/// MIT). Text is read with the OCR set in <see cref="Ocr"/> (Windows' own OCR on Windows); balls, types and origin marks
+/// MIT). Text is read by <see cref="TextRecognition"/> (Windows' own OCR on Windows); balls, types and origin marks
 /// are matched against the pictures in the user's Pokémon Automation Resources folder.
 /// ShinyForge additions: the six markings, the cursor position (so a dropped button press is noticed and corrected),
 /// the box counter ("12/300") and the info bar under the box (to check every move).
 /// </summary>
 public static partial class HomeVision
 {
-    /// <summary>OCR: (picture part, BCP-47 language or "") → text, or null when no OCR is available.</summary>
-    /// <summary>OCR, every reading it can make (different sizes) - for text that must match a pattern, like "12/300".</summary>
-    /// <summary>PNG → RGBA pixels (alpha kept), for Pokémon Automation's sprite sheets.</summary>
-
     public readonly record struct Box(double X, double Y, double W, double H);
 
     // ---- summary screen (Pokémon Automation's positions unless marked)
@@ -618,11 +614,6 @@ public static partial class HomeVision
         return r;
     }
 
-    /// <summary>
-    /// ShinyForge: where the cursor is - the coloured arrow above the selected slot (red = normal mode, blue = relocate,
-    /// green = multi-select). Each slot's arrow position is scored by how much of it is the arrow's colour; the best one wins
-    /// if it clearly beats the rest.
-    /// </summary>
     /// <summary>The white glove HOME shows instead of the arrow while a Pokémon is carried: lots of pure white with a
     /// black outline just above the slot's centre, in one slot only.</summary>
     public static (int Row, int Col)? FindGlove(RgbImage img)
@@ -652,6 +643,11 @@ public static partial class HomeVision
         return (best[0].Row, best[0].Col);
     }
 
+    /// <summary>
+    /// ShinyForge: where the cursor is - the coloured arrow above the selected slot (red = normal mode, blue = relocate,
+    /// green = multi-select). Each slot's arrow position is scored by how much of it is the arrow's colour; the best one wins
+    /// if it clearly beats the rest.
+    /// </summary>
     public static (int Row, int Col, string Mode)? FindCursor(RgbImage img)
     {
         // the cursor's name tag has a long red underline nothing else on the box has (red Pokémon fooled the arrow test:

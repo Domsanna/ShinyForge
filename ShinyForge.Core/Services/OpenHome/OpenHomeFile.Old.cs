@@ -7,7 +7,7 @@ namespace ShinyForge.Services.OpenHome;
 /// <summary>
 /// Pokémon from the Game Boy to the DS. Game Boy Pokémon have no PID, which OpenHome's names are made of: OpenHome makes one
 /// up from the trainer, DVs, species and experience, so it's another one after a level. ShinyForge therefore recognises them
-/// by <see cref="GameBoyKey"/> and keeps the PID the Pokémon got first.
+/// by their trainer and DVs and keeps the PID the Pokémon got first.
 /// </summary>
 public static partial class OpenHomeFile
 {
@@ -39,7 +39,8 @@ public static partial class OpenHomeFile
 
     /// <summary>
     /// The PID. Generation 3-5: as Poké Transporter does it, one that would become shiny in a later game gets its first bit
-    /// turned, so it stays as it is. Game Boy: the one OpenHome makes up, except that a shiny one gets a shiny PID.
+    /// turned, so it stays as it is. Game Boy: the one OpenHome makes up, except that a shiny one gets a shiny PID and
+    /// any other one never does (by chance, 1 in 4,096 would).
     /// </summary>
     private static uint PidOf(PKM pk)
     {
@@ -50,7 +51,7 @@ public static partial class OpenHomeFile
 
     private static int Xor(uint pid, ushort tid, ushort sid) => (int)(pid >> 16 ^ pid & 0xFFFF ^ tid ^ sid);
 
-    private static uint GameBoyPid(GBPKM pk)
+    internal static uint GameBoyPid(GBPKM pk)
     {
         int atk = pk.DV16 >> 12, def = pk.DV16 >> 8 & 15, spe = pk.DV16 >> 4 & 15, spc = pk.DV16 & 15;
         var hp = (atk & 1) << 3 | (def & 1) << 2 | (spe & 1) << 1 | spc & 1;
@@ -62,14 +63,15 @@ public static partial class OpenHomeFile
         var pid = (uint)(ulong)Math.Floor(((double)Step(seed == 0 ? 1 : seed) + 2147483648.0) / 4294967295.0 * 4294967296.0);
 
         // then changed until nature, gender, shininess and Unown's letter are the Pokémon's own
-        var shiny = pk.IsShiny || Xor(pid, tid, 0) < 16;
-        if (pk.IsShiny) pid = pid & 0xFFFF | (uint)(tid ^ (ushort)pid) << 16;
+        var shiny = pk.IsShiny;
+        if (shiny) pid = pid & 0xFFFF | (uint)(tid ^ (ushort)pid) << 16;
+        else if (Xor(pid, tid, 0) < 16) pid ^= 0x80000000;
         var nature = pk.EXP % 25;
         var ratio = PersonalTable.USUM[pk.Species].Gender;
         var start = pid;
         for (var i = 0; i < 0xFFFF; i++)
         {
-            if (pid % 25 == nature && Xor(pid, tid, 0) < 8 == shiny && EntityGender.GetFromPIDAndRatio(pid, ratio) == pk.Gender
+            if (pid % 25 == nature && (shiny ? Xor(pid, tid, 0) < 8 : Xor(pid, tid, 0) >= 16) && EntityGender.GetFromPIDAndRatio(pid, ratio) == pk.Gender
                 && (pk.Species != (int)Species.Unown || EntityPID.GetUnownForm3(pid) == pk.Form)) return pid;
             var low = (ushort)(pid ^ (uint)i);
             pid = (shiny ? (uint)(tid ^ low) : pid >> 16) << 16 | low;

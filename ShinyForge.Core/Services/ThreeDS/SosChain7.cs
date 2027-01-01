@@ -74,7 +74,7 @@ public sealed class SosLayout
         }
         catch { }
         var d = new SosLayout { Version = CurrentVersion };
-        try { File.WriteAllText(FilePath, JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true })); } catch { }
+        try { SafeFile.WriteAllText(FilePath, JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true })); } catch { }
         return d;
     }
 }
@@ -197,6 +197,7 @@ public sealed class SosChain7
             }
         }
     }
+
     /// <summary>Every item in the Bag and how many (read from memory), or null when the Bag couldn't be read.</summary>
     public Dictionary<int, int>? BagCounts { get; private set; }
     /// <summary>Sun / Moon: the game's counter starts over after 255 (and the shiny odds with it).</summary>
@@ -214,7 +215,6 @@ public sealed class SosChain7
     private int _extraSwipes, _sameBar;
     private bool _helperOut;
     private bool _callerSwiped;
-    private int _turnsSinceCall;
     // Imprison: in effect now, turned off for the run, which knock-out move is first, the last one used, missed knock-outs
     private bool _imprisoned, _imprisonOff;
     // Imprison's PP just before it was chosen (-1 = nothing to check), and how often in a row it didn't go through
@@ -260,9 +260,9 @@ public sealed class SosChain7
             _mem = gdb;
             gdb.Connect();
         }
-        _input.ReleaseAll();
+        _input!.ReleaseAll();
         _pad = new InputSosPad(_input);
-        var procs = _mem.ListProcesses();
+        var procs = _mem!.ListProcesses();
         var game = Games3DS.Detect(procs, preferredGameId);
         if (game is not { Gen: 7, Gb: null })
             throw new InvalidOperationException("SOS chaining needs Sun, Moon, Ultra Sun or Ultra Moon running on the 3DS.");
@@ -475,7 +475,6 @@ public sealed class SosChain7
         public bool SwitchesToImprison => ImprisonSlot >= 0 && ImprisonSlot != SwiperSlot;
     }
 
-    /// <summary>The party slot of the Imprison Pokémon in the game's party, or -1.</summary>
     /// <summary>The plan for the caller in battle now (its real moves and ability) and the party in the game.</summary>
     private SosAutoPlan AutoPlan(IReadOnlyList<PKM?> party)
     {
@@ -1175,8 +1174,7 @@ public sealed class SosChain7
                 Swiped = _callerSwiped, Imprisoned = _imprisoned, ImprisonPp = _imprisonPp, Seen = _seen.TakeLast(12).ToList(),
             });
             if (json == _resumeSaved) return;
-            File.WriteAllText(_o.ResumeFile + ".new", json);
-            File.Move(_o.ResumeFile + ".new", _o.ResumeFile, overwrite: true);
+            SafeFile.WriteAllText(_o.ResumeFile, json);
             _resumeSaved = json;
         }
         catch (Exception e) { AppPaths.Log("SOS bot (note of the chain): " + e.Message); }
@@ -1371,11 +1369,12 @@ public sealed class SosChain7
         return TextRecognition.Read(new RgbImage(x1 - x0, y1 - y0, px), "en") ?? "";
     }
 
+    /// <summary>The Bag pocket opened last (-1 = none yet).</summary>
+    private int _lastTab = -1;
+
     /// <summary>Uses the first of <paramref name="items"/> found in a Bag pocket: BAG, the pocket, the item (looked for
     /// page by page with the D-pad - this is inside the battle's Bag, never the overworld), Use, and the Pokémon in battle
     /// for a medicine. Returns the item used, or null (backed out to the command menu with B).</summary>
-    private int _lastTab = -1;
-
     private string? UseBagItem(int tab, string[] items, bool onPokemon)
     {
         if (_o.Bottom == null || !TextRecognition.Available) { Say("   (can't read the Bag on this computer - skipped)"); return null; }
@@ -1670,13 +1669,12 @@ public sealed class SosChain7
                 // the helpers itself, and a lower number is not taken for a broken chain (a broken chain shows as the caller gone)
                 bool rose = chain > Chain;
                 if (chain < Chain && Chain < GameChainTop) { Warn($"The chain counter went back from {Chain} to {chain} - the chain broke."); return false; }
-                if (rose) { Chain = chain; _turnsSinceCall = 0; }
-                else _turnsSinceCall++;
+                if (rose) Chain = chain;
                 // every foe slot, not only the newest helper's: any Pokémon not seen before is a new helper (a shiny is never missed)
                 foreach (var slot in new[] { SosMap.HelperSlot(Chain), 1, 2, 3 }.Distinct())
                 {
                     if (Foe(slot) is not { } helper || Key(helper) == callerKey || !_seen.Add(Key(helper))) continue;
-                    if (!rose && Chain >= GameChainTop) { Chain++; _turnsSinceCall = 0; }   // past 255: counted by the bot
+                    if (!rose && Chain >= GameChainTop) Chain++;   // past 255: counted by the bot
                     rose = false;
                     _helperOut = true;
                     _helper = helper;

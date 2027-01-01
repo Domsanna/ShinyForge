@@ -148,6 +148,8 @@ public static class LdnMitmInstaller
         try
         {
             using var z = ZipFile.OpenRead(zip);
+            if (z.Entries.Any(e => e.FullName.Contains("..") || Path.IsPathRooted(e.FullName)))
+                throw new InvalidDataException($"{Path.GetFileName(zip)} holds files outside its own folders - not copied.");
             foreach (var e in z.Entries.Where(e => !e.FullName.EndsWith('/') && take(e.FullName)))
             {
                 var local = Path.Combine(temp, e.FullName);

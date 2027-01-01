@@ -96,19 +96,5 @@ namespace ShinyForge.EncounterBot
             await Connection.WriteBytesAsync(data, ofs, token).ConfigureAwait(false);
         }
 
-        private async Task SetupBoxState(CancellationToken token)
-        {
-            await SetCurrentBox(0, token).ConfigureAwait(false);
-
-            var existing = await ReadBoxPokemon(InjectBox, InjectSlot, token).ConfigureAwait(false);
-            if (existing.Species != 0 && existing.ChecksumValid)
-            {
-                Log("Destination slot is occupied! Dumping the Pokémon found there...");
-                DumpPokemon(DumpSetting.DumpFolder, "saved", existing);
-            }
-
-            Log("Clearing destination slot to start the bot.");
-            await SetBoxPokemon(Blank, InjectBox, InjectSlot, token).ConfigureAwait(false);
-        }
     }
 }

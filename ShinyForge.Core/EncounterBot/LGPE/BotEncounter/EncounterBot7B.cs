@@ -90,7 +90,7 @@ namespace ShinyForge.EncounterBot
                 if (pk is not null && hash != SearchUtil.HashByDetails(pk))
                 {
                     await HandleEncounter(pk, token, false);
-                    hash = hash.Equals("") || pk is not null ? SearchUtil.HashByDetails(pk) : "";
+                    hash = SearchUtil.HashByDetails(pk);
                 }
             }
         }

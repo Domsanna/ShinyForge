@@ -160,11 +160,11 @@ internal sealed class Probe : IDisposable
         }
     }
 
-    /// <summary>Taps B every 3 minutes during long work so the Switch doesn't auto-sleep.</summary>
     /// <summary>Touched while this works, so a separate keep-awake job (scratch) stays off sys-botbase's only connection.</summary>
     public static readonly string BusyFile = Path.Combine(Path.GetTempPath(), "SwitchProbe.busy");
     private DateTime _lastBusy;
 
+    /// <summary>Taps B every 3 minutes during long work so the Switch doesn't auto-sleep.</summary>
     private void KeepAwake()
     {
         if (DateTime.UtcNow - _lastBusy > TimeSpan.FromSeconds(20))

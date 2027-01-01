@@ -75,7 +75,7 @@ public static class HuntProfiles
         catch (Exception e)
         {
             AppPaths.Log("hunt_profiles.json: " + e.Message);
-            try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
+            SafeFile.KeepUnreadable(FilePath);
             _all = new();
         }
         return _all;
@@ -247,7 +247,7 @@ public static class HuntProfiles
 
     /// <summary>
     /// Called every few seconds: adds the time since the last call to each active hunt whose bot is hunting
-    /// (<paramref name="isHunting"/>) or whose timer was started by hand. If ShinyForge was closed while a bot kept hunting,
+    /// or whose timer was started by hand. If ShinyForge was closed while a bot kept hunting,
     /// the time it hunted is taken from its encounter log (encounters less than 10 minutes apart).
     /// </summary>
     public static void Tick() => Tick(IsHunting, AutoDetect);
@@ -280,8 +280,8 @@ public static class HuntProfiles
     /// A bot is hunting a game that has no active hunt of its own: the hunt is found by itself. Games that share a bot (Sword /
     /// Shield, FireRed / LeafGreen...) share one active hunt, so when the bot now hunts the other game, that game's hunt takes
     /// over and the other one is paused - the hunt always names the game being hunted. A paused hunt of that game whose target is
-    /// the PokÃ©mon being hunted is made active again; otherwise a new one is made from the encounter log - its target (the
-    /// PokÃ©mon met most since the last shiny), start (the first encounter since the last shiny), encounters and the time
+    /// the Pokémon being hunted is made active again; otherwise a new one is made from the encounter log - its target (the
+    /// Pokémon met most since the last shiny), start (the first encounter since the last shiny), encounters and the time
     /// already spent hunting all come from the log. Returns the hunt, or null.
     /// </summary>
     public static HuntProfile? AutoStart(Game game)
@@ -298,13 +298,13 @@ public static class HuntProfiles
             }
             catch (Exception e) { AppPaths.Log("Hunt profile (log): " + e.Message); }
         }
-        // the target: what the recent encounters are (a soft-reset hunt meets one PokÃ©mon), else the game's first stop target
+        // the target: what the recent encounters are (a soft-reset hunt meets one Pokémon), else the game's first stop target
         var recent = phase.TakeLast(100).GroupBy(r => r.Species).OrderByDescending(g => g.Count()).FirstOrDefault();
         var target = recent != null && recent.Count() >= phase.TakeLast(100).Count() * 0.6 ? recent.Key
             : HuntingTarget.TryGetValue(game.Id, out var told) ? told
             : AppSettings.Current.For(game.Id).StopTargets.FirstOrDefault() is { } t && t.Species > 0 ? PKHeX.Core.SpeciesName.GetSpeciesName(t.Species, 2) : "";
 
-        // a paused hunt of this game for the same PokÃ©mon comes back (never one of the other game sharing the bot)
+        // a paused hunt of this game for the same Pokémon comes back (never one of the other game sharing the bot)
         var paused = All.Where(p => p.State == HuntState.Paused && p.GameId == game.Id &&
                                     (target.Length == 0 || Collection.Normalize(p.Target) == Collection.Normalize(target)))
                         .OrderByDescending(p => p.Segments.LastOrDefault()?.To ?? p.Created).FirstOrDefault();

@@ -155,7 +155,7 @@ public sealed class TaughtMovement
         catch { return null; }
     }
 
-    public void Save() => File.WriteAllText(FileFor(GameId), JsonSerializer.Serialize(this, Json));
+    public void Save() => SafeFile.WriteAllText(FileFor(GameId), JsonSerializer.Serialize(this, Json));
 
     public static void Delete(string gameId)
     {

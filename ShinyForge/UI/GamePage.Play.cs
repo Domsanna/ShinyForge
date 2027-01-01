@@ -254,7 +254,7 @@ public sealed partial class GamePage
 
     private async Task NewGameSave()
     {
-        var path = Path.Combine(GameSaveFolders.For(_game), $"Pokemon {_game.Title}.sav");
+        var path = RetroArchService.NewSaveFile(_game);
         if (File.Exists(path) && RetroArchService.CheckSave(_game, path).Save != null &&
             !await Dialogs.YesNo(this, $"{path} already holds a save. Use it for the new game anyway? (Its progress is kept in the emulator's backups first.)", "Start a new game"))
             return;

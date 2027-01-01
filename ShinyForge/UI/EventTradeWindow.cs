@@ -107,6 +107,7 @@ public sealed class EventTradeWindow : Window
     private readonly bool _loading;
     private bool _closeConfirmed;
     private CancellationTokenSource? _cts;
+    private Task? _run;
 
     public EventTradeWindow(string? gameId)
     {
@@ -314,8 +315,9 @@ public sealed class EventTradeWindow : Window
             Save();
             Close();
         };
-        RunningParts.Register(this, () => _cts != null ? "The trade bot" : null, () => _cts?.Cancel());
-        Closed += (_, _) => { RunningParts.Unregister(this); if (_open == this) _open = null; };
+        RunningParts.Register(this, () => _cts != null ? "The trade bot" : null, () => RunningParts.StopAndWait(_cts, _run));
+        // closed while it runs: it counts as running until it has put box 1 slot 1 back (StartBot's end)
+        Closed += (_, _) => { if (_cts == null) RunningParts.Unregister(this); if (_open == this) _open = null; };
         Refill();
     }
 
@@ -574,7 +576,7 @@ public sealed class EventTradeWindow : Window
         _start.IsEnabled = false;
         _stop.IsEnabled = true;
         _log.Clear();
-        try { await bot.RunAsync(_o, _cts.Token); }
+        try { await (_run = bot.RunAsync(_o, _cts.Token)); }
         catch (OperationCanceledException) { }
         catch (Exception e)
         {
@@ -586,6 +588,7 @@ public sealed class EventTradeWindow : Window
         {
             _cts?.Dispose();
             _cts = null;
+            if (!IsVisible) RunningParts.Unregister(this);   // the window was closed meanwhile
             _stop.IsEnabled = false;
             _start.IsEnabled = CanStart();
         }

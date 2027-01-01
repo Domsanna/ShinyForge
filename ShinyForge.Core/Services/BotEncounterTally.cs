@@ -69,7 +69,7 @@ public static class BotEncounterTally
         var lines = new List<string>();
         try { if (File.Exists(AppPaths.LogFile)) lines = ImportLog(File.ReadLines(AppPaths.LogFile)); }
         catch (Exception e) { AppPaths.Log("Hunt encounters (encounter bot): reading the log: " + e.Message); }
-        File.WriteAllText(FilePath, string.Concat(lines.Select(l => l + "\n")));
+        SafeFile.WriteAllText(FilePath, string.Concat(lines.Select(l => l + "\n")));
         if (lines.Count > 0) AppPaths.Log($"Hunt encounters (encounter bot): {lines.Count} taken over from the log.");
     }
 

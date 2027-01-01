@@ -444,7 +444,7 @@ public sealed class RecordingService
     private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
 
-    private static int Even(double v) =>Math.Max(2, (int)Math.Round(v / 2) * 2);
+    private static int Even(double v) => Math.Max(2, (int)Math.Round(v / 2) * 2);
 
     /// <summary>
     /// The audio that belongs to a capture source: 3DS Capture's own sound for the 3DS windows, otherwise the capture card's
@@ -469,7 +469,7 @@ public sealed class RecordingService
         foreach (var f in Directory.EnumerateFiles(folder, "Recording_*.mp4"))
         {
             var m = Regex.Match(Path.GetFileNameWithoutExtension(f), @"Recording_(\d+)");
-            if (m.Success) max = Math.Max(max, int.Parse(m.Groups[1].Value));
+            if (m.Success && int.TryParse(m.Groups[1].Value, out var n)) max = Math.Max(max, n);
         }
         return max + 1;
     }
@@ -490,10 +490,10 @@ public sealed class RecordingService
 
         var cmd = BuildCapture(spec, bigBuffers: true);
         LastError = null;
-        _appAudio?.Dispose();
+        if (_session == null) _restarts = 0;   // a new recording (not an automatic restart) gets its own 5 restarts
+        CloseInputs();
         _appAudio = cmd.AppAudio;
         _appAudio?.Start();
-        _grabbers?.Dispose();
         _grabbers = cmd.Grabbers;
         _grabbers?.Start(ff);
         var output = Path.Combine(folder, "Recording_%04d.mp4");
@@ -529,6 +529,7 @@ public sealed class RecordingService
         _session ??= new Session(folder, start, DateTime.Now, segmentSeconds);
         _last = (spec, folder, minutes, segmentSeconds);
         _wanted = true;
+        lock (Started) if (!Started.Contains(this)) Started.Add(this);
         _lastSize = -1;
         _lastGrowth = DateTime.Now;
         Status?.Invoke($"Recording ({cmd.Description}) - {minutes}-minute segments starting at Recording_{start:0000}.mp4");
@@ -570,15 +571,13 @@ public sealed class RecordingService
     private int _restarts;
     private long _lastSize = -1;
     private DateTime _lastGrowth = DateTime.Now;
-    /// <summary>All recorders of this run (one per open game page).</summary>
-    public static readonly List<RecordingService> Instances = new();
-
-    public RecordingService() { lock (Instances) Instances.Add(this); }
+    /// <summary>The recorders that were started and not stopped (one per game page at most).</summary>
+    private static readonly List<RecordingService> Started = new();
 
     /// <summary>The recordings running now (or wanted and about to be restarted after FFmpeg died).</summary>
     public static List<RecordingService> Running()
     {
-        lock (Instances) return Instances.Where(r => r.IsRecording || r.Wanted).ToList();
+        lock (Started) return Started.Where(r => r.IsRecording || r.Wanted).ToList();
     }
 
     /// <summary>
@@ -598,7 +597,11 @@ public sealed class RecordingService
                 Start(l.Spec, l.Folder, l.Minutes, l.Seconds);
                 return (true, $"Recording had stopped unexpectedly (ffmpeg exited) - restarted automatically (attempt {_restarts}).");
             }
-            catch (Exception e) { return (true, "Recording stopped unexpectedly and restarting failed: " + e.Message); }
+            catch (Exception e)
+            {
+                _wanted = true;   // tried again at the next check (the capture card may be back by then)
+                return (true, "Recording stopped unexpectedly and restarting failed: " + e.Message);
+            }
         }
         var newest = NewestRecording(l.Folder);
         var size = newest?.Length ?? 0;
@@ -612,11 +615,13 @@ public sealed class RecordingService
     public void Stop()
     {
         _wanted = false;
+        lock (Started) Started.Remove(this);
         var session = _session;
         _session = null;
         try
         {
             if (IsRecording) StopFfmpeg();
+            else CloseInputs();   // FFmpeg had died: what fed it ends too
         }
         finally
         {
@@ -635,10 +640,16 @@ public sealed class RecordingService
                 _ffmpeg.Kill();
         }
         catch { try { _ffmpeg?.Kill(); } catch { } }
+        CloseInputs();
+        Status?.Invoke("Recording stopped.");
+    }
+
+    /// <summary>Lets go of what feeds FFmpeg: the 3DS Capture sound and the window grabbers.</summary>
+    private void CloseInputs()
+    {
         _appAudio?.Dispose();
         _appAudio = null;
         _grabbers?.Dispose();
         _grabbers = null;
-        Status?.Invoke("Recording stopped.");
     }
 }

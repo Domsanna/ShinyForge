@@ -16,7 +16,7 @@ public sealed record Diagnosis(string Cause, IReadOnlyList<string> Steps, string
 /// <item><see cref="AffectsGameplay"/> splits problems that stop or endanger a hunt / a save (shown to the user) from minor ones
 /// (overlay, clips, backups, recordings...) that are only written to <see cref="IssuesLog"/> and listed under "minor issues".</item>
 /// <item><see cref="Diagnose"/> explains a problem, gives step-by-step solutions and, where possible, a fix ShinyForge tries itself.</item>
-/// <item><see cref="ReportUrl"/> builds a GitHub "new issue" link with the problem, the diagnosis and a log excerpt,
+/// <item><see cref="PrepareReport"/> builds a GitHub "new issue" link with the problem, the diagnosis and a log excerpt,
 /// with personal details (user name, PC name, folders, IP and e-mail addresses) removed. Nothing is sent automatically:
 /// the browser opens the form and the user decides whether to submit it.</item>
 /// </list>
@@ -125,7 +125,7 @@ public static class ErrorDoctor
                         "The Switch must run Atmosphère with sys-botbase installed (it listens on port 6000).",
                         "Check the Switch's IP address: System Settings → Internet → Connection Status, and enter it in Settings if it changed.",
                     },
-                    "Test the connection to the Switch", () => Task.Run(() => TestPort("Switch", s.SwitchIP, 6000)));
+                    "Test the connection to the Switch", () => Task.Run(() => TestPort("Switch", s.SwitchIP, s.SwitchPort)));
             if (m.Contains("has stopped"))
                 return new("The Python hunter closed (it crashed or found a shiny).",
                     new[]
@@ -150,7 +150,7 @@ public static class ErrorDoctor
             if (f.StartsWith("Collection tracker"))
                 return new("Live collection monitoring can't read the game from the Switch.",
                     new[] { "Make sure the Switch is on and sys-botbase runs, then check its IP address in Settings." },
-                    "Test the connection to the Switch", () => Task.Run(() => TestPort("Switch", s.SwitchIP, 6000)));
+                    "Test the connection to the Switch", () => Task.Run(() => TestPort("Switch", s.SwitchIP, s.SwitchPort)));
             return new("The Python hunter reported something unusual.",
                 new[] { "Look at Hunter output on the game page for details; it usually fixes these itself and keeps going." });
         }
@@ -271,7 +271,6 @@ public static class ErrorDoctor
         catch (Exception e) { return "Couldn't check for updates: " + e.Message; }
     }
 
-    /// <summary>Keeps a log file below <paramref name="max"/> bytes by keeping only its last <paramref name="keep"/> bytes.</summary>
     /// <summary>
     /// At every start: ShinyForge's log keeps its last 2 MB once it passes 10 MB (it was never trimmed before and grew to
     /// hundreds of MB on some PCs, which made opening and reporting it slow).
@@ -281,6 +280,7 @@ public static class ErrorDoctor
         try { Trim(AppPaths.LogFile, 10_000_000, 2_000_000); } catch { /* the log is only trimmed when it can be */ }
     }
 
+    /// <summary>Keeps a log file below <paramref name="max"/> bytes by keeping only its last <paramref name="keep"/> bytes.</summary>
     private static void Trim(string file, long max, int keep)
     {
         var info = new FileInfo(file);

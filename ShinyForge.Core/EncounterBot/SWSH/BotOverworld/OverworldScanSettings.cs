@@ -2,7 +2,6 @@
 using System.Threading;
 using System.Collections.Generic;
 
-
 namespace ShinyForge.EncounterBot
 {
     public class OverworldScanSettings : IBotStateSettings

@@ -51,6 +51,7 @@ public class PicnicEggBotSV : PokeRoutineExecutorBase
     {
         if (egg.IsShiny) Log($"A SHINY egg: {SpeciesName.GetSpeciesName(egg.Species, (int)LanguageID.English)} in box {box + 1}, slot {slot + 1}.");
     }
+
     /// <summary>Added to the line that comes every minute.</summary>
     protected virtual string Progress(int eggs) => "";
     /// <summary>What the bot did; also says whether the run is over (else the next Start goes on with it).</summary>
@@ -59,6 +60,7 @@ public class PicnicEggBotSV : PokeRoutineExecutorBase
         var shiny = Mine().Count(p => p.IsShiny);
         return ($"Finished: {eggs} eggs collected{(shiny > 0 ? $", {shiny} of them shiny" : "")}. The game is NOT saved yet: end the picnic and save it yourself.", true);
     }
+
     /// <summary>The find was announced already, so the end isn't announced again.</summary>
     protected bool Announced;
     protected void SaveRun() => _s.Save();

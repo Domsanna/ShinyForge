@@ -259,8 +259,8 @@ public static class DependencyService
                 continue;
             await Task.Delay(1500); // let the browser finish writing
             var dest = Path.Combine(AppPaths.ToolsDir, "PKHeX");
-            if (Directory.Exists(dest)) Directory.Delete(dest, true);
-            ZipFile.ExtractToDirectory(zip.FullName, dest);
+            // over the old copy, not instead of it: PKHeX's settings and the user's plugins folder are in there too
+            ZipFile.ExtractToDirectory(zip.FullName, dest, overwriteFiles: true);
             var exe = Directory.EnumerateFiles(dest, "PKHeX.exe", SearchOption.AllDirectories).FirstOrDefault();
             if (exe != null)
             {
@@ -300,6 +300,10 @@ public static class DependencyService
 
         progress("Unpacking...");
         var dest = Path.Combine(AppPaths.ToolsDir, "Sys-EncounterBot");
+        // SysBot keeps the user's settings beside its program: they move to the new copy
+        var oldConfig = !Directory.Exists(dest) ? null
+            : Directory.EnumerateFiles(dest, "config.json", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTime).FirstOrDefault();
+        var settings = oldConfig == null ? null : File.ReadAllBytes(oldConfig);
         if (Directory.Exists(dest)) Directory.Delete(dest, true);
         ZipFile.ExtractToDirectory(zipPath, dest);
         File.WriteAllText(Path.Combine(dest, VersionMarker), tag); // what the update check compares with
@@ -310,15 +314,14 @@ public static class DependencyService
                   ?? Directory.EnumerateFiles(dest, "*.exe", SearchOption.AllDirectories).FirstOrDefault(f => Path.GetFileName(f).Contains("SysBot", StringComparison.OrdinalIgnoreCase));
         if (exe == null)
             return $"Sys-EncounterBot.NET {tag} was unpacked to {dest}, but no SysBot.exe was found - locate it in Settings.";
+        if (settings != null) File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "config.json"), settings);
         AppSettings.Current.SysBotPath = exe;
         AppSettings.Current.Save();
         return $"Sys-EncounterBot.NET {tag} installed to {Path.GetDirectoryName(exe)}.";
     }
 
     /// <summary>
-    /// Installs every missing program that can be installed automatically (PKHeX last, because it waits for the browser download),
-    /// then opens the download pages of the ones that can't. Returns a summary for the user.
-    /// <paramref name="everything"/> = every tool shown as "Not installed" in Tools &amp; Updates, also the optional ones
+    /// The tools that aren't installed. <paramref name="everything"/> = every tool shown as "Not installed" in Tools &amp; Updates, also the optional ones
     /// (Pokémon Automation) and the ones for a feature not set up yet (pokeldn, esptool); otherwise only <see cref="Dependency.Wanted"/>.
     /// </summary>
     public static List<Dependency> MissingTools(bool? isSwitch, bool everything)
@@ -328,6 +331,10 @@ public static class DependencyService
         return relevant.Where(d => d.State == DepState.Missing && (everything || d.Wanted)).ToList();
     }
 
+    /// <summary>
+    /// Installs every missing program that can be installed automatically (PKHeX last, because it waits for the browser download),
+    /// then opens the download pages of the ones that can't. Returns a summary for the user.
+    /// </summary>
     public static async Task<string> InstallAllMissing(bool? isSwitch, bool everything, Action<string> progress)
     {
         var missing = MissingTools(isSwitch, everything);
@@ -356,7 +363,6 @@ public static class DependencyService
         }
         return string.Join(Environment.NewLine, lines);
     }
-
 
     /// <summary>
     /// macOS: installs FFmpeg / Python with Homebrew if it's there. Linux: system packages need the user's password, so
@@ -569,7 +575,6 @@ public static class DependencyService
         finally { CheckGate.Release(); }
     }
 
-    private const string LibraryItem = "PKHeX library";
     /// <summary>The PKHeX.Core version the last check wants installed by itself (= the user's PKHeX), or null.</summary>
     private static Version? _libraryAuto;
     private static Task? _libraryTask;
@@ -664,7 +669,7 @@ public static class DependencyService
         try
         {
             var idx = await Http.GetFromJsonAsync<JsonObject>("https://api.nuget.org/v3-flatcontainer/pkhex.core/index.json");
-            var versions = (idx?["versions"] as JsonArray)?.Select(x => ParseVersion(x?.ToString())).OfType<Version>().ToList() ?? new();
+            var versions = LibraryVersions((idx?["versions"] as JsonArray)?.Select(x => x?.ToString() ?? "") ?? []);
             var loaded = PkhexLibrary.Norm(typeof(PKHeX.Core.SaveFile).Assembly.GetName().Version!);
             var app = ParseVersion(All.FirstOrDefault(x => x.Name == "PKHeX")?.Version) is { } a ? PkhexLibrary.Norm(a) : null;
             var follow = app != null && versions.Contains(app) ? app : null;
@@ -726,6 +731,13 @@ public static class DependencyService
     /// <summary>The last "1.2" / "1.2.3" in a text ("v0.71.6-beta" → 0.71.6, "3.32/3.33" → 3.33), or null.</summary>
     internal static Version? ParseVersion(string? text) =>
         System.Text.RegularExpressions.Regex.Matches(text ?? "", @"\d+\.\d+(?:\.\d+)?").LastOrDefault() is { } m && Version.TryParse(m.Value, out var v) ? v : null;
+
+    /// <summary>
+    /// The released PKHeX.Core versions in NuGet's list. Test builds don't count: its "19.12.10-pullrequest2591.18" would read as
+    /// 2591.18, newer than everything, and the library was never updated on a PC without PKHeX.
+    /// </summary>
+    internal static List<Version> LibraryVersions(IEnumerable<string> listed) =>
+        listed.Where(v => !v.Contains('-')).Select(ParseVersion).OfType<Version>().ToList();
 
     /// <summary>Is <paramref name="latest"/> newer than <paramref name="installed"/>? False when either can't be read.</summary>
     internal static bool IsNewer(string? latest, string? installed) =>
@@ -1016,5 +1028,4 @@ public static class DependencyService
         catch (Exception e) { CheckFailed("system packages", e); }
         return list;
     }
-
 }

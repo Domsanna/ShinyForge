@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 
-
 namespace ShinyForge.EncounterBot
 {
     public class DelaySettings

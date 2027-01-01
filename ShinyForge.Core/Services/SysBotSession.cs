@@ -312,7 +312,7 @@ internal abstract class SysBotLink : IDisposable
 /// <summary>WiFi: one text line per command ("\r\n"), answers are text lines (hex for data).</summary>
 internal sealed class WifiLink : SysBotLink
 {
-    private TcpClient _c = new();
+    private TcpClient _c = null!;
     private NetworkStream _s = null!;
     private readonly byte[] _buf = new byte[1 << 16];
     private int _start, _end;

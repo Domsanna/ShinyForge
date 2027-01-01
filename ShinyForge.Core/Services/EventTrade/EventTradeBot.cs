@@ -931,7 +931,7 @@ internal sealed class ZaTrade : TradeRoutine
     private static readonly long[] CodeLengthPointer = { 0x6136238, 0x52 };
     private const ulong OverworldOffset = 0x610C858, MenuOffset = 0x612DA80, ConnectedOffset = 0x6133458;
     private const int SlotSize = 0x148;
-    private const byte Overworld = 0, LinkPlay = 2, InBoxMenu = 4;
+    private const byte LinkPlay = 2, InBoxMenu = 4;   // 0 = the overworld
     private ulong _box;
     private bool _fromOverworld = true;
 

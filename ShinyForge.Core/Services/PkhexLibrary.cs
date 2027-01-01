@@ -83,7 +83,7 @@ public static class PkhexLibrary
     private static string Read(string path) { try { return File.Exists(path) ? File.ReadAllText(path).Trim() : ""; } catch { return ""; } }
 
     /// <summary>This version is downloaded, checked against this ShinyForge build, and waits for the next start.</summary>
-    public static bool IsReady(Version v) => VersionOf(Staged) == Norm(v) && Read(StagedFor) == BuildStamp();
+    public static bool IsReady(Version v) => Read(StagedNightly).Length == 0 && VersionOf(Staged) == Norm(v) && Read(StagedFor) == BuildStamp();
 
     /// <summary>This version failed the check (or broke while running) with this ShinyForge build.</summary>
     public static bool IsRejected(Version v) =>
@@ -222,7 +222,7 @@ public static class PkhexLibrary
         await InstallGate.WaitAsync();
         try
         {
-            if (IsReady(v) && Read(StagedNightly).Length == 0) return ReadyText(v);
+            if (IsReady(v)) return ReadyText(v);
             if (IsRejected(v)) return RejectedText(v);
             Directory.CreateDirectory(Folder);
             var work = Path.Combine(Folder, "checking");
@@ -230,7 +230,7 @@ public static class PkhexLibrary
             Directory.CreateDirectory(work);
             var dll = Path.Combine(work, Dll);
 
-            if (VersionOf(Staged) == v)
+            if (VersionOf(Staged) == v && Read(StagedNightly).Length == 0)
                 File.Copy(Staged, dll, true); // downloaded before, only the ShinyForge build changed: check again
             else
             {

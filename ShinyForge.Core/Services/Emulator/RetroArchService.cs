@@ -277,12 +277,14 @@ public static class RetroArchService
         if (list.Count > 10) list.RemoveRange(10, list.Count - 10);
     }
 
-    /// <summary>A save file for a new game (no save chosen): "&lt;game&gt;.sav" in the game's "ROM and save" folder.</summary>
+    /// <summary>Where a new game's save goes: "Pokemon &lt;game&gt;.sav" in the game's "ROM and save" folder.</summary>
+    public static string NewSaveFile(Game game) => Path.Combine(RomAndSaveFolder(game), $"Pokemon {game.Title}.sav");
+
+    /// <summary>The save file for a new game (no save chosen), made empty when it isn't there yet.</summary>
     public static string NewSavePath(Game game)
     {
-        var dir = RomAndSaveFolder(game);
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, $"Pokemon {game.Title}.sav");
+        var path = NewSaveFile(game);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (!File.Exists(path)) File.WriteAllBytes(path, Enumerable.Repeat((byte)0xFF, C(game).SaveSize).ToArray());
         return path;
     }
@@ -367,8 +369,17 @@ public static class RetroArchService
         File.WriteAllBytes(srm, data.Take(size).ToArray());
     }
 
-    /// <summary>Which save the emulator's copy belongs to, and what it held when it last matched it ("&lt;srm&gt;.owner").</summary>
-    public static void MarkSynced(string srm, string save) => File.WriteAllText(srm + ".owner", save + "\n" + Hash(srm));
+    /// <summary>Which save the emulator's copy belongs to, and what both held when they last matched ("&lt;srm&gt;.owner").</summary>
+    public static void MarkSynced(string srm, string save) => SafeFile.WriteAllText(srm + ".owner", save + "\n" + Hash(srm) + "\n" + Hash(save));
+
+    /// <summary>The emulator's progress as a file of its own beside a save that something else changed meanwhile.</summary>
+    private static string KeepBeside(string srm, string save, int size)
+    {
+        var other = Path.Combine(Path.GetDirectoryName(save)!, Path.GetFileNameWithoutExtension(save) + $" (emulator {DateTime.Now:yyyy-MM-dd HH-mm-ss})" + Path.GetExtension(save));
+        WriteBack(srm, other, size);
+        MarkSynced(srm, other);   // it's kept there: the next Play must not copy it over the save
+        return other;
+    }
 
     /// <summary>
     /// ShinyForge was closed while the game was still being played: the emulator's copy has progress the user's save hasn't.
@@ -382,6 +393,13 @@ public static class RetroArchService
         var lines = File.ReadAllLines(owner);
         if (lines.Length < 2 || !lines[0].Equals(save, StringComparison.OrdinalIgnoreCase) || lines[1] == Hash(srm)) return null;
         if (CheckSave(game, srm).Save == null) return null;
+        // the save went on without the emulator since (played on a console, another emulator): neither progress is overwritten
+        if (lines.Length > 2 && File.Exists(save) && lines[2] != Hash(save))
+        {
+            var beside = KeepBeside(srm, save, C(game).SaveSize);
+            AppPaths.Log($"Emulator: {save} changed since a session ShinyForge didn't see end - its progress saved as {beside}");
+            return $"Progress from the last time you played is in {Path.GetFileName(beside)} beside your save: your save was changed by something else since, so it was left alone.";
+        }
         if (File.Exists(save)) Backup(game, save, "replaced");
         WriteBack(srm, save, C(game).SaveSize);
         MarkSynced(srm, save);
@@ -415,7 +433,7 @@ public static class RetroArchService
 
     /// <summary>
     /// Plays <paramref name="rom"/> with <paramref name="save"/>: backs the save up, hands it to RetroArch, waits until
-    /// RetroArch closes and copies the game's progress back into the save. <paramref name="started"/> runs once the window is up.
+    /// RetroArch closes and copies the game's progress back into the save.
     /// </summary>
     public static async Task<PlayResult> PlayAsync(Game game, string rom, string save, Action<string> status, CancellationToken ct = default)
     {
@@ -468,8 +486,7 @@ public static class RetroArchService
         if (File.Exists(save) && File.GetLastWriteTimeUtc(save) != saveStamp)
         {
             // something else changed the save while the game ran: keep both
-            var other = Path.Combine(Path.GetDirectoryName(save)!, Path.GetFileNameWithoutExtension(save) + $" (emulator {DateTime.Now:yyyy-MM-dd HH-mm})" + Path.GetExtension(save));
-            WriteBack(srm, other, size);
+            var other = KeepBeside(srm, save, size);
             AppPaths.Log($"Emulator: {save} changed while the game ran - the game's progress saved as {other}");
             return new(true, $"Your save file was changed by something else while you played, so it was left alone - the game's progress is in {Path.GetFileName(other)} beside it.");
         }

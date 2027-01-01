@@ -3,8 +3,8 @@ using ShinyForge.Core;
 namespace ShinyForge.Services;
 
 /// <summary>
-/// The parts of ShinyForge that keep working in the background: shiny hunts (Python hunter, SysBot.exe, 3DS bot) and
-/// recordings. When the user closes ShinyForge they are listed and, if the user agrees, stopped together with it - the
+/// The parts of ShinyForge that keep working in the background: shiny hunts (Python hunter, SysBot.exe, 3DS bot), the other
+/// bots (trades, the HOME sorter...) and recordings. When the user closes ShinyForge they are listed and, if the user agrees, stopped together with it - the
 /// hunter used to keep pressing buttons on the Switch after ShinyForge was gone.
 /// </summary>
 public static class RunningParts
@@ -23,6 +23,16 @@ public static class RunningParts
     public static void Unregister(object owner)
     {
         lock (Others) Others.RemoveAll(o => ReferenceEquals(o.Owner, owner));
+    }
+
+    /// <summary>
+    /// Stops a bot that runs in a task and waits until it's really done: the trade bot puts box 1 slot 1 back, the sorter puts
+    /// down the Pokémon it carries. Without the wait ShinyForge was gone before that happened.
+    /// </summary>
+    public static void StopAndWait(CancellationTokenSource? cts, Task? run)
+    {
+        try { cts?.Cancel(); } catch (ObjectDisposedException) { }   // it ended by itself meanwhile
+        try { run?.Wait(TimeSpan.FromSeconds(45)); } catch { }       // stopped or failed: its window says so
     }
 
     /// <summary>The names of the registered parts that run (no process scan).</summary>

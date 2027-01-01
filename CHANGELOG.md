@@ -2,6 +2,26 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.9.2
+
+A check of the whole program: bugs fixed, code cleaned up, and every document compared with what ShinyForge really does.
+
+### Fixed
+- **FireRed/LeafGreen hunter: a shiny could be lost.** If the hunter stopped with an error right after it found one, for example because `encounters.csv` was open in Excel or the WiFi dropped during auto-catch, ShinyForge started it again and that reset the game. The find is now held from the moment it's seen, and nothing is pressed until you answer. Encounters that can't be written to the log are kept and added later, and a damaged counter file is rebuilt from the log.
+- **Play tab: progress could be overwritten.** When your save file was changed by something else while you played, or the emulator was closed the hard way, one of the two could replace the other. Both are kept now, next to each other. For a new game the tab also shows the right save file.
+- **Backups: a new folder after every start.** ShinyForge made another backup folder for the same file each time it was started, so old backups piled up and the number of copies to keep wasn't respected. Each file has one folder now. The old folders are merged into it at the next backup of that file, and then only the newest copies are kept: 20 for a save and 3 for a spreadsheet, unless you changed that in Settings > Backups.
+- **Closing ShinyForge while a bot runs.** The trade bot, the Pokémon inspector and the HOME Box Sorter now get the time to put everything back, such as the Pokémon in box 1 slot 1, before ShinyForge closes.
+- **Keep the computer awake** covers every bot now, also the encounter bot, SysBot.exe, the HOME Box Sorter and the turbo button.
+- **OpenHome: an ordinary Game Boy Pokémon could turn up shiny.** About 1 in 4,096 did. Pokémon that are in your banks already stay as they are.
+- **The part that reads your saves didn't update itself** on a PC where ShinyForge doesn't find PKHeX: an old test build in NuGet's list was taken for the newest version.
+- **FullDex and pokeldn couldn't be installed** when ShinyForge's data is on another drive than Windows, for example with the portable version on a USB stick.
+- **Damaged files aren't overwritten.** When a file with your hunts, achievements or bot settings can't be read, ShinyForge keeps a copy of it before it starts a new one. More files are written in one go, so a crash or power cut can't cut them off.
+- **Phone remote:** a device that connects and sends nothing can't block it any more.
+- Recordings and clips that didn't start no longer leave FFmpeg running or the capture card in use, and a portable copy is never copied into itself.
+
+### Changed
+- The guide, the README and the privacy page were corrected. The privacy page now also lists signing in to RetroAchievements on the Play tab, the pictures and clips posted to your Discord, DexTracker's pictures and its sync with another device.
+
 ## 3.9.1
 
 ### Added

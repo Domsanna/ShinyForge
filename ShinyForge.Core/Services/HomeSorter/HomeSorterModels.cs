@@ -59,10 +59,6 @@ public sealed class HomeSorterOptions
     public int RejectBoxStart { get; set; } = 250;
     public int RejectBoxEnd { get; set; } = 300;
 
-    /// <summary>
-    /// Box 1 is never sorted into: HOME puts gifts, transfers and newly sent Pokémon there. Scans always start at box 1
-    /// (it's read too - a new arrival that fills a missing living dex slot moves into the dex, the rest stays).
-    /// </summary>
     /// <summary>Shown when the HOME sorter is opened: a full sort is a long job.</summary>
     public const string LongRunWarning =
         "Organizing Pokémon HOME can take a very long time, depending on how many Pokémon it needs to read and swap.\n\n" +
@@ -74,6 +70,10 @@ public sealed class HomeSorterOptions
         "Keep the Switch / Switch 2 on its dock or charger and leave HOME on the boxes. You can press Stop at any time and " +
         "continue later from where it stopped - everything read and moved so far is remembered.";
 
+    /// <summary>
+    /// Box 1 is never sorted into: HOME puts gifts, transfers and newly sent Pokémon there. Scans always start at box 1
+    /// (it's read too - a new arrival that fills a missing living dex slot moves into the dex, the rest stays).
+    /// </summary>
     public const string Box1Rule = "Box 1 is kept free: HOME puts Pokémon gifts and transfers in box 1, so nothing is ever sorted into it. " +
                                    "Every scan starts at box 1, so where each Pokémon is always counts from the same place.";
     /// <summary>A template file name from Pokémon Automation's Resources\PokemonHome\DexTemplates ("ajp_living_form") or "custom".</summary>

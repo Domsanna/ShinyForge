@@ -85,14 +85,21 @@ def remove_file(path):
         pass
 
 
+def hold_find(found: str = ""):
+    """Holds a find (shiny_hold.flag) from this moment on: if the bot stops now for any reason - the WiFi drops, a file can't be
+    written - the one started after it presses nothing. A find held already is kept."""
+    if HOLD_FLAG.exists():
+        return
+    try:
+        HOLD_FLAG.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\t{found or 'Something was found'}", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def ask_keep_hunting(prompt: str, found: str = "") -> bool:
     """After a find: True = keep hunting. Asked in the console, or with ShinyForge's buttons when it runs the bot.
     The find is held (shiny_hold.flag) until the answer is "keep hunting"."""
-    if not HOLD_FLAG.exists():
-        try:
-            HOLD_FLAG.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\t{found or 'Something was found'}", encoding="utf-8")
-        except OSError:
-            pass
+    hold_find(found)
     keep = _ask_keep_hunting(prompt)
     if keep:
         remove_file(HOLD_FLAG)

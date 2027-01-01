@@ -69,9 +69,12 @@ public sealed class App : Application
         if (ScreenshotDir == null) HealthMonitor.Start();
         NotifyService.Attach();
         PowerGuard.BusyReason = () =>
-            RecordingService.Instances.Any(r => r.IsRecording) ? "a recording"
-            : GamePage.Any3DSHunt ? "the 3DS hunt"
-            : HuntService.IsPythonHuntRunning() ? "the Python hunter" : null;
+            RecordingService.Running().Count > 0 ? "a recording"
+            : RunningParts.FindRegistered().FirstOrDefault() is { } part ? part   // 3DS hunts, SOS chains, trades, the HOME sorter...
+            : EncounterBotService.IsRunning ? "the encounter bot"
+            : HuntService.IsPythonHuntRunning() ? "the Python hunter"
+            : HuntService.SysBotProcesses().Count > 0 ? "SysBot.exe"
+            : TurboService.Describe();
         PowerGuard.Start();
         if (ScreenshotDir == null)
         {

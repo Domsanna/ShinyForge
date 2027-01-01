@@ -15,7 +15,6 @@ namespace ShinyForge.UI;
 /// </summary>
 public sealed class EncounterViewerWindow : Window
 {
-    private readonly Game _game;
     private readonly EncounterWatch _reading;
     private readonly SemaphoreSlim _busy = new(1, 1);
     private readonly TextBlock _source = Skin.Small("Not connected yet.");
@@ -30,11 +29,9 @@ public sealed class EncounterViewerWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HashSet<string> _seen = new();
     private string _lastShown = "";
-    private int _count;
 
     public EncounterViewerWindow(Game game, Func<EncounterReader> connect)
     {
-        _game = game;
         _reading = new EncounterWatch(game, connect);
         Title = $"ShinyForge - encounter viewer ({game.Title})";
         Icon = App.Icon;
@@ -159,7 +156,6 @@ public sealed class EncounterViewerWindow : Window
         foreach (var slot in snap.Slots)
         {
             if (!_seen.Add(EncounterReader.Key(slot))) continue;
-            _count++;
             var pk = slot.Pokemon;
             var line = $"{DateTime.Now:HH:mm:ss}  {EncounterReader.Headline(pk, slot.Partial)}";
             var color = pk.IsShiny ? Skin.Gold : EncounterReader.IsRareForm(pk) ? Skin.Good : Skin.Text;

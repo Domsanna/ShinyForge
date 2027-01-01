@@ -13,7 +13,7 @@ from .capture import make_source
 from .config import ROOT, STATS_PATH, load_calibration, load_ref, sprite_path
 from .controllers import make_controller
 from .detector import ShinyDetector, match_in_region
-from .extras import EMBEDDED, PREVIEW, ask_keep_hunting, remove_file, respect_shiny_hold
+from .extras import EMBEDDED, PREVIEW, ask_keep_hunting, hold_find, remove_file, respect_shiny_hold
 
 
 class Preview:
@@ -54,13 +54,44 @@ class Preview:
 
 
 def load_stats():
-    if STATS_PATH.exists():
-        return json.loads(STATS_PATH.read_text())
-    return {"encounters": 0, "unknown": 0, "shinies": []}
+    stats = {"encounters": 0, "unknown": 0, "shinies": []}
+    if not STATS_PATH.exists():
+        return stats
+    try:
+        stats.update(json.loads(STATS_PATH.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        # cut off (the PC went out while it was written): kept aside, and the count goes on from the encounter log
+        try:
+            STATS_PATH.replace(STATS_PATH.with_name("stats (unreadable).json"))
+        except OSError:
+            pass
+        stats["encounters"] = last_logged_encounter()
+        print(f"stats.json couldn't be read - going on from encounter {stats['encounters']} (from encounters.csv).")
+    return stats
+
+
+def last_logged_encounter() -> int:
+    """The highest encounter number in encounters.csv, 0 when there is none."""
+    best = 0
+    try:
+        with open(ROOT / "encounters.csv", encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                n = row.get("encounter") or ""
+                if n.isdigit():
+                    best = max(best, int(n))
+    except (OSError, ValueError, csv.Error):
+        pass
+    return best
 
 
 def save_stats(stats):
-    STATS_PATH.write_text(json.dumps(stats, indent=2))
+    """The whole file or none of it. A file another program has open for a moment never stops the hunt: the next save has it all."""
+    try:
+        tmp = STATS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(stats, indent=2), encoding="utf-8")
+        tmp.replace(STATS_PATH)
+    except OSError as e:
+        print(f"  stats.json couldn't be written ({e}) - trying again at the next encounter.")
 
 
 def save_shot(folder, frame, tag):
@@ -78,9 +109,13 @@ CSV_COLS = ["encounter", "time", "verdict", "species", "level", "hp", "max_hp",
             "nature", "ability_slot", "hidden_power", "shiny", "shiny_value", "pid", "note"]
 
 
+_unwritten: list = []   # encounters not in encounters.csv yet (Excel has it open)
+
+
 def log_encounter_csv(n, verdict, p, note):
+    """Adds the encounter to encounters.csv. While Excel has the file open nothing can be written: those encounters are kept and
+    added with the next one - the hunt itself never stops for it."""
     path = ROOT / "encounters.csv"
-    new = not path.exists()
     row = {"encounter": n, "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "verdict": verdict, "note": note}
     if p is not None:
         hp_t, hp_p = p.hidden_power
@@ -91,11 +126,18 @@ def log_encounter_csv(n, verdict, p, note):
                     "nature": p.nature, "ability_slot": p.ability_slot,
                     "hidden_power": f"{hp_t} {hp_p}", "shiny": p.is_shiny,
                     "shiny_value": p.shiny_value, "pid": f"{p.pid:08X}"})
-    with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=CSV_COLS)
-        if new:
-            w.writeheader()
-        w.writerow(row)
+    _unwritten.append(row)
+    try:
+        new = not path.exists()
+        with open(path, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=CSV_COLS)
+            if new:
+                w.writeheader()
+            w.writerows(_unwritten)
+        _unwritten.clear()
+    except OSError:
+        if len(_unwritten) == 1:
+            print("  encounters.csv is open in another program (Excel?) - the encounters are added once it's closed.")
 
 
 def alert_shiny(beep=True):
@@ -285,6 +327,7 @@ class Hunter:
 
                 # Shiny (or stop_on_unknown): stop everything and wait for the user.
                 if verdict == "shiny":
+                    hold_find("SHINY Deoxys")
                     self.stats["encounters"] = n
                     p = save_shot("shinies", self.det.annotate(frame, r), "SHINY_DEOXYS")
                     self.stats["shinies"].append({"encounter": n, "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}",

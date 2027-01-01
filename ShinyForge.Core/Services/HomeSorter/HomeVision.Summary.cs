@@ -38,7 +38,6 @@ public static partial class HomeVision
         return votes.Count == 1 && nameDex <= 0 && best.Value == 1 && SpeciesNames.Count == 0 ? best.Key : -1;
     }
 
-    /// <summary>Species names → national dex number, from PKHeX (per HOME language), with a fuzzy match for OCR slips.</summary>
     /// <summary>Natures, abilities and moves as the games spell them (PKHeX's lists): OCR slips like "H a Sty", "t Swim" or
     /// "• Fire Punch" become "Hasty", "Swift Swim", "Fire Punch", so the same Pokémon always gets the same details.</summary>
     public static class GameText
@@ -87,6 +86,7 @@ public static partial class HomeVision
         }
     }
 
+    /// <summary>Species names → national dex number, from PKHeX (per HOME language), with a fuzzy match for OCR slips.</summary>
     public static class SpeciesNames
     {
         private static readonly Dictionary<string, Dictionary<string, int>> ByLang = new();
@@ -154,7 +154,6 @@ public static partial class HomeVision
         return mon;
     }
 
-    /// <summary>The part after "Lv." with letters OCR confuses with digits turned back into digits ("Lv. S" → 5).</summary>
     /// <summary>The level: OCR first (each good read teaches the digit shapes), the learned shapes when OCR drops the
     /// digits - Windows OCR skips a lone "5" or thin "1"s, which made level 5 and level 11 Pokémon "Lv. 0".</summary>
     public static int ReadLevel(RgbImage img)
@@ -172,6 +171,7 @@ public static partial class HomeVision
         return glyphs.Count > 0 && LevelDigitShapes.Read(crop, glyphs) is { } v and >= 1 and <= 100 ? v : 0;
     }
 
+    /// <summary>The part after "Lv." with letters OCR confuses with digits turned back into digits ("Lv. S" → 5).</summary>
     private static string LevelDigits(string t)
     {
         var at = t.IndexOf('.');

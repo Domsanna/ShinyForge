@@ -62,8 +62,6 @@ static partial class EggTest
         private (bool Party, int Row, int Col)? _mark;
         private List<(bool Party, int Box, int Slot)>? _group;
         private int _presses;
-        /// <summary>Every so many presses at the PC, one of the D-pad gets lost.</summary>
-        public int LoseEvery;
         /// <summary>The X menu's cursor, two rows of five: Pokémon is 1, the Pokémon Camp 6.</summary>
         public int MenuAt = 1;
         /// <summary>Whole columns moved to the party and back, and the ones released right in a box.</summary>
@@ -287,7 +285,6 @@ static partial class EggTest
 
         private void Boxes(string b)
         {
-            if (LoseEvery > 0 && b[0] == 'D' && ++_presses % LoseEvery == 0) return;
             switch (b)
             {
                 case "Y" when _held == null && _group == null && _mark == null: _mode = (_mode + 1) % 3; break;

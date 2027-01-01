@@ -76,6 +76,7 @@ public sealed class AlcremieBoardRun(ISwShEyes eyes, ISwShPad pad, AlcremieBoard
     {
         for (var i = 0; i < times; i++) { token.ThrowIfCancellationRequested(); pad.Press(b, wait + settings.ExtraWait); }
     }
+
     /// <summary>Quickly through a list; where it ends up is read afterwards, so a lost press does no harm.</summary>
     private void Scroll(int by)
     {

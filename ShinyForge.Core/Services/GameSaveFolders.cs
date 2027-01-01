@@ -89,7 +89,7 @@ public static class GameSaveFolders
             var full = Path.GetFullPath(folder).TrimEnd('\\', '/');
             if (paths.Any(p => p?.GetValue<string>() is { } s && s.TrimEnd('\\', '/').Equals(full, StringComparison.OrdinalIgnoreCase))) return true;
             paths.Add(full);
-            File.WriteAllText(cfg, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(cfg, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             return true;
         }
         catch (Exception e) { AppPaths.Log("PKHeX save folder list: " + e.Message); return false; }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PKHeX.Core;
+using ShinyForge.Core;
 
 namespace ShinyForge.Services.EventTrade;
 
@@ -115,7 +116,7 @@ public static class DexTrade
             catch { return new(); }
         }
 
-        public void Save(GameVersion v) => File.WriteAllText(PathOf(v), JsonSerializer.Serialize(this));
+        public void Save(GameVersion v) => SafeFile.WriteAllText(PathOf(v), JsonSerializer.Serialize(this));
 
         /// <summary>Starts over for a new player (the old player's file stays in the folder).</summary>
         public static void Reset(GameVersion v) { try { File.Delete(PathOf(v)); } catch { } }

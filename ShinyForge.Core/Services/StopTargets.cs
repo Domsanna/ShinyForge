@@ -48,7 +48,7 @@ public static class StopTargets
             if (list == null || list.Count == 0)
             {
                 list = Compute(game);
-                try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, JsonSerializer.Serialize(list)); }
+                try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); SafeFile.WriteAllText(file, JsonSerializer.Serialize(list)); }
                 catch (Exception e) { AppPaths.Log("Stop targets cache: " + e.Message); }
             }
             Cache[game.Id] = list;

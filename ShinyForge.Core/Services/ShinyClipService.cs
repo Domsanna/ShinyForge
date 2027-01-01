@@ -40,14 +40,14 @@ public sealed class ShinyClipService
         return list;
     }
 
-    private static readonly List<ShinyClipService> Instances = new();
-    public ShinyClipService() { lock (Instances) Instances.Add(this); }
+    /// <summary>The buffers that were started and not stopped.</summary>
+    private static readonly List<ShinyClipService> Started = new();
 
     /// <summary>ShinyForge is closing: every clip buffer stops (its FFmpeg would otherwise keep recording on its own).</summary>
     public static void StopAll()
     {
         List<ShinyClipService> all;
-        lock (Instances) all = Instances.ToList();
+        lock (Started) all = Started.ToList();
         foreach (var c in all) c.Stop();
     }
 
@@ -80,6 +80,7 @@ public sealed class ShinyClipService
         var seconds = Math.Clamp(AppSettings.Current.ShinyClipSeconds, 20, 300);
         var wrap = seconds / 10 + 2;
         var cmd = RecordingService.BuildCapture(spec, bigBuffers: false);
+        lock (Started) if (!Started.Contains(this)) Started.Add(this);
         _appAudio = cmd.AppAudio;
         _appAudio?.Start();
         _grabbers = cmd.Grabbers;
@@ -103,7 +104,12 @@ public sealed class ShinyClipService
             LastError = null;
             AppPaths.Log($"Shiny clip buffer started ({seconds}s) from {source}, encoded by {VideoEncoder.Describe()}");
         }
-        catch (Exception e) { LastError = e.Message; }
+        catch (Exception e)
+        {
+            Stop();   // what feeds FFmpeg (the window grabbers, the app's sound) ends too
+            LastError = e.Message;
+            AppPaths.Log("Shiny clip buffer: FFmpeg didn't start: " + e.Message);
+        }
     }
 
     private const string PidFile = "ffmpeg.pid";
@@ -148,6 +154,7 @@ public sealed class ShinyClipService
     public void Stop()
     {
         _wanted = false;
+        lock (Started) Started.Remove(this);
         WaitingForWindow = null;
         if (_ff is { HasExited: false })
         {

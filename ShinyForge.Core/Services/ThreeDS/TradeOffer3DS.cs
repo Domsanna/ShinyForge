@@ -44,7 +44,7 @@ public static class TradeOffer3DS
         try { if (File.Exists(SavedFile)) d = JsonSerializer.Deserialize<Dictionary<string, uint[]>>(File.ReadAllText(SavedFile)) ?? new(); }
         catch { }
         d[gameId] = addresses.Distinct().OrderBy(a => a).ToArray();
-        File.WriteAllText(SavedFile, JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
+        SafeFile.WriteAllText(SavedFile, JsonSerializer.Serialize(d, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     /// <summary>The Pokémon stored at <paramref name="data"/>[<paramref name="at"/>], encrypted or not, or null.</summary>

@@ -101,7 +101,6 @@ namespace ShinyForge.EncounterBot
                     return false;
             }
 
-
             Span<int> pkIVList = stackalloc int[6];
             pk.GetIVs(pkIVList);
             (pkIVList[5], pkIVList[3], pkIVList[4]) = (pkIVList[3], pkIVList[4], pkIVList[5]);

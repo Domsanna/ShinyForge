@@ -49,7 +49,7 @@ def load_recent_pids(n=500):
     return out
 
 
-from .extras import (OVERRIDES, ask_keep_hunting, check_rules, notify, respect_shiny_hold, save_screenshot, switch_screenshot,
+from .extras import (OVERRIDES, ask_keep_hunting, check_rules, hold_find, notify, respect_shiny_hold, save_screenshot, switch_screenshot,
                      wait_while_paused, write_status)
 from .memory import (BALL_NAMES, BATTLE_MENU, GBA_ANCHOR, IN_BATTLE, INITIAL_SEED, LEGENDARY_OR_MYTHICAL, ROAMERS, STATIC_SPOTS,
                      GameMemory, current_seed_offset)
@@ -208,6 +208,8 @@ class MemoryHunter:
         targets = [s.lower() for s in self.h.get("target_species", []) or []]
         target_hit = bool(targets) and p.species_name.lower() in targets
         rule = check_rules(p, self.rules)
+        if p.is_shiny or target_hit or rule:
+            hold_find(self.found_text(p))   # before anything that could fail
         log_encounter_csv(n, verdict, p, rule or "")
         save_stats(self.stats)
         self.status("found" if (p.is_shiny or target_hit or rule) else "hunting", p)
@@ -232,14 +234,23 @@ class MemoryHunter:
         print("*" * 60)
         return True
 
+    @staticmethod
+    def found_text(p) -> str:
+        return ("SHINY " if p.is_shiny else "") + f"{p.species_name} (PID {p.pid:08X})"
+
     def after_find(self, p) -> bool:
         """Something was found: optional auto-catch, then wait for the user. True = keep hunting."""
         self.status("found", p)
-        if self.auto_catch(p):
+        try:
+            caught = self.auto_catch(p)
+        except OSError as e:   # the connection dropped: the find stays held and the battle is the user's
+            self.warn(f"Auto-catch: lost the connection to the Switch ({e}) - stopped, the battle is yours.")
+            caught = False
+        if caught:
             notify(self.cfg, f"Caught {p.species_name}!", "Auto-catch caught it. SAVE THE GAME before you continue hunting!",
                    important=True)
             print("\n  CAUGHT! Save the game in the START menu before continuing to hunt (a reset would lose it).")
-        return self.wait_for_user(("SHINY " if p.is_shiny else "") + f"{p.species_name} (PID {p.pid:08X})")
+        return self.wait_for_user(self.found_text(p))
 
     # ---------------------------------------------------------------- optional auto-catch
     def auto_catch(self, p) -> bool:

@@ -75,7 +75,6 @@ namespace ShinyForge.EncounterBot
             var sav = await GetFakeTrainerSAV(token).ConfigureAwait(false);
             InitSaveData(sav);
 
-
             if (!IsValidTrainerData())
                 throw new Exception("Trainer data is not valid. Refer to the SysBot.NET wiki for bad or no trainer data.");
             if (await GetTextSpeed(token).ConfigureAwait(false) < TextSpeedOption.Fast)
@@ -403,35 +402,8 @@ namespace ShinyForge.EncounterBot
             };
         }
 
-        public List<SwitchButton> ParseActions(string config_actions)
-        {
-            var action = new List<SwitchButton>();
-            var actions = $"{config_actions.ToUpper()},";
-            var word = "";
-            var index = 0;
-
-            while (index < actions.Length - 1)
-            {
-                if ((actions.Length > 1 && (actions[index + 1] == ',' || actions[index + 1] == '.')) || actions.Length == 1)
-                {
-                    word += actions[index];
-                    if (Enum.IsDefined(typeof(SwitchButton), word))
-                        action.Add((SwitchButton)Enum.Parse(typeof(SwitchButton), word));
-                    actions.Remove(0, 1);
-                    word = "";
-                }
-                else if (actions[index] == ',' || actions[index] == '.' || actions[index] == ' ' || actions[index] == '\n' || actions[index] == '\t' || actions[index] == '\0')
-                    actions.Remove(0, 1);
-                else
-                {
-                    word += actions[index];
-                    actions.Remove(0, 1);
-                }
-                index++;
-            }
-
-            return action;
-        }
+        public List<SwitchButton> ParseActions(string config_actions) =>
+            SplitList(config_actions).Where(w => Enum.IsDefined(typeof(SwitchButton), w)).Select(Enum.Parse<SwitchButton>).ToList();
 
         public string GetString(PB8 pk)
         {

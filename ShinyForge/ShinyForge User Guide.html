@@ -198,7 +198,7 @@
     <div class="card"><b>📈 Hunts, statistics &amp; alerts</b><p>Hunt profiles with a hunt timer, odds, encounter rate and time estimates, plus phone and Discord alerts, a stream overlay and a phone remote.</p></div>
   </div>
   <div class="callout"><strong>Finding things</strong>Type in the <b>search box</b> at the top (or press <kbd>/</kbd>): the matching parts of the guide show up as you type, even with a typo or a different word for the same thing. Or <b>ask a question in your own words</b>, like <i>"how do I get a notification on my phone?"</i>, and press <kbd>Enter</kbd> to jump straight to the answer. Questions are understood by a small language model that runs in your browser: the first time, it's downloaded from Hugging Face (about 25 MB, needs the internet; your browser keeps it afterwards). What you type never leaves your PC. Without the internet the search still finds matching words. Click any picture to see it full size.</div>
-  <div class="callout tip"><strong>Good to know</strong>Nothing risky happens unless you turn it on. Shiny RNG manipulation and auto-catch are <b>off</b> until you switch them on yourself. ShinyForge never changes your save files: it reads copies and makes backups before touching a spreadsheet.</div>
+  <div class="callout tip"><strong>Good to know</strong>Nothing risky happens unless you turn it on. Shiny RNG manipulation and auto-catch are <b>off</b> until you switch them on yourself. ShinyForge doesn't change your save files: it only reads them. The one exception is the <a href="#play-gb">Play tab</a>, where you play and save the game yourself, and it keeps a backup of the save each time. Spreadsheets are backed up before they're updated.</div>
 </section>
 
 <!-- ============================================================ 2 -->
@@ -294,7 +294,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.9.1</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.9.2</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -770,7 +770,7 @@
     <li><b>Open in PKHeX</b> opens the save in PKHeX, if it's installed, and adds the game's save folder to PKHeX's own save folder list.</li>
   </ol>
   <figure class="shot"><img src="Guide images/tab-saves.webp" alt="The Saves tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Saves</b> tab: the save folder, export and Game Info, and getting the save from your console.</figcaption></figure>
-  <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them and never writes to them. <a href="#vivillon">Vivillon patterns</a> makes an edited copy instead.</p>
+  <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them. <a href="#vivillon">Vivillon patterns</a> makes an edited copy instead, and the <a href="#play-gb">Play tab</a> updates the save you play with when you close the emulator, after backing it up.</p>
 
   <h3 id="vivillon">Vivillon patterns: Scarlet/Violet</h3>
   <p>Wild Scatterbug, Spewpa and Vivillon always have the Fancy pattern, unless a postcard is sent from Pokémon GO. <b>Vivillon patterns</b> on the <b>Saves</b> tab does the same without Pokémon GO. It can also give you a living dex of every pattern.</p>
@@ -1182,12 +1182,12 @@
     <div class="card"><b>System check (every minute)</b><p>Checks that everything running still works: hunts, recordings, clip buffer, console connections, disk space and data folders. Problems show in the status bar and a banner, and go to your phone if you set that up. Click the status-bar light for details, <b>Check now</b> or <b>Open log</b>.</p></div>
     <div class="card"><b>Same-Pokémon guard</b><p>If the hunter sees exactly the same Pokémon twice in a row, the reset didn't register. It warns you, holds the reset buttons longer and checks that the game really restarted. If it happens 3 times in a row, ShinyForge restarts the hunter automatically (up to 3 times), then stops and tells you.</p></div>
     <div class="card"><b>Console address changed?</b><p>Before a hunt starts, and whenever a running hunt loses contact for several minutes, ShinyForge checks that the Switch or 3DS still answers. If it doesn't, it asks for the new IP address and carries on.</p></div>
-    <div class="card"><b>Keep the PC awake</b><p>While a hunt or recording runs, Windows won't go to sleep (the screen can still turn off). If the PC sleeps anyway, for example when a laptop lid is closed, you'll be told.</p></div>
+    <div class="card"><b>Keep the PC awake</b><p>While a hunt, any other bot, the HOME Box Sorter, the turbo button or a recording runs, Windows won't go to sleep (the screen can still turn off). If the PC sleeps anyway, for example when a laptop lid is closed, you'll be told.</p></div>
     <div class="card"><b>Diagnosis and fixes</b><p>Click the status-bar light (or <b>Details</b> on Home), then select a problem: the system check shows what ShinyForge thinks went wrong and step-by-step solutions. When it can fix the problem itself (restart a hunt, test the Switch / 3DS connection, repair the data folder, move the overlay to a free port, trim its logs), a button with the fix appears - click it.</p></div>
     <div class="card"><b>Minor problems stay quiet</b><p>Problems that don't affect hunting or playing (stream overlay, shiny clips, recordings, collection tracker, backups, small background hiccups) don't pop up or make a sound. They're written to <code>issues.log</code> in the data folder. Tick <b>Show minor issues</b> to see them.</p></div>
     <div class="card"><b>Report to GitHub</b><p>If the fix didn't help, <b>Report to GitHub</b> opens a filled-in bug report for ShinyForge in your browser. It contains the problem, the diagnosis, the fix result, your version and the end of the log. Your user name, PC name, folders and IP / e-mail addresses are removed first. Nothing is sent until you press <b>Create</b> on GitHub (a free account is needed).</p></div>
     <div class="card"><b>Automatic backups</b><p>Before ShinyForge updates a spreadsheet or exports a save, it backs up the file (only if it changed). It keeps 20 save backups and 3 spreadsheet backups by default. Restore any of them from <b>Settings → Backups → See and restore backups</b>, which first backs up the current file too.</p></div>
-    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Saves are only read. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, <a href="#alcremie">Alcremie forms</a> and <a href="#antique-sinistea">Shiny Antique Sinistea</a>.</p></div>
+    <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Your save files are only read, except the one you play in the Play tab. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, <a href="#alcremie">Alcremie forms</a> and <a href="#antique-sinistea">Shiny Antique Sinistea</a>.</p></div>
   </div>
   <figure class="shot"><img src="Guide images/backups.webp" alt="The Backups window" width="1000" height="560" loading="lazy"><figcaption><b>Settings → Backups → See and restore backups</b>: pick a copy and <b>Restore selected</b>.</figcaption></figure>
 </section>
@@ -1216,7 +1216,7 @@
       Each row says what the check found: <b>Up to date</b> with the newest version it compared against, <b>Update available</b>, or why it couldn't check. Microsoft Excel publishes no version to compare with; it's updated by Office itself (in Excel: File → Account → Update Options → Update Now).</li>
   </ul>
   <h3 id="updates">Updating ShinyForge</h3>
-  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v3.0.0</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
+  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v3.9.2</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
   <ul>
     <li>When ShinyForge starts, it checks the <a href="https://github.com/Domsanna/ShinyForge/releases">ShinyForge GitHub page</a> for a newer release. If there is one, a window shows <b>what's new</b> with these options:
       <ul>

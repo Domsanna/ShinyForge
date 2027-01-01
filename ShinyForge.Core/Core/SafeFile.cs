@@ -11,6 +11,14 @@ public static class SafeFile
 {
     private static readonly UTF8Encoding Utf8NoBom = new(false);
 
+    /// <summary>A data file that couldn't be read: a copy is kept beside it, because the next save replaces it with the defaults.</summary>
+    public static void KeepUnreadable(string path)
+    {
+        var keep = $"{path}.broken-{DateTime.Now:yyyyMMdd-HHmmss}";
+        try { File.Copy(path, keep, overwrite: true); AppPaths.Log($"{Path.GetFileName(path)} couldn't be read: kept as {Path.GetFileName(keep)}"); }
+        catch (Exception e) { AppPaths.Log($"Keeping a copy of {Path.GetFileName(path)}: {e.Message}"); }
+    }
+
     public static void WriteAllText(string path, string text, Encoding? encoding = null)
     {
         var tmp = path + ".tmp";

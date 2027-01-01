@@ -33,6 +33,7 @@ public static class WebServer
         RemoteAction = null;
         RemoteStatus = null;
     }
+
     /// <summary>A running SOS chain (the SOS hunt window sets it): its numbers for the overlay and the phone remote, or null.</summary>
     public static Func<SosLiveInfo?>? SosLive { get; set; }
 
@@ -56,7 +57,7 @@ public static class WebServer
     public static string OverlayUrl => $"http://localhost:{AppSettings.Current.WebPort}/overlay";
     /// <summary>The achievement pop-ups for a Streamlabs / OBS Browser source.</summary>
     public static string AchievementsUrl => $"http://localhost:{AppSettings.Current.WebPort}/achievements";
-    public static string RemoteUrl => $"http://{LanAddresses().FirstOrDefault() ?? "localhost"}:{AppSettings.Current.WebPort}/remote?pin={Pin}";
+    public static string RemoteUrl => $"http://{LanAddresses().FirstOrDefault() ?? "localhost"}:{AppSettings.Current.WebPort}/remote?pin={Uri.EscapeDataString(Pin)}";
 
     /// <summary>Starts/stops the server to match the settings (call after changing them).</summary>
     public static void Apply()
@@ -136,6 +137,7 @@ public static class WebServer
         {
             TcpClient client;
             try { client = await _listener.AcceptTcpClientAsync(token); }
+            catch (SocketException) when (!token.IsCancellationRequested) { await Task.Delay(200, CancellationToken.None); continue; } // one connection failed: the next may not
             catch { break; }
             _ = Task.Run(() => Handle(client), CancellationToken.None); // a request in progress finishes on its own (5 s timeout)
         }
@@ -143,14 +145,14 @@ public static class WebServer
 
     private static async Task Handle(TcpClient client)
     {
-        using var _ = client;
+        using var connection = client;
         try
         {
-            client.ReceiveTimeout = 5000;
+            using var limit = new CancellationTokenSource(5000); // phones open spare connections and send nothing on them
             var stream = client.GetStream();
             var reader = new StreamReader(stream, Encoding.ASCII, false, 4096, leaveOpen: true);
-            var requestLine = await reader.ReadLineAsync() ?? "";
-            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { } // headers
+            var requestLine = await reader.ReadLineAsync(limit.Token) ?? "";
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync(limit.Token))) { } // headers
             var parts = requestLine.Split(' ');
             if (parts.Length < 2) return;
             var url = new Uri("http://x" + parts[1]);
@@ -190,7 +192,7 @@ public static class WebServer
                     break;
                 case "/remote" when s.RemoteEnabled:
                     if (!PinOk()) { await Send(stream, "text/html", "<h2>ShinyForge remote</h2><p>Wrong or missing PIN.</p>", 403); break; }
-                    await Send(stream, "text/html", RemoteHtml.Replace("__PIN__", Pin)); break;
+                    await Send(stream, "text/html", RemoteHtml.Replace("__PIN__", System.Web.HttpUtility.JavaScriptStringEncode(Pin))); break;
                 case "/api/screen" when s.RemoteEnabled && PinOk():
                     var jpg = await Task.Run(SwitchScreenshot);
                     if (jpg != null) await Send(stream, "image/jpeg", jpg);
@@ -207,7 +209,7 @@ public static class WebServer
                     if (part == null) answer = "That isn't running any more.";
                     else
                     {
-                        Task.Run(() => { try { part.Stop(); } catch (Exception e) { AppPaths.Log($"Remote stop of {name}: {e.Message}"); } });
+                        _ = Task.Run(() => { try { part.Stop(); } catch (Exception e) { AppPaths.Log($"Remote stop of {name}: {e.Message}"); } });
                         answer = "Stopping " + part.Name + ".";
                     }
                     AppPaths.Log($"Remote stop '{name}' from {remote}: {answer}");
@@ -391,7 +393,7 @@ tick();setInterval(tick,2000);
 <div class="card"><b>Running now</b><div id="run" class="m">-</div></div>
 <div class="card"><img id="scr" alt="Switch screen"><button class="pa" style="width:100%" onclick="shot()">Refresh screenshot</button></div>
 <script>
-const pin='__PIN__';
+const pin=encodeURIComponent('__PIN__');
 async function tick(){try{const d=await (await fetch('/api/stats?pin='+pin)).json();
  document.getElementById('src').textContent=d.source||'No hunt log yet';
  if(d.sos){document.getElementById('c').textContent='Chain '+d.sos.Chain.toLocaleString();

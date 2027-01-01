@@ -2,7 +2,6 @@
 using System.ComponentModel;
 using System.Threading;
 
-
 namespace ShinyForge.EncounterBot
 {
     public class RNGSettings : IBotStateSettings

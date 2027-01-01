@@ -19,15 +19,19 @@ void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} 
 // Dev test files (test saves, trackers, Python bot): SHINYFORGE_FILES, else D:\ShinyForge Files, else the Desktop.
 var devFiles = Environment.GetEnvironmentVariable("SHINYFORGE_FILES") is { Length: > 0 } sfEnv ? sfEnv
     : Directory.Exists(@"D:\ShinyForge Files") ? @"D:\ShinyForge Files" : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-// the PKHeX 26.10.18 folder with the sample saves (Gen 1/2 backups, a Shield save): in the dev files, or kept in the portable
-// copy's Backup Tools since PKHeX was updated
-var oldPkhex = new[] { Path.Combine(devFiles, "PKHeX (26.10.18)"),
-                       Path.Combine(devFiles, "Updated app", "ShinyForge", "ShinyForge Portable", "Backup Tools", "PKHeX (26.10.18)") }
-    .FirstOrDefault(Directory.Exists) ?? Path.Combine(devFiles, "PKHeX (26.10.18)");
+// the PKHeX folder with the sample saves (Gen 1/2 backups, a Shield save): in the dev files (any version), or in the portable
+// copy's Backup Tools
+var oldPkhex = new[] { devFiles, Path.Combine(devFiles, "Updated app", "ShinyForge", "ShinyForge Portable", "Backup Tools") }
+    .Where(Directory.Exists).SelectMany(d => Directory.EnumerateDirectories(d, "PKHeX (*)")).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "shield")))
+    ?? Path.Combine(devFiles, "PKHeX (26.12.02)");
 var uiReady = false;
 void InitUi() { if (uiReady) return; ApplicationConfiguration.Initialize(); uiReady = true; } // WinForms: once per process
 
 if (tests.Contains("turbo")) TurboTest.Run(Check);
+if (tests.Contains("backups")) SafeKeepingTest.Backups(Check, work);
+if (tests.Contains("emulatorkept")) SafeKeepingTest.Emulator(Check, work, devFiles);
+if (tests.Contains("gameboyshiny")) SafeKeepingTest.GameBoyShiny(Check);
+if (tests.Contains("hunterkept")) SafeKeepingTest.Hunter(Check, work);
 if (args is ["swsheyes", var pictures]) return AlcremieEyes.Print(pictures);
 if (args is ["swshboard", var boardIp, var boardStep]) return AlcremieEyes.Live(boardIp, boardStep);
 if (tests.Contains("eggs")) EggTest.Run(Check);
@@ -145,13 +149,13 @@ if (tests.Contains("achievements"))
     for (var i = 0; i < 5; i++) sav.SetBoxSlotAtIndex(Mk((ushort)Species.Wooloo, 10 + i), i);
     sav.SetBoxSlotAtIndex(Mk((ushort)Species.Grookey, 12), 5);
     var st = ShinyForge.Services.Achievements.AchievementTracker.FromSave(swsh, sav, "test.sav");
-    var r1 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st, "Sword");
+    var r1 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st);
     Console.WriteLine("   " + r1);
     var got = ShinyForge.Services.Achievements.AchievementTracker.Count(swsh);
     Check(got >= 3 && toasts.Count == 1 && toasts[0].Summary, $"first look: {got} earned quietly (first catch, Wooloo, starter), one summary pop-up ({toasts.Count})");
     sav.SetBoxSlotAtIndex(Mk((ushort)Species.Corviknight, 40, shiny: true), 6);
     st = ShinyForge.Services.Achievements.AchievementTracker.FromSave(swsh, sav, "test.sav");
-    var r2 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st, "Sword");
+    var r2 = ShinyForge.Services.Achievements.AchievementTracker.Evaluate(swsh, st);
     Console.WriteLine("   " + r2);
     Check(toasts.Count(t => !t.Summary) >= 2 && toasts.Any(t => t.Name == "Galarian Glimmer") && toasts.Any(t => t.Name == "Flying Taxi"),
         "a new shiny Corviknight: its own pop-ups (" + string.Join(", ", toasts.Skip(1).Select(t => t.Name)) + ")");
@@ -164,7 +168,7 @@ if (tests.Contains("achievements"))
     typeof(ShinyForge.Services.Achievements.AchievementTracker).GetField("_store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, null);
     toasts.Clear();
     var frlg = ShinyForge.Services.Achievements.AchievementSets.ForGame("sw_frlg_lg")!;
-    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 }, "LeafGreen");
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 });
     var lg = BlankSaveFile.Get(GameVersion.LG, "Ach");
     for (var i = 0; i < 12; i++)
     {
@@ -173,7 +177,7 @@ if (tests.Contains("achievements"))
         pk.RefreshChecksum();
         lg.SetBoxSlotAtIndex(pk, i);
     }
-    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, ShinyForge.Services.Achievements.AchievementTracker.FromSave(frlg, lg, "lg.sav"), "LeafGreen");
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, ShinyForge.Services.Achievements.AchievementTracker.FromSave(frlg, lg, "lg.sav"));
     Check(toasts.Count == 2 && toasts.All(t => t.Summary), $"hunter log first, then the save: {toasts.Count} summary pop-ups, no flood ({string.Join(" | ", toasts.Select(t => t.Name))})");
     // progress from 2.1.2 and older (one shared FireRed & LeafGreen set): kept with its dates, no pop-ups again
     var store3 = Path.Combine(work, "achievements-test3.json");
@@ -186,7 +190,7 @@ if (tests.Contains("achievements"))
     ShinyForge.Services.Achievements.AchievementTracker.FileOverride = store3;
     typeof(ShinyForge.Services.Achievements.AchievementTracker).GetField("_store", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, null);
     toasts.Clear();
-    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 }, "LeafGreen");
+    ShinyForge.Services.Achievements.AchievementTracker.Evaluate(frlg, new ShinyForge.Services.Achievements.GameState { Set = frlg, Version = GameVersion.LG, HuntEncounters = 1500, HuntShinies = 1 });
     var kept = ShinyForge.Services.Achievements.AchievementTracker.WhenUnlocked(frlg.List.First(a => a.Id == "hunt1000"));
     Check(kept == earned && toasts.Count == 1 && !toasts[0].Summary && toasts[0].Name == frlg.List.First(a => a.Id == "hunt_shiny").Name,
         $"older shared-set progress carried over: date kept ({kept:g}), only the new one pops up ({string.Join(" | ", toasts.Select(t => t.Name))})");
@@ -620,6 +624,7 @@ if (tests.Contains("deps"))
         "version texts parsed (v0.71.6-beta, 3.32/3.33, esptool v5.6.0, v2.5)");
     Check(DependencyService.IsNewer("v5.6.0", "5.5.1") && !DependencyService.IsNewer("v2.5", "2.5") && !DependencyService.IsNewer("v0.71.6-beta", "0.71.10")
           && !DependencyService.IsNewer("2.7.1", null), "newer / same / older / unknown compared correctly");
+    Check(DependencyService.LibraryVersions(["19.12.10-pullrequest2591.18", "26.10.18", "26.12.2"]).Max() == new Version(26, 12, 2), "a test build in NuGet's list isn't taken for the newest PKHeX library");
     Check(PokemonAutomation.VersionOf(@"C:\x\PA-SerialPrograms-Windows-x64-0.71.6-20261029\SerialPrograms-Windows.cmd") == new Version(0, 71, 6)
           && PokemonAutomation.VersionOf(@"C:\x\PA-SerialPrograms-Windows-x64-0.70.2-20260901\inner\SerialPrograms-Windows.cmd") == new Version(0, 70, 2),
         "Pokémon Automation's version read from its folder name");
@@ -897,7 +902,7 @@ if (tests.Contains("steer"))
             for (int k = 0; k <= 60; k++) route.Add(new((float)(100 + 80 * Math.Cos(k * Math.PI * 2 / 60)), (float)(80 * Math.Sin(k * Math.PI * 2 / 60))));
         var st = new ShinyForge.Services.ThreeDS.PathSteer(route, speed * 0.25);
         var q = route[0];
-        var jumps = 0; double lastProg = -1, worstR = 0; var visits = new List<int>();
+        var jumps = 0; double worstR = 0; var visits = new List<int>();
         for (int tick = 0; tick < 1800; tick++)
         {
             long t = tick * 100L;
@@ -2291,8 +2296,10 @@ if (tests.Contains("checkpoint"))
         var real = Path.Combine(work, "checkpoint_sd");
         if (Directory.Exists(real)) Directory.Delete(real, true);
         var pk = oldPkhex;
-        var bak = Path.Combine(pk, "bak");
-        string Bak(string start) => Directory.EnumerateFiles(bak).First(f => Path.GetFileName(f).StartsWith(start));
+        // the older sample saves are only in the portable copy's PKHeX
+        var baks = new[] { pk, Path.Combine(devFiles, "Updated app", "ShinyForge", "ShinyForge Portable", "Backup Tools", "PKHeX (26.10.18)") }
+            .Select(d => Path.Combine(d, "bak")).Where(Directory.Exists).ToList();
+        string Bak(string start) => baks.SelectMany(d => Directory.EnumerateFiles(d)).First(f => Path.GetFileName(f).StartsWith(start));
         void CopyDir(string from, string to)
         {
             foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
@@ -2855,7 +2862,7 @@ if (tests.Contains("encbot"))
     var bd = GameCatalog.All.First(g => g.Bot == BotKind.SysBotBDSP);
     var lg = GameCatalog.All.First(g => g.Bot == BotKind.SysBotLGPE);
     var sh = GameCatalog.All.First(g => g.Id == "sw_shield");
-    Check(EncounterBotService.RoutinesFor(sh).Count == 5 && EncounterBotService.RoutinesFor(lg).Count == 2 && EncounterBotService.RoutinesFor(bd).Count == 2,
+    Check(EncounterBotService.RoutinesFor(sh).Count == 6 && EncounterBotService.RoutinesFor(lg).Count == 2 && EncounterBotService.RoutinesFor(bd).Count == 2,
         "every Sys-EncounterBot bot is offered for its games");
 
     // ---- fake Shield over a fake sys-botbase

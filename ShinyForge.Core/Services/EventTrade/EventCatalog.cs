@@ -76,6 +76,7 @@ public sealed class EventEntry
             catch { return SpeciesName; }
         }
     }
+
     /// <summary>A name that stays the same between ShinyForge versions (saved in the settings).</summary>
     public string Key => $"{Gift.Extension}-{CardID}-{Species}-{Form}-{(Shiny ? 1 : 0)}-{Gift.Level}";
     /// <summary>

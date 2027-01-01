@@ -2,7 +2,6 @@
 using System.ComponentModel;
 using System.Threading;
 
-
 namespace ShinyForge.EncounterBot
 {
     public class Encounter7BSettings : IBotStateSettings
@@ -22,7 +21,6 @@ namespace ShinyForge.EncounterBot
 
         [Category(Encounter), Description("Set the Lure type. The Lure will be reactivated once the effect ends. Only useful for LiveStatsChecking. Ignored if None.")]
         public Lure SetLure { get; set; } = Lure.None;
-
 
         private int _completedWild;
         private int _completedLegend;

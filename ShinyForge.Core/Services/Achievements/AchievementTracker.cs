@@ -58,7 +58,7 @@ public static class AchievementTracker
                 if (_store != null) return _store;
                 var path = FileOverride ?? FilePath;
                 try { _store = File.Exists(path) ? JsonSerializer.Deserialize<Store>(File.ReadAllText(path)) : null; }
-                catch (Exception e) { AppPaths.Log("Achievements: couldn't read " + path + ": " + e.Message); }
+                catch (Exception e) { AppPaths.Log("Achievements: couldn't read " + path + ": " + e.Message); SafeFile.KeepUnreadable(path); }
                 return _store ??= new Store();
             }
         }
@@ -202,11 +202,11 @@ public static class AchievementTracker
             if (!force && Stamps.GetValueOrDefault(game.Id) == stamp) return "Nothing changed since the last check.";
             Stamps[game.Id] = stamp;
         }
-        return Evaluate(set, state, game.Title);
+        return Evaluate(set, state);
     }
 
     /// <summary>Checks a set against a state (the self-test calls this too). Returns a status line.</summary>
-    public static string Evaluate(AchievementSet set, GameState state, string gameTitle)
+    public static string Evaluate(AchievementSet set, GameState state)
     {
         var store = Data;
         var fresh = new List<Achievement>();

@@ -105,14 +105,16 @@ public static class AppUpdateService
         var script = Path.Combine(workDir, "apply_update.cmd");
         File.WriteAllText(script,
             "@echo off\r\n" +
+            "chcp 65001 >nul\r\n" +   // the script is UTF-8: a folder like C:\Users\José is misread in Windows' default code page
             "title ShinyForge update\r\n" +
             "echo Updating ShinyForge - please wait...\r\n" +
             $":wait\r\ntasklist /FI \"PID eq {waitForPid}\" /NH | find \" {waitForPid} \" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
-            $"robocopy \"{newApp}\" \"{appDir}\" /E /XD Data \"Backup Tools\" Spreadsheets Saves /XF portable.flag config.yaml /R:5 /W:2 /NFL /NDL /NJH /NJS /NP\r\n" +
+            $"robocopy \"{Cmd(newApp)}\" \"{Cmd(appDir)}\" /E /XD Data \"Backup Tools\" Spreadsheets Saves /XF portable.flag config.yaml /R:5 /W:2 /NFL /NDL /NJH /NJS /NP\r\n" +
             "if %ERRORLEVEL% GEQ 8 (echo The update could not be copied. & pause & exit /b 1)\r\n" +
-            (restart ? $"start \"\" \"{Path.Combine(appDir, "ShinyForge.exe")}\"\r\n" : "") +
+            (restart ? $"start \"\" \"{Cmd(Path.Combine(appDir, "ShinyForge.exe"))}\"\r\n" : "") +
             "exit /b 0\r\n");
         return script;
+        static string Cmd(string path) => path.Replace("%", "%%");
     }
 
     private static async Task DownloadAsync(string url, string file, long expected, Action<string> progress, CancellationToken token)
@@ -141,6 +143,7 @@ public static class AppUpdateService
         }
         if (total > 0 && new FileInfo(file).Length != total) throw new IOException("The download was incomplete - please try again.");
     }
+
     /// <summary>Release notes (Markdown) as plain text for a window: headings in capitals, list items with a bullet.</summary>
     public static string PlainNotes(string md) =>
         string.Join("\n", md.Replace("\r", "").Split('\n').Select(line =>

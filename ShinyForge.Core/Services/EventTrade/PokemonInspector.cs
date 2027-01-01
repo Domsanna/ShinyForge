@@ -16,7 +16,7 @@ public sealed record InspectedPokemon(string File, PKM Pokemon);
 ///   player offers from the trade screen and leaves the trade.
 /// - 3DS (Ultra Sun / Ultra Moon, in person): the bot 3DS runs ShinyForge Link; ShinyForge reads the Pokémon the other 3DS
 ///   offers on the Link Trade screen from the bot 3DS's memory (<see cref="TradeOffer3DS"/>) - nothing is traded.
-/// A copy of what was looked at (and its report as text) is kept in Event Trades\Inspected.
+/// A copy of what was looked at (and its report as text) is kept in the game's Inspected Pokémon folder.
 /// </summary>
 public sealed class PokemonInspector
 {
@@ -211,7 +211,7 @@ public sealed class PokemonInspector
             Say($"Reading the offer from the {spots.Length} spot(s) learned before" + (stale != null ? $" - {ReceivedPokemon.NameOf(stale)} from an earlier offer is still there (not shown again)." : "."));
         }
 
-        Status?.Invoke(PickNow(v, count));
+        Status?.Invoke(PickNow(count));
         var quiet = DateTime.UtcNow;
         while (!ct.IsCancellationRequested)
         {
@@ -233,12 +233,12 @@ public sealed class PokemonInspector
             last = key;
             count++;
             Report3DS(now, v);
-            Status?.Invoke(PickNow(v, count));
+            Status?.Invoke(PickNow(count));
         }
         Status?.Invoke(count > 0 ? $"Done - looked at {count} Pokémon, nothing was traded." : "Stopped - nothing was offered.");
     }
 
-    private static string PickNow(GameVersion v, int count) => count == 0
+    private static string PickNow(int count) => count == 0
         ? $"Waiting: on the other 3DS, pick the Pokémon to look at on the Link Trade screen. Don't confirm the trade on the bot 3DS."
         : $"Looked at {count} - back out on the bot 3DS (B) so nothing is traded; the other 3DS can pick another one, or press Stop.";
 

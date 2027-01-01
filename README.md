@@ -143,7 +143,11 @@ Or double-click `Install tools and build.bat`, which installs the SDK and Inno S
 | `external/DexTracker/` | [DexTracker](https://github.com/TheNinjask/DexTracker) (git submodule, MIT). `tools/build-dextracker.ps1` builds it into `ShinyForge/Assets/DexTracker` (needs Node.js; the built files are committed) |
 | `installer/` | Inno Setup script |
 | `tools/SelfTest/` | Test harness: `dotnet run -- <workdir> ui homeplan checkpoint inputredirection health features ...` |
-| `docs/3ds-botbase.md` | Design of a planned sys-botbase for the 3DS |
+| `tools/RocsPcFixer/` | The RoCs-PC Fixer, a program of its own ([README](tools/RocsPcFixer/README.md)) |
+| `tools/SwitchProbe/` | Developer tool for finding memory offsets in Switch games ([README](tools/SwitchProbe/README.md)) |
+| `ThreeDS/` | ShinyForge Link, the 3DS module, and its launcher. `tools/build-3ds.sh` builds them into `ShinyForge/Assets/ThreeDS` |
+| `events/` | Event cards every user's trade bot gets ([README](events/README.md)) |
+| `docs/3ds-botbase.md` | The first design for controlling a 3DS, replaced by ShinyForge Link |
 | `tools/*.py` | Scripts that build the artwork and sprite assets from PokeAPI |
 
 ## Code signing policy

@@ -1,6 +1,12 @@
 # Deoxys Shiny Bot (FireRed / LeafGreen on Switch 1)
 
-Watches the game in **Streamlabs**, soft-resets with **A+B+X+Y**, waits a **random 1–5 s on
+This is the hunter behind ShinyForge's FireRed / LeafGreen hunts on the Switch. ShinyForge sets it up and starts it for you; this
+page is for running it by hand. With sys-botbase (a modded Switch) it hunts **any** encounter by reading the game's memory -
+see [Hunting any encounter](#hunting-any-encounter-hunt-mode-in-configyaml), which needs no calibration. The rest of this page
+is mostly about **vision mode** (`hunt: mode: vision`), the original screen-based Deoxys bot, which also works on an unmodded
+Switch:
+
+It watches the game in **Streamlabs**, soft-resets with **A+B+X+Y**, waits a **random 1–5 s on
 the title screen**, mashes **A** into the Deoxys battle, and compares Deoxys with
 `assets/shiny_deoxys.png`. Normal → reset and repeat. **Shiny → stops pressing buttons, beeps,
 saves a screenshot to `shinies/` and waits for you.**
@@ -107,8 +113,8 @@ Typing `c` at the prompt resumes hunting, and that **resets the game**.
 
 ## Hunting any encounter (`hunt: mode` in config.yaml)
 - **auto** (default): detects FireRed/LeafGreen and where you stand. At a legendary/static spot (Birth Island,
-  Navel Rock, Seafoam B4F, Power Plant, Mt. Ember, Cerulean Cave, Snorlax routes) it soft resets with the random
-  1–5 s title delay. Anywhere else it walks for wild encounters and runs from ordinary Pokémon.
+  Navel Rock, Seafoam B4F, Power Plant, Mt. Ember, Cerulean Cave, Snorlax routes) it soft resets
+  (no title-screen delay is needed there; random timing is only added when the same Pokémon comes back). Anywhere else it walks for wild encounters and runs from ordinary Pokémon.
 - **static / wild / fishing**: force one behaviour. **vision**: the original screen-based Deoxys bot.
 - Legendary/mythical Pokémon are **never run from**. A static one switches the bot to soft resets (save in front
   of it first). A roaming beast stops the bot.

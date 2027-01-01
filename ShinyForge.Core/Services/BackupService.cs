@@ -22,9 +22,9 @@ public static class BackupService
             var kind = spreadsheet ? "Spreadsheets" : "Saves";
             var full = Path.GetFullPath(path);
             var name = Path.GetFileName(full);
-            var hash = (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(full);
-            var dir = Path.Combine(Root, kind, $"{Sanitize(Path.GetFileName(Path.GetDirectoryName(full)) ?? "")}_{Sanitize(name)}__{hash:X8}");
+            var dir = Path.Combine(Root, kind, $"{Sanitize(Path.GetFileName(Path.GetDirectoryName(full)) ?? "")}_{Sanitize(name)}__{PathId(full)}");
             Directory.CreateDirectory(dir);
+            CollectOlder(Path.Combine(Root, kind), dir, full);
             File.WriteAllText(Path.Combine(dir, "original.txt"), full);
             var src = new FileInfo(full);
             var newest = Directory.EnumerateFiles(dir).Where(f => !f.EndsWith("original.txt")).Select(f => new FileInfo(f))
@@ -43,6 +43,33 @@ public static class BackupService
             HealthMonitor.Report("Backups", HealthState.Warning, $"Couldn't back up {Path.GetFileName(path)}: {e.Message}");
             return null;
         }
+    }
+
+    /// <summary>The same 8 letters for the same file, every time ShinyForge runs (upper / lower case doesn't matter).</summary>
+    internal static string PathId(string fullPath) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fullPath.ToUpperInvariant())))[..8];
+
+    /// <summary>
+    /// Until 3.9.1 a file got a new backup folder each time ShinyForge started, so nothing was ever pruned: the copies in those
+    /// folders move into the file's one folder (where the newest N are kept).
+    /// </summary>
+    private static void CollectOlder(string kindRoot, string dir, string original)
+    {
+        foreach (var old in Directory.EnumerateDirectories(kindRoot).Where(d => !d.Equals(dir, StringComparison.OrdinalIgnoreCase)).ToList())
+            try
+            {
+                var note = Path.Combine(old, "original.txt");
+                if (!File.Exists(note) || !File.ReadAllText(note).Trim().Equals(original, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var f in Directory.EnumerateFiles(old).Where(f => !f.EndsWith("original.txt")).ToList())
+                {
+                    var to = Path.Combine(dir, Path.GetFileName(f));
+                    for (var n = 2; File.Exists(to); n++) to = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(f)} ({n}){Path.GetExtension(f)}");
+                    File.Move(f, to);
+                }
+                File.Delete(note);
+                Directory.Delete(old);   // only when it's empty
+            }
+            catch (Exception e) { AppPaths.Log($"Backup folder {Path.GetFileName(old)}: {e.Message}"); }
     }
 
     private static void Prune(string dir, int keep)
@@ -77,14 +104,19 @@ public static class BackupService
     /// <summary>Puts a backup back in place. The current file is backed up first, so a restore can be undone.</summary>
     public static void Restore(BackupEntry e)
     {
+        if (!Path.IsPathRooted(e.Original)) throw new IOException("This backup doesn't say where its file came from - copy it back by hand: " + e.Copy);
+        Directory.CreateDirectory(Path.GetDirectoryName(e.Original)!);
+        // first of all a copy of the backup: backing up the current file may prune the oldest one, which can be this one
+        var incoming = e.Original + ".restoring";
+        File.Copy(e.Copy, incoming, overwrite: true);
         if (File.Exists(e.Original))
         {
             var keep = AppSettings.Current.AutoBackups;
             AppSettings.Current.AutoBackups = true;
             try { Backup(e.Original, e.Kind == "Spreadsheet"); } finally { AppSettings.Current.AutoBackups = keep; }
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(e.Original)!);
-        File.Copy(e.Copy, e.Original, overwrite: true);
+        try { File.Move(incoming, e.Original, overwrite: true); }
+        catch { File.Delete(incoming); throw; }
         AppPaths.Log($"Restored {e.Copy} -> {e.Original}");
     }
 

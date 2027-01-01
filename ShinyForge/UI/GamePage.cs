@@ -173,7 +173,7 @@ public sealed partial class GamePage : UserControl, IDisposable
     internal static void ShowPlayTabNext(string gameId) => LastTab[gameId] = 1;
     private PageTabs? _tabs;
 
-    /// <summary>Shows one of the page's tabs (0 = Hunt, 1 = Record, 2 = Collection, 3 = Saves, 4 = Console tools).</summary>
+    /// <summary>Shows one of the page's tabs (0 = Hunt, then Play for the emulator's games, Record, Collection, Saves, Console tools).</summary>
     public void SelectTab(int index) => _tabs?.Select(index);
 
     /// <summary>A tab's content: the feature's rows, scrolling on their own, at a readable width.</summary>

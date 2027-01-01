@@ -120,6 +120,7 @@ public sealed class MiniorBotSV : PicnicEggBotSV
         var which = missing.Count == 1 ? $"a {Name(missing[0])} Minior" : "a Minior with one of those cores (or several, up to five)";
         return $"Next, put {which} in your party in place of what's there now, next to the Ditto. Then save, start a picnic and press Start. There's none in your boxes: catch one in the Terarium, or bring one from Pokémon HOME.";
     }
+
     /// <summary>The hunt counts Minior eggs.</summary>
     public override bool CountsItself => true;
 

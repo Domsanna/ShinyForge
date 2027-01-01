@@ -16,7 +16,6 @@ public partial class GamePage
     private CancellationTokenSource? _sos;
     private SosChain7? _sosBot;
     private SosHuntWindow? _sosWindow;
-    private Game3DS? _sosProfile;
 
     /// <summary>The running chain (null when none) - the window reads its live numbers.</summary>
     internal SosChain7? SosBot => _sosBot;
@@ -27,9 +26,8 @@ public partial class GamePage
     internal event Action? SosChanged;
     private Action<string> _sosSay = _ => { };
 
-    private Control BuildSosChain(Game3DS profile, Action<string> say)
+    private Control BuildSosChain(Action<string> say)
     {
-        _sosProfile = profile;
         _sosSay = line => { say(line); SosSaid?.Invoke(line); };
         var summary = Skin.T("", 13, Skin.Text);
         var status = Skin.T("", 13, Skin.Good);
@@ -46,7 +44,8 @@ public partial class GamePage
         SosChanged += () => Dialogs.Ui(Refresh);
         var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += (_, _) => { if (SosRunning) Refresh(); };
-        timer.Start();
+        // the page is kept while its chain runs and shown again later: the numbers go on then
+        AttachedToVisualTree += (_, _) => { Refresh(); timer.Start(); };
         DetachedFromVisualTree += (_, _) => timer.Stop();
         open.Click += (_, _) => OpenSosWindow(Refresh);
         stop.Click += (_, _) => StopSos();
