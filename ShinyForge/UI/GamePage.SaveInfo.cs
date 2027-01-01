@@ -54,6 +54,12 @@ public sealed partial class GamePage
             pkhex.Click += async (_, _) => { if (await SysBotCurrent()) await OpenInPKHeX(); };
             row.Children.Insert(0, pkhex);
         }
+        if (VivillonForms.Supports(_game))
+        {
+            var vivillon = new FancyButton("Vivillon patterns", Skin.GlyphSparkle, Skin.PanelHi);
+            vivillon.Click += async (_, _) => await new VivillonWindow(_game, _save?.Path).ShowDialog(Dialogs.Owner(this)!);
+            row.Children.Add(vivillon);
+        }
         card.Body.Children.Add(row);
         var fromConsole = Skin.Section("Get the save from your console", 14);
         card.Body.Children.Add(fromConsole);

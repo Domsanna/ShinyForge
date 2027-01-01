@@ -7,7 +7,7 @@ namespace ShinyForge.Services;
 /// <summary>
 /// One master folder per game ("Pokemon Brilliant Diamond") inside the games folder, holding a subfolder for each part of
 /// ShinyForge that keeps files for that game, so everything about a game is in one place:
-/// Save files, Save backups, HOME exports, Received Pokémon, Inspected Pokémon, Pokédex trade, Recordings, Shiny clips,
+/// Save files, Save backups, HOME exports, Edited saves, Received Pokémon, Inspected Pokémon, Pokédex trade, Recordings, Shiny clips,
 /// Collection tracker. Only "Save files" is made for every game up front; the others appear when something goes in them.
 /// </summary>
 public static class GameFolders
@@ -19,6 +19,8 @@ public static class GameFolders
     public const string RomAndSave = "ROM and save";
     public const string SaveBackups = "Save backups";
     public const string HomeExports = "HOME exports";
+    /// <summary>Copies of a save ShinyForge changed (Vivillon patterns): never read as the player's own save.</summary>
+    public const string EditedSaves = "Edited saves";
     public const string Received = "Received Pokémon";
     public const string Inspected = "Inspected Pokémon";
     public const string DexTrade = "Pokédex trade";
@@ -92,6 +94,7 @@ public static class GameFolders
                     "  ROM and save        Gen 1-5 games: your ROM and save for the Play tab (ShinyForge's emulator)\r\n" +
                     "  Save backups        copies ShinyForge took from Checkpoint\r\n" +
                     "  HOME exports        every Pokemon of the save as PKHeX files ('Export for HOME')\r\n" +
+                    "  Edited saves        copies of a save with changes you asked for (Vivillon patterns)\r\n" +
                     "  Received Pokemon    what players traded to the trade bot\r\n" +
                     "  Inspected Pokemon   what the Pokemon inspector looked at (reports in Reports)\r\n" +
                     "  Pokedex trade       the Pokedex trade's progress\r\n" +

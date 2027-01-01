@@ -33,6 +33,7 @@ if (args is ["swshboard", var boardIp, var boardStep]) return AlcremieEyes.Live(
 if (tests.Contains("eggs")) EggTest.Run(Check);
 if (tests.Contains("boardfirmwarelive")) BoardFirmwareTest.Live(Check);
 if (tests.Contains("boardfirmware")) await BoardFirmwareTest.Run(Check);
+if (tests.Contains("vivillon")) VivillonTest.Run(Check, work, devFiles);
 if (tests.Contains("picniceggs")) PicnicEggTest.Run(Check);
 if (args.Length > 2 && args[1] == "denslive") return await AntiqueDenLive.Run(args[2], args.Skip(3).ToArray());
 if (tests.Contains("dens")) AntiqueDenTest.Run(Check);

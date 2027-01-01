@@ -150,7 +150,7 @@ public static class AchievementTracker
 
     private static void OnFile(Game game, string path)
     {
-        if (path.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase) || path.Contains(GameFolders.HomeExports, StringComparison.OrdinalIgnoreCase) || path.EndsWith(".txt") || path.EndsWith(".tmp")) return;
+        if (path.Contains("Pokemon Home for", StringComparison.OrdinalIgnoreCase) || path.Contains(GameFolders.HomeExports, StringComparison.OrdinalIgnoreCase) || path.Contains(GameFolders.EditedSaves, StringComparison.OrdinalIgnoreCase) || path.EndsWith(".txt") || path.EndsWith(".tmp")) return;
         lock (Pending)
         {
             var first = !Pending.ContainsKey(game.Id);

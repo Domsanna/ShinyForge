@@ -163,6 +163,39 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=vivillon: the Saves tab of Violet and its Vivillon patterns window, with the save in SHINYFORGE_SAVE (portable copies only; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "vivillon" && AppPaths.IsPortable)
+            {
+                var game = GameCatalog.Get("sw_violet");
+                var page = new GamePage(game);
+                main.Navigate(() => page, "Pokémon " + game.Title);
+                await Settle(1500);
+                page.SelectTab(3);
+                await Settle(2000);
+                await Snap(main, Path.Combine(dir, "3_vivillon_saves.png"), log);
+                // and what it does: High Plains and the shiny living dex, then Make an edited copy
+                var vivillon = new VivillonWindow(game, Environment.GetEnvironmentVariable("SHINYFORGE_SAVE"));
+                vivillon.Show(main);
+                await Settle(1200);
+                vivillon.GetVisualDescendants().OfType<RadioButton>().ElementAt(11).IsChecked = true;
+                foreach (var i in new[] { 0, 2 }) vivillon.GetVisualDescendants().OfType<CheckBox>().ElementAt(i).IsChecked = true;
+                await Settle(800);
+                await Snap(vivillon, Path.Combine(dir, "6_vivillon.png"), log);
+                vivillon.GetVisualDescendants().OfType<FancyButton>().First(b => b.Text.StartsWith("Make")).PerformClick();
+                await Settle(6000);
+                if (vivillon.OwnedWindows.LastOrDefault() is { } made)
+                {
+                    await Snap(made, Path.Combine(dir, "6_vivillon_made.png"), log);
+                    made.Close();
+                }
+                await Settle(500);
+                await Snap(vivillon, Path.Combine(dir, "6_vivillon_done.png"), log);
+                vivillon.Close();
+                await Window(new VivillonWindow(game, null), Path.Combine(dir, "6_vivillon_nosave.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=antique: the Shiny Antique Sinistea bot on the Hunt tab, its settings and the question before it starts (portable copies only; touches no console)
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "antique" && AppPaths.IsPortable)
             {

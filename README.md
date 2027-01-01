@@ -48,6 +48,7 @@
 | 📡 **Wireless trades & Mystery Gift** | Trade with and send Mystery Gifts to Switch games over local wireless through an **[ESP32-S3 board](https://www.amazon.com/dp/B0BYSB66S5?th=1)**, powered by [pokeldn](https://github.com/Decryptu/pokeldn). ShinyForge checks the board, installs pokeldn and its firmware, tells you when the board's firmware is old, and asks for your `prod.keys`. |
 | 🗂️ **Checkpoint saves** | Finds your Checkpoint backups on the SD card by title ID, or reads them over WiFi from the SD card inside the Switch / 3DS (Checkpoint's FTP server or ftpd; on the Switch ShinyForge starts the FTP app itself through sys-botbase, then finds your game on the HOME menu / All Software by its icon, opens it and starts the hunt). Lets you pick a backup and copies it to the PC before using it. |
 | 💾 **Saves & Game Info** | Reads saves from Red/Blue to Legends: Z-A and exports every Pokémon into a Pokémon HOME-ready folder. Also writes a readable Game Info report. |
+| 🦋 **Vivillon patterns** | For Scarlet/Violet: choose the pattern wild Scatterbug, Spewpa and Vivillon have without Pokémon GO, or add a living dex of every pattern. Makes an edited copy of your save and never changes your own. Not tried in the game yet. |
 | 🧬 **DexTracker** | [TheNinjask's DexTracker](https://github.com/TheNinjask/DexTracker) is built in as the Living Dex and Pokédex: HOME-style boxes, Shiny and Form Dexes, each Switch game's Pokédex, OT Registry and Hall of Fame. Your dex is kept in a file on your PC and filled in from your saves. |
 | ⏱️ **Hunt profiles & timer** | Several hunts side by side, each with its own timer (time spent hunting, start and finish date) and encounters. Switch to another hunt and come back later; a shiny of the target finishes the hunt. |
 | 🎮 **3DS controller** | Press 3DS buttons and tap the touch screen from the PC over Luma3DS InputRedirection. |
@@ -161,6 +162,7 @@ Details: [PRIVACY.md](PRIVACY.md).
 ShinyForge is built on the work of many people. Thank you!
 
 - **[PKHeX](https://github.com/kwsch/PKHeX)** (PKHeX.Core): Kurt (kwsch) and contributors. Save reading and Pokémon data.
+- **[vivillon-pattern-change](https://github.com/matiasvelizb/vivillon-pattern-change)**: matiasvelizb (AGPL-3.0). The PKHeX plugin the Vivillon patterns window is based on.
 - **[sys-botbase](https://github.com/olliz0r/sys-botbase)**: olliz0r. Switch control over WiFi.
 - **[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere)**: SciresM and contributors.
 - **[SysBot.NET](https://github.com/kwsch/SysBot.NET)**: Kurt (kwsch) and contributors.
@@ -196,7 +198,7 @@ The User Guide has the complete list with licenses.
 
 ## License
 
-ShinyForge is free software under the **[GNU General Public License v3.0](LICENSE)**, the same license as PKHeX.Core, which it is built on. The pokeldn submodule and the encounter bot ported from Sys-EncounterBot.NET (`ShinyForge.Core/EncounterBot`) keep their own license (AGPL-3.0). The bundled ldn_mitm build (`ShinyForge/Assets/Switch/ldn_mitm`) is GPL-2.0; see its README for the source.
+ShinyForge is free software under the **[GNU General Public License v3.0](LICENSE)**, the same license as PKHeX.Core, which it is built on. The pokeldn submodule, the encounter bot ported from Sys-EncounterBot.NET (`ShinyForge.Core/EncounterBot`) and the Vivillon patterns based on vivillon-pattern-change (`ShinyForge.Core/Services/VivillonForms.cs`) keep their own license (AGPL-3.0). The bundled ldn_mitm build (`ShinyForge/Assets/Switch/ldn_mitm`) is GPL-2.0; see its README for the source.
 
 ## Disclaimer
 

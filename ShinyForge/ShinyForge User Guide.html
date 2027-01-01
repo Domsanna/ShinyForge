@@ -142,6 +142,7 @@
     <li><a href="#tracker">8. Collection tracker</a></li>
     <li class="sub"><a href="#openhome">OpenHome banks</a></li>
     <li><a href="#saves">9. Saves, HOME folder &amp; Game Info</a></li>
+    <li class="sub"><a href="#vivillon">Vivillon patterns (Scarlet/Violet)</a></li>
     <li class="sub"><a href="#checkpoint">Checkpoint saves</a></li>
     <li class="sub"><a href="#fulldex">FullDex</a></li>
     <li class="sub"><a href="#mgba">mGBA (Game Boy)</a></li>
@@ -293,7 +294,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.9.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.9.1</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -769,7 +770,27 @@
     <li><b>Open in PKHeX</b> opens the save in PKHeX, if it's installed, and adds the game's save folder to PKHeX's own save folder list.</li>
   </ol>
   <figure class="shot"><img src="Guide images/tab-saves.webp" alt="The Saves tab" width="1320" height="920" loading="lazy"><figcaption>The <b>Saves</b> tab: the save folder, export and Game Info, and getting the save from your console.</figcaption></figure>
-  <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them and never writes to them.</p>
+  <p>ShinyForge reads saves from every main-series game from Red/Blue to Legends: Z-A, using PKHeX's core library. It only reads them and never writes to them. <a href="#vivillon">Vivillon patterns</a> makes an edited copy instead.</p>
+
+  <h3 id="vivillon">Vivillon patterns: Scarlet/Violet</h3>
+  <p>Wild Scatterbug, Spewpa and Vivillon always have the Fancy pattern, unless a postcard is sent from Pokémon GO. <b>Vivillon patterns</b> on the <b>Saves</b> tab does the same without Pokémon GO. It can also give you a living dex of every pattern.</p>
+  <ol class="steps">
+    <li>Close the game, back up your save with Checkpoint or JKSV, and get that backup on your PC (<a href="#checkpoint">Find in Checkpoint</a>, or copy it yourself). Keep the backup.</li>
+    <li>Click <b>Vivillon patterns</b>. It opens with the save ShinyForge found. <b>Choose another save</b> opens a different one.</li>
+    <li>Choose the <b>pattern</b> wild ones should have, or <b>Leave it as it is</b>.</li>
+    <li>Tick <b>Add a living dex</b> if you want one: 20 Vivillon, or 58 Pokémon with Scatterbug and Spewpa. <b>Shiny</b> makes them shiny. Only empty box slots are used.</li>
+    <li>Click <b>Make an edited copy</b>. It goes in the game's <b>Edited saves</b> folder, in a folder with the date and time. Your own save isn't changed.</li>
+    <li>Copy those files into a new backup folder of the game on the SD card, and restore it with Checkpoint or JKSV.</li>
+  </ol>
+  <figure class="shot"><img src="Guide images/vivillon-patterns.webp" alt="The Vivillon patterns window" width="860" height="940" loading="lazy"><figcaption>The <b>Vivillon patterns</b> window.</figcaption></figure>
+  <ul>
+    <li>A pattern lasts about 24 hours from when you made the copy, then wild ones are Fancy again. Choose the same pattern again to start over.</li>
+    <li>What you did in the game after that backup isn't in the copy, so use a fresh one.</li>
+    <li>No room in your boxes? <b>Save the living dex as .pk9 files</b> saves them in a folder you choose.</li>
+    <li>The <b>Poké Ball</b> pattern was only ever given away. Yours is the official gift from 2014: always a Vivillon and never shiny. PKHeX marks it as missing a Pokémon HOME tracker, because only HOME can give it one.</li>
+    <li>The living dex Pokémon are made by PKHeX, not caught. They pass its legality check (except for that tracker), but Pokémon HOME or online play may refuse them.</li>
+    <li><b>Not tried in the game yet:</b> the edited saves have only been checked with PKHeX.</li>
+  </ul>
 
   <h3 id="checkpoint">Saves from Checkpoint (SD card)</h3>
   <p>If you back up your saves with <b>Checkpoint</b> on the console, ShinyForge can find them on the SD card. Click <b>Find in Checkpoint</b>, then choose where the card is:</p>
@@ -1316,6 +1337,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><th>Folder</th><th>What's in it</th></tr>
     <tr><td>Save files</td><td>The game's save - put it here (Game Info, the HOME folder, DexTracker and <b>Open in PKHeX</b> read it from here)</td></tr>
     <tr><td>Save backups</td><td>Copies taken from Checkpoint (<code>Checkpoint\&lt;backup&gt;</code>)</td></tr>
+    <tr><td>Edited saves</td><td>Scarlet/Violet: the copies <a href="#vivillon">Vivillon patterns</a> makes. ShinyForge never reads them as your own save</td></tr>
     <tr><td>HOME exports</td><td>Every Pokémon of the save as PKHeX files (<b>Export Pokémon + Game Info</b>)</td></tr>
     <tr><td>Received Pokémon</td><td>What players traded to the trade bot</td></tr>
     <tr><td>Inspected Pokémon</td><td>What the Pokémon inspector looked at and Extract Pokémon saved (reports in <code>Reports</code>)</td></tr>
@@ -1415,6 +1437,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     <tr><td>Partner Cap Pikachu QR codes</td><td>The Pokémon Company / Nintendo (official distribution), collected in Project Pokémon's Events Gallery</td><td>The four QR code pictures on the Ultra Sun / Ultra Moon Hunt tab (bundled)</td></tr>
     <tr><td>RoCs-PC</td><td>RoC and contributors</td><td>The trade bot's giveaway Pokémon (your own copy of the collection; nothing of it is bundled)</td></tr>
     <tr><td>PKHeX.Core</td><td>Kurt (kwsch) and the PKHeX contributors. GPL-3.0</td><td>Reading every save file, Pokémon data, Pokédex, evolution and location data; the Pokémon inspector's report and legality check</td></tr>
+    <tr><td>vivillon-pattern-change</td><td>matiasvelizb. AGPL-3.0</td><td>The PKHeX plugin the <a href="#vivillon">Vivillon patterns</a> window is based on (<a href="https://github.com/matiasvelizb/vivillon-pattern-change">matiasvelizb/vivillon-pattern-change</a>)</td></tr>
     <tr><td>.NET</td><td>Microsoft and the .NET Foundation. MIT</td><td>The application framework</td></tr>
     <tr><td>System.Management</td><td>Microsoft. MIT</td><td>Detecting devices and running programs</td></tr>
     <tr><td>DexTracker</td><td>TheNinjask (Tiago Bica). MIT</td><td>The Living Dex and Pokédex (bundled, built from <a href="https://github.com/TheNinjask/DexTracker">TheNinjask/DexTracker</a>)</td></tr>
@@ -1538,7 +1561,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
     "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks rescan sort order national",
-    "emulator mgba fulldex rom roms", "egg eggs hatch hatching nursery daycare breed breeding picnic basket masuda ditto", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
+    "emulator mgba fulldex rom roms", "vivillon scatterbug spewpa pattern patterns postcard go", "egg eggs hatch hatching nursery daycare breed breeding picnic basket masuda ditto", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
 

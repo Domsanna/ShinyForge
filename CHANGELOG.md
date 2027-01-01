@@ -2,6 +2,16 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.9.1
+
+### Added
+- **Vivillon patterns, for Scarlet/Violet.** A new button on the Saves tab. Choose which of the 19 patterns wild Scatterbug, Spewpa and Vivillon have, as if a postcard was just sent from Pokémon GO (it lasts about 24 hours). It can also add a living dex to your boxes: a Vivillon of every pattern, with Scatterbug and Spewpa too if you like, shiny or not.
+  - **Your own save is never changed.** ShinyForge makes an edited copy in the game's new **Edited saves** folder, ready to restore with Checkpoint or JKSV. The trackers and achievements don't read that folder.
+  - Only empty box slots are used. No room? Save the living dex as `.pk9` files instead.
+  - The Poké Ball pattern is the official 2014 gift: never shiny, and PKHeX marks it as missing a Pokémon HOME tracker, because only HOME can give it one.
+  - **Not tried in the game yet.** The edited saves were checked with PKHeX only. Keep a backup of your save.
+  - Based on [vivillon-pattern-change](https://github.com/matiasvelizb/vivillon-pattern-change), a PKHeX plugin by matiasvelizb.
+
 ## 3.9.0
 
 ### Added
