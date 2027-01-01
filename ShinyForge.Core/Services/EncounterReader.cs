@@ -107,8 +107,8 @@ public abstract class EncounterReader : IDisposable
 
     // Tandemaus / Dunsparce: the form they evolve into is fixed by the encryption constant when they are caught - divisible
     // by 100 = Maushold Family of Three / Three-Segment Dudunsparce (same rule as the ThreeFinder PKHeX plugin). Only games
-    // that store an encryption constant (Gen 6+); an overworld record without one (PID and EC both 0) is "unknown".
-    private static bool EcKnown(PKM pk) => pk.Format >= 6 && (pk.EncryptionConstant != 0 || pk.PID != 0);
+    // that store an encryption constant (Gen 6+); an overworld record without one (EC 0) is "unknown".
+    private static bool EcKnown(PKM pk) => pk.Format >= 6 && pk.EncryptionConstant != 0;
     private static bool EcRare(PKM pk) => pk.EncryptionConstant % 100 == 0;
     private static bool IsThreeForm(PKM pk) => FormName(pk).Contains("Three", StringComparison.OrdinalIgnoreCase);
 
@@ -207,9 +207,14 @@ public abstract class EncounterReader : IDisposable
         return d;
     }
 
-    /// <summary>The same Pokémon read twice gives the same key (to tell a new encounter from the last one).</summary>
-    public static string Key(EncounterSlot s) =>
-        $"{s.Where}|{s.Pokemon.Species}|{s.Pokemon.Form}|{s.Pokemon.PID:X8}|{s.Pokemon.EncryptionConstant:X8}|{s.Pokemon.IV_HP}.{s.Pokemon.IV_ATK}.{s.Pokemon.IV_DEF}.{s.Pokemon.IV_SPA}.{s.Pokemon.IV_SPD}.{s.Pokemon.IV_SPE}|{s.Pokemon.IsShiny}";
+    /// <summary>
+    /// The same Pokémon read twice gives the same key (to tell a new encounter from the last one). One walking on the map (Partial) has
+    /// no PID yet, and the one it's shown with is made up at every read: the game's own seed (in Extra) tells those apart. The number in
+    /// "On the map 3" is only its place in the list, which changes when another one leaves.
+    /// </summary>
+    public static string Key(EncounterSlot s) => s.Partial
+        ? $"{s.Where}|{s.Pokemon.Species}|{s.Pokemon.Form}|{s.Extra}|{s.Pokemon.IsShiny}"
+        : $"{s.Where.TrimEnd("0123456789 ".ToCharArray())}|{s.Pokemon.Species}|{s.Pokemon.Form}|{s.Pokemon.PID:X8}|{s.Pokemon.EncryptionConstant:X8}|{s.Pokemon.IV_HP}.{s.Pokemon.IV_ATK}.{s.Pokemon.IV_DEF}.{s.Pokemon.IV_SPA}.{s.Pokemon.IV_SPD}.{s.Pokemon.IV_SPE}|{s.Pokemon.IsShiny}";
 }
 
 // ====================================================================== Switch (sys-botbase)
@@ -495,7 +500,9 @@ internal sealed class SwitchEncounters : EncounterReader
     // ---- saving (the overworld lists are only current after a save)
     public override void SaveGame()
     {
-        using var pad = new SysBotSession(AppSettings.Current.SwitchIP, AppSettings.Current.SwitchPort);
+        // through the viewer's own connection: sys-botbase-cpp accepts a second one but never answers it, so the presses were lost
+        using var control = _bot.TakeController();
+        var pad = _bot;
         // the first press of a new connection only attaches the controller
         pad.Send("click LSTICK");
         Thread.Sleep(400);

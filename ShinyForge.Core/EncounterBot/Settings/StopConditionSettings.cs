@@ -29,8 +29,8 @@ namespace ShinyForge.EncounterBot
         [Category(StopConditions), Description("Maximum accepted IVs in the format HP/Atk/Def/SpA/SpD/Spe. Use \"x\" for unchecked IVs and \"/\" as a separator.")]
         public string TargetMaxIVs { get; set; } = "";
 
-        [Category(StopConditions), Description("Selects the shiny type to stop on.")]
-        public TargetShinyType ShinyTarget { get; set; } = TargetShinyType.DisableOption;
+        [Category(StopConditions), Description("Selects the shiny type to stop on. DisableOption = shiny or not doesn't matter: with no other condition set, the bot stops at the very first Pokémon.")]
+        public TargetShinyType ShinyTarget { get; set; } = TargetShinyType.AnyShiny;
 
         [Category(StopConditions), Description("Stop only on Pokémon that have a mark.")]
         public bool MarkOnly { get; set; } = false;
@@ -49,6 +49,12 @@ namespace ShinyForge.EncounterBot
 
         [Category(StopConditions), Description("If not empty, the provided string will be prepended to the result found log message to alert for whomever you specify. For Discord, use <@userIDnumber> to mention.")]
         public string MatchFoundEchoMention { get; set; } = string.Empty;
+
+        /// <summary>No condition is set at all, so the very first Pokémon counts as found.</summary>
+        internal bool MatchesEverything() =>
+            StopOnSpecies == Species.None && StopOnForm == null && TargetGender == TargetGenderType.Any && ShinyTarget == TargetShinyType.DisableOption &&
+            !MarkOnly && string.IsNullOrWhiteSpace(TargetNatures) &&
+            ReadTargetIVs(this, true).All(iv => iv <= 0) && ReadTargetIVs(this, false).All(iv => iv >= 31);
 
         public static bool EncounterFound<T>(T pk, int[] targetminIVs, int[] targetmaxIVs, StopConditionSettings settings, IReadOnlyList<string>? naturelist, IReadOnlyList<string>? marklist) where T : PKM
         {

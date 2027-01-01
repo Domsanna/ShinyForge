@@ -16,11 +16,12 @@ namespace ShinyForge.EncounterBot
 
         public static bool IsLegendaryOrMythical(PKM pk) => IsLegendaryOrMythical(pk.Species);
 
-        /// <summary>Copy of the Pokémon with its battle stats calculated (box-format data has no stats stored).</summary>
+        /// <summary>
+        /// Copy of the Pokémon with its battle stats calculated. The stats behind the Pokémon in memory aren't used: box-format data has
+        /// none, and a wild Pokémon in Sword / Shield has other data there (an Electrike logged 54,823 HP).
+        /// </summary>
         private static PKM WithStats(PKM pk)
         {
-            if (pk.Stat_HPMax != 0)
-                return pk;
             var c = pk.Clone();
             c.ResetPartyStats();
             return c;
@@ -31,7 +32,8 @@ namespace ShinyForge.EncounterBot
             var s = WithStats(pk);
             var species = SpeciesName.GetSpeciesName(pk.Species, (int)LanguageID.English);
             var shiny = !pk.IsShiny ? "No" : pk.ShinyXor == 0 ? "Square" : "Star";
-            var hp = pk.Stat_HPCurrent > 0 ? $"{pk.Stat_HPCurrent}/{s.Stat_HPMax}" : $"{s.Stat_HPMax}";
+            // the HP left is only known when the stats in memory are real ones
+            var hp = pk.Stat_HPMax == s.Stat_HPMax && pk.Stat_HPCurrent > 0 && pk.Stat_HPCurrent <= s.Stat_HPMax ? $"{pk.Stat_HPCurrent}/{s.Stat_HPMax}" : $"{s.Stat_HPMax}";
             var sb = new StringBuilder();
             sb.AppendLine($"{species}  Lv.{pk.CurrentLevel}  HP {hp}  Shiny: {shiny}{(IsLegendaryOrMythical(pk) ? "  (legendary/mythical)" : "")}");
             sb.AppendLine($"Nature: {(Nature)pk.Nature}   Ability: {pk.Ability} (slot {pk.AbilityNumber >> 1})   Hidden Power: {(MoveType)(pk.HPType + 1)} {pk.HPPower}");

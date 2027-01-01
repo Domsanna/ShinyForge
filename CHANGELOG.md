@@ -2,6 +2,20 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.9.3
+
+The first How To videos, and fixes for the problems found while filming them.
+
+### Added
+- **How To videos, a separate download (`ShinyForge-How-To-Videos.zip`).** 17 short narrated videos, each about one part of ShinyForge. Setting up: the tour, installing, a modded Switch, settings and the portable copy. Bots: the Sword and Shield encounter bot, Overworld scan, Max Lair, Partner Cap Pikachu and the Python bot. And stop targets, where to find a Pokémon, the encounter viewer, hunts and statistics, shiny clips, safety and fixing problems, FullDex and mGBA saves, and RoCs-PC Fixer. Videos about the other bots and features will follow.
+
+### Fixed
+- **Encounter bot: on a new installation it stopped at the very first Pokémon, shiny or not.** Its Shiny Target started on DisableOption, which means shiny or not doesn't matter. It starts on AnyShiny now. If your bot had no stop condition at all, ShinyForge changes this for you, once. Any other condition you set stays as it is. If you turn Shiny Target off yourself, the bot's log says that it will stop at the first Pokémon.
+- **Encounter viewer: Save & read the map didn't save with sys-botbase-cpp,** the version ShinyForge installs. The viewer pressed the buttons through a second connection, and sys-botbase-cpp only listens to one, so nothing happened and no error was shown.
+- **Encounter viewer: This session repeated the Pokémon walking on the map** every 2 seconds in Sword and Shield. Each one is listed once now, and the alert sound plays once for it too. In Scarlet and Violet, a Pokémon isn't listed again when its place in the map list changes.
+- **Encounter viewer: a Dunsparce walking on the map in Sword or Shield was called the rare Three-Segment one.** The game doesn't say that until the battle starts, so the viewer doesn't either.
+- **Encounter bot: wrong stats in the log.** Walking in the grass in Sword and Shield could log an Electrike with 54,823 HP. The stats are now calculated from the level, nature, IVs and EVs, in the bot's log and in `encounters.csv`. Shiny checks and IVs were always right.
+
 ## 3.9.2
 
 A check of the whole program: bugs fixed, code cleaned up, and every document compared with what ShinyForge really does.

@@ -12,6 +12,10 @@ namespace ShinyForge.EncounterBot
         [Browsable(false)]
         public override bool Shuffled => false;
 
+        /// <summary>Which of ShinyForge's one-time changes these settings have had (0 = saved before 3.9.3, or SysBot.exe's).</summary>
+        [Browsable(false)]
+        public int SettingsVersion { get; set; }
+
         [Category(FeatureToggle), Description("Method for detecting the overworld. Original method may not work consistently for some users, while ConsoleLanguageSpecific method requires your Switch console language.")]
         public ScreenDetectionMode ScreenDetection { get; set; } = ScreenDetectionMode.ConsoleLanguageSpecific;
 

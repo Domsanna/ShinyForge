@@ -43,6 +43,7 @@ if (args.Length > 2 && args[1] == "denslive") return await AntiqueDenLive.Run(ar
 if (tests.Contains("dens")) AntiqueDenTest.Run(Check);
 if (tests.Contains("raidmoves")) AntiqueDenTest.RaidMoves(Check);
 if (tests.Contains("livetracking")) LiveTrackingTest.Run(Check);
+if (tests.Contains("encounterfixes")) EncounterFixesTest.Run(Check);
 if (tests.Contains("opener")) AntiqueDenTest.Opener(Check);
 if (tests.Contains("swshrestart")) AntiqueDenTest.Restarts(Check);
 if (tests.Contains("alcremieboard")) EggTest.RunBoard(Check);

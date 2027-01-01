@@ -20,7 +20,7 @@ internal sealed class SysBotSession : IDisposable
 {
     private static readonly string[] AllButtons = { "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "HOME", "DUP", "DDOWN", "DLEFT", "DRIGHT" };
     private readonly SysBotLink _link;
-    private readonly bool _controller;
+    private bool _controller;
 
     /// <summary>
     /// Connects the way the settings say: USB (cable) or WiFi (<paramref name="host"/>:<paramref name="port"/>).
@@ -84,6 +84,26 @@ internal sealed class SysBotSession : IDisposable
         Send("setStick LEFT 0 0"); // attaches the new controller (the first input after attaching is lost)
         Thread.Sleep(1000);
         _link.TakePending();
+    }
+
+    /// <summary>Lets a read-only session press buttons until the result is disposed; then the virtual controller is let go again.</summary>
+    public IDisposable TakeController()
+    {
+        if (_controller) throw new InvalidOperationException("This sys-botbase session already has the controller.");
+        _controller = true;
+        try { ResetController(); }
+        catch { _controller = false; throw; }
+        return new Control(this);
+    }
+
+    private sealed class Control(SysBotSession bot) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (!bot._controller) return;
+            bot._controller = false;
+            bot.LetGo();
+        }
     }
 
     /// <summary>
@@ -283,9 +303,13 @@ internal sealed class SysBotSession : IDisposable
     /// <summary>Leaves no button held (R especially) and detaches the virtual controller cleanly.</summary>
     public void Dispose()
     {
-        if (_controller)
-            try { foreach (var b in AllButtons) Send("release " + b); Send("detachController"); Thread.Sleep(200); } catch { }
+        if (_controller) LetGo();
         _link.Dispose();
+    }
+
+    private void LetGo()
+    {
+        try { foreach (var b in AllButtons) Send("release " + b); Send("detachController"); Thread.Sleep(200); } catch { }
     }
 }
 

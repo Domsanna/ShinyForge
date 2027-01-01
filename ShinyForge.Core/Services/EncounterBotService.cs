@@ -96,9 +96,26 @@ public static class EncounterBotService
         {
             if (_config != null) return _config;
             _config = Load(ConfigPath) ?? ImportFromSysBot() ?? new PokeBotHubConfig();
+            Upgrade(_config);
             Normalize(_config);
             return _config;
         }
+    }
+
+    private const int SettingsVersion = 1;
+
+    /// <summary>
+    /// Until 3.9.2 a new installation's bot had no stop condition at all and stopped at the very first Pokémon, shiny or not. Settings
+    /// still like that look for any shiny now. Only once: whoever turns Shiny Target off afterwards keeps it off.
+    /// </summary>
+    internal static void Upgrade(PokeBotHubConfig c)
+    {
+        if (c.SettingsVersion < 1 && c.StopConditions.MatchesEverything())
+        {
+            c.StopConditions.ShinyTarget = TargetShinyType.AnyShiny;
+            AppPaths.Log("Encounter bot: no stop condition was set, so Shiny Target is now AnyShiny.");
+        }
+        c.SettingsVersion = SettingsVersion;
     }
 
     private static PokeBotHubConfig? Load(string path)
@@ -144,6 +161,7 @@ public static class EncounterBotService
     {
         Directory.CreateDirectory(Folder);
         Normalize(Config);
+        Config.SettingsVersion = SettingsVersion;
         SafeFile.WriteAllText(ConfigPath, JsonSerializer.Serialize(Config, Json));
     }
 
@@ -277,6 +295,8 @@ public static class EncounterBotService
         RunningGame = game;
         RunningRoutine = type;
         Say($"Starting {Describe(type)} for Pokémon {game.Title}.");
+        if (!IsBoxBot(type) && Config.StopConditions.MatchesEverything())
+            Say("No stop condition is set (Shiny Target is DisableOption), so the first Pokémon counts as found, shiny or not. For a shiny hunt, set Shiny Target to AnyShiny in Bot settings.");
         var watch = CancellationTokenSource.CreateLinkedTokenSource(token);   // ends the watchdog when the bot ends by itself, too
         var watching = watch.Token;
         _ = Task.Run(async () =>
