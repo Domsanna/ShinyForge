@@ -431,6 +431,9 @@ public static class RetroArchService
         return found;
     }
 
+    /// <summary>Save memory nothing was saved in yet (a game may mark a few bytes of it when it starts).</summary>
+    internal static bool IsBlank(string save) => !File.Exists(save) || File.ReadAllBytes(save).Count(b => b is not (0 or 0xFF)) < 16;
+
     /// <summary>
     /// Plays <paramref name="rom"/> with <paramref name="save"/>: backs the save up, hands it to RetroArch, waits until
     /// RetroArch closes and copies the game's progress back into the save.
@@ -479,6 +482,8 @@ public static class RetroArchService
         var check = CheckSave(game, srm);
         if (!check.Ok || check.Save == null)
         {
+            // a new game closed before its first save: the game only marked the empty save memory, nothing is lost or damaged
+            if (IsBlank(save) && IsBlank(srm)) return new(false, "The emulator closed - the game wasn't saved yet, so there's no progress to keep.");
             var keep = Backup(game, srm, "unreadable");
             AppPaths.Log($"Emulator: the save after playing isn't readable ({check.Message}) - kept at {keep}, the user's save untouched");
             return new(false, "The game's save after playing isn't one PKHeX can read, so your save file was left as it was. The emulator's copy is kept in: " + keep);

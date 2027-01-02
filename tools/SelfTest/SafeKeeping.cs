@@ -81,6 +81,11 @@ static class SafeKeepingTest
         check(said != null && File.ReadAllBytes(save).SequenceEqual(changed) && beside.Length == 1 &&
               File.ReadAllBytes(beside[0]).SequenceEqual(File.ReadAllBytes(blueDat).Take(0x8000)), "emulator: a save changed meanwhile is left alone, the emulator's progress is kept beside it");
         check(RetroArchService.RecoverUnsynced(red, srm, save) == null && File.ReadAllBytes(save).SequenceEqual(changed), "emulator: and it isn't copied over the save at the next Play");
+        var (fresh, marked) = (Path.Combine(dir, "new.sav"), Enumerable.Repeat((byte)0xFF, 0x8000).ToArray());
+        marked[0x1FFE] = marked[0x1FFF] = 0x5A;   // what Gold writes when it starts without a save
+        File.WriteAllBytes(fresh, marked);
+        check(RetroArchService.IsBlank(fresh) && RetroArchService.IsBlank(Path.Combine(dir, "none.sav")) && !RetroArchService.IsBlank(save),
+              "emulator: a new game closed before its first save isn't called damaged, and a real save is never taken for an empty one");
     }
 
     /// <summary>The Python hunter: a find is held at once, and a log that Excel has open doesn't stop the hunt.</summary>

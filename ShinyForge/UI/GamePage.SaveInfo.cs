@@ -37,7 +37,7 @@ public sealed partial class GamePage
         var info = new FancyButton("View Game Info", Skin.GlyphInfo, Skin.PanelHi);
         info.Click += async (_, _) =>
         {
-            var p = Path.Combine(_gs.GameFolder, "game info.txt");
+            var p = Path.Combine(GameFolders.For(_game), GameFolders.HomeExports, "game info.txt");   // where Export writes it
             if (File.Exists(p)) OsInfo.Open(p);
             else await Dialogs.Info(this, "Export first - the Game Info document is created together with the Pokémon HOME folder.", "Game Info");
         };

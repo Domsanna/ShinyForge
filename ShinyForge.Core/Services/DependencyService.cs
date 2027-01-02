@@ -911,6 +911,11 @@ public static class DependencyService
                 list.Add(new("3DS Capture", $"Installed {d.Version}, latest is {latest!.Value.Version}.",
                     p => Install3DSCapture(exe, latest.Value.Version, latest.Value.Url, p)));
         }
+        // the site asks every visitor to prove they're human, which a program can't and shouldn't: nothing is wrong on this PC
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            Note("3DS Capture", null, info: "Its website only opens in a web browser, so ShinyForge can't check for updates. Look at 3dscapture.com yourself now and then.");
+        }
         catch (Exception e) { CheckFailed("3DS Capture", e); }
         return list;
     }
