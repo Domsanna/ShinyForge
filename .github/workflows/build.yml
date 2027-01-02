@@ -45,7 +45,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   windows:
-    name: Windows (installer + portable + RoCs-PC Fixer)
+    name: Windows (installer + portable + RoCs-PC Fixer + Bad Egg Fixer)
     needs: version
     runs-on: windows-latest
     steps:
@@ -87,6 +87,7 @@ jobs:
             dist/ShinyForge-Setup.exe
             dist/ShinyForge-Portable.zip
             dist/RoCs-PC-Fixer.exe
+            dist/Bad-Egg-Fixer.exe
       - name: Sign with SignPath (needs approval in SignPath)
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/') }}
         uses: signpath/github-action-submit-signing-request@v1
@@ -107,6 +108,7 @@ jobs:
             dist/ShinyForge-Setup.exe
             dist/ShinyForge-Portable.zip
             dist/RoCs-PC-Fixer.exe
+            dist/Bad-Egg-Fixer.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
 

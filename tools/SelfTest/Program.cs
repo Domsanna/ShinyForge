@@ -3604,6 +3604,9 @@ if (tests.Contains("health"))
         Check(reportTitle.StartsWith(ErrorDoctor.ReportTitlePrefix) && ErrorDoctor.Sanitize(reportBody) == reportBody, "the report shown before sending has no personal details");
         Check(Uri.UnescapeDataString(ErrorDoctor.ReportUrl("title", "my own words")).EndsWith("&body=my own words"), "the browser gets the text the user approved");
         Check(ErrorDoctor.ReportUrl("title", new string('\n', 20000)).Length <= 7500, "a long report still fits in GitHub's link");
+        var (ideaTitle, ideaBody) = ErrorDoctor.PrepareSuggestion("  A timer for eggs\r\nFor Brilliant Diamond & Pearl\r\n");
+        Check(ideaTitle == "[Feature suggestion] A timer for eggs" && ideaBody == $"A timer for eggs\r\nFor Brilliant Diamond & Pearl\n\n_Sent from ShinyForge {AppInfo.Display}_",
+            "a feature suggestion has its first line as title, the typed text and the version, nothing else");
         Check(ErrorDoctor.ReportPrompt(crash, ErrorDoctor.Diagnose(crash), null).Contains("Nothing is sent until you press"), "the user confirms before anything opens");
     }
 

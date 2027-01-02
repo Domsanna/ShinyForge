@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Bad Egg Fixer: opens a Pokémon save file, finds the Bad Eggs in the party and the boxes, and restores or removes them.
+       A window of its own (it doesn't need ShinyForge). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Bad Egg Fixer</AssemblyName>
+    <RootNamespace>BadEggFixer</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Bad Egg Fixer</Product>
+    <Description>Finds and fixes Bad Eggs in Pokémon save files.</Description>
+    <ApplicationIcon>..\..\ShinyForge\Assets\ShinyForge.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- the same versions as ShinyForge -->
+  <ItemGroup>
+    <PackageReference Include="PKHeX.Core" Version="26.12.2" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <EmbeddedResource Include="..\..\ShinyForge\Assets\ShinyForge.png" LogicalName="icon.png" />
+  </ItemGroup>
+</Project>

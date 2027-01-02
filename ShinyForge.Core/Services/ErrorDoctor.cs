@@ -24,6 +24,8 @@ public sealed record Diagnosis(string Cause, IReadOnlyList<string> Steps, string
 public static class ErrorDoctor
 {
     public const string ReportTitlePrefix = "[Error report]";
+    /// <summary>The same for the "Suggest a feature" button.</summary>
+    public const string SuggestionTitlePrefix = "[Feature suggestion]";
     public static string IssuesLog => Path.Combine(AppPaths.DataDir, "issues.log");
 
     // ------------------------------------------------------------------ gameplay or not
@@ -380,6 +382,13 @@ public static class ErrorDoctor
     /// before <see cref="SendReport"/>.</summary>
     public static (string Title, string Body) PrepareReport(HealthItem i, Diagnosis d, string? fixResult) =>
         (ReportTitle(i), ReportBody(i, d, fixResult, logLines: 10));
+
+    /// <summary>A feature suggestion's title (its first line) and text: what the user typed, as they typed it, and ShinyForge's version.</summary>
+    public static (string Title, string Body) PrepareSuggestion(string text)
+    {
+        text = text.Trim();
+        return ($"{SuggestionTitlePrefix} {Shorten(text.Split('\n')[0].Trim(), 90)}", $"{text}\n\n_Sent from ShinyForge {AppInfo.Display}_");
+    }
 
     /// <summary>A link to GitHub's "new issue" form with this text; the end is cut when the link would be too long for GitHub.</summary>
     public static string ReportUrl(string title, string body)

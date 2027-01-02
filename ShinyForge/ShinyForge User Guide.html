@@ -256,7 +256,7 @@
     <li>Optional: open <b>Settings → Notifications</b> and add a Discord webhook or ntfy topic so your phone buzzes when a shiny appears. <b>Send a test notification</b> checks it works.</li>
   </ol>
   <figure class="shot"><img src="Guide images/games.webp" alt="The Games page" width="1320" height="920" loading="lazy"><figcaption><b>Games</b>: every game in one list, with filters and a search box. <b>BOT</b> marks the games ShinyForge can hunt automatically.</figcaption></figure>
-  <div class="callout tip"><strong>Tip</strong>Click <b>Guide</b> in the sidebar any time to open this page.</div>
+  <div class="callout tip"><strong>Tip</strong>Click <b>Guide</b> in the sidebar any time to open this page. Have an idea for ShinyForge? <a href="#suggest">Suggest a feature</a> is right under it.</div>
 </section>
 
 <!-- ============================================================ 4 -->
@@ -294,7 +294,7 @@
   <p>There's no Save button: every change is saved by itself a moment later, and the top of the page says when. A box you type in is saved when you click out of it or press Enter, so a half-typed folder or IP address is never used.</p>
   <figure class="shot"><img src="Guide images/settings-consoles.webp" alt="Settings, Consoles section" width="1320" height="920" loading="lazy"><figcaption><b>Settings</b>: the sections on the left, the chosen one on the right. Changes are saved by themselves.</figcaption></figure>
   <h3>Status bar</h3>
-  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.9.3</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
+  <p>The bottom bar shows what ShinyForge is doing. It also shows your version (e.g. <code>v3.10.0</code>), whether you're in <b>installed</b> or <b>portable</b> mode, and a <b>system check</b> light. Green means everything that's running works. Click it to open the system check (see <a href="#safety">Safety features</a>).</p>
   <h3>Banners</h3>
   <p>A coloured banner at the top tells you about anything that needs attention, like a missing program or a hunt that stopped. Each banner has a button that takes you to the fix.</p>
 </section>
@@ -1186,6 +1186,8 @@
     <div class="card"><b>Diagnosis and fixes</b><p>Click the status-bar light (or <b>Details</b> on Home), then select a problem: the system check shows what ShinyForge thinks went wrong and step-by-step solutions. When it can fix the problem itself (restart a hunt, test the Switch / 3DS connection, repair the data folder, move the overlay to a free port, trim its logs), a button with the fix appears - click it.</p></div>
     <div class="card"><b>Minor problems stay quiet</b><p>Problems that don't affect hunting or playing (stream overlay, shiny clips, recordings, collection tracker, backups, small background hiccups) don't pop up or make a sound. They're written to <code>issues.log</code> in the data folder. Tick <b>Show minor issues</b> to see them.</p></div>
     <div class="card"><b>Report to GitHub</b><p>If the fix didn't help, <b>Report to GitHub</b> opens a filled-in bug report for ShinyForge in your browser. It contains the problem, the diagnosis, the fix result, your version and the end of the log. Your user name, PC name, folders and IP / e-mail addresses are removed first. Nothing is sent until you press <b>Create</b> on GitHub (a free account is needed).</p></div>
+    <div class="card" id="suggest"><b>Suggest a feature</b><p>Click <b>Suggest a feature</b> in the sidebar, type your idea and press <b>Send to GitHub</b>. Only your text and ShinyForge's version are sent. Suggestions are public, so leave out personal details. If the GitHub CLI is signed in on your PC, it's posted from your GitHub account right away. Otherwise GitHub opens in your browser with the text filled in, and you press <b>Create</b> there (a free account is needed).</p></div>
+    <div class="card"><b>Bad Egg Fixer (separate download)</b><p>A Bad Egg in your party or boxes? Download <code>Bad-Egg-Fixer.exe</code> from <a href="https://github.com/Domsanna/ShinyForge/releases/latest">ShinyForge's releases page</a> and drop your save file on it. It restores the Pokémon where that's possible, removes what can't be saved and backs up your save first. It works from Ruby and Sapphire up to Legends: Z-A.</p></div>
     <div class="card"><b>Automatic backups</b><p>Before ShinyForge updates a spreadsheet or exports a save, it backs up the file (only if it changed). It keeps 20 save backups and 3 spreadsheet backups by default. Restore any of them from <b>Settings → Backups → See and restore backups</b>, which first backs up the current file too.</p></div>
     <div class="card"><b>Nothing risky by default</b><p>RNG manipulation and auto-catch are off until you turn them on. Your save files are only read, except the one you play in the Play tab. The bots never save your game, except <a href="#egg-boxes">Egg boxes</a>, where you can switch it off, <a href="#alcremie">Alcremie forms</a> and <a href="#antique-sinistea">Shiny Antique Sinistea</a>.</p></div>
   </div>
@@ -1217,7 +1219,7 @@
   </ul>
   <h3 id="updates">Updating ShinyForge</h3>
   <p><b>How To videos:</b> short narrated videos about ShinyForge's bots and features are on the <a href="https://github.com/Domsanna/ShinyForge/releases/latest">newest release's page</a>, in <code>ShinyForge-How-To-Videos.zip</code> (about 430 MB). Unzip it and open a video. More are added with later versions.</p>
-  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v3.9.3</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
+  <p>Versions are numbered <b>X.Y.Z</b>, shown at the bottom-right of the window, e.g. <code>v3.10.0</code>. <b>X</b> goes up for a rebuild of the whole program, <b>Y</b> for big updates and <b>Z</b> for patches and small fixes (the numbers after it start again at 0). So 2.1.0 is newer than 2.0.9. See what changed in each version on the <a href="https://github.com/Domsanna/ShinyForge/releases">releases page</a>.</p>
   <ul>
     <li>When ShinyForge starts, it checks the <a href="https://github.com/Domsanna/ShinyForge/releases">ShinyForge GitHub page</a> for a newer release. If there is one, a window shows <b>what's new</b> with these options:
       <ul>
@@ -1562,7 +1564,7 @@ python -m shinybot test IMG...     run the shiny detector on screenshots</code><
     "settings options preferences configure", "folder folders path location where files", "timer time hours", "achievement achievements trophy trophies",
     "statistics stats odds chance", "controller buttons input press", "usb cable wired", "wild grass encounter encounters", "reset resets soft",
     "catch catching ball balls", "rng manipulation frame", "event events mystery gift wonder card", "portable usb-stick stick", "inspector inspect legal legality hacked fake real", "extract extraction export dump", "openhome bank banks rescan sort order national",
-    "emulator mgba fulldex rom roms", "vivillon scatterbug spewpa pattern patterns postcard go", "egg eggs hatch hatching nursery daycare breed breeding picnic basket masuda ditto", "cheat cheats edizon tesla ultrahand", "slow lag fast speed"];
+    "emulator mgba fulldex rom roms", "vivillon scatterbug spewpa pattern patterns postcard go", "egg eggs hatch hatching nursery daycare breed breeding picnic basket masuda ditto", "cheat cheats edizon tesla ultrahand", "slow lag fast speed", "suggest suggestion suggestions idea ideas request feedback wish"];
   var syn = {};
   GROUPS.forEach(function (g) { var ws = g.split(" "); ws.forEach(function (w) { syn[stem(w)] = (syn[stem(w)] || []).concat(ws.map(stem)); }); });
 

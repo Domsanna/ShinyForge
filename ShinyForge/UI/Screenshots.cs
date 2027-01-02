@@ -32,6 +32,14 @@ public static class Screenshots
                 desktop.Shutdown();
                 return;
             }
+            // SHINYFORGE_SHOTS=guide: every picture with the sidebar in the user guide and the README, under its name there (portable copies with example data only; touches no console)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "guide" && AppPaths.IsPortable)
+            {
+                await GuideShots(main, dir, log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
             // SHINYFORGE_SHOTS=report: the window that shows an error report before it's sent, with a made-up error (sends nothing)
             if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "report")
             {
@@ -39,6 +47,15 @@ public static class Screenshots
                                           "The cursor didn't reach row 2, column 3\n\nRun log (last lines):\nReading box 1...");
                 var (title, body) = ErrorDoctor.PrepareReport(item, ErrorDoctor.Diagnose(item), null);
                 await Window(new ReportReviewWindow(title, body), Path.Combine(dir, "6_report.png"), log);
+                File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
+                desktop.Shutdown();
+                return;
+            }
+            // SHINYFORGE_SHOTS=suggest: Home with the sidebar, and the Suggest a feature window (sends nothing)
+            if (Environment.GetEnvironmentVariable("SHINYFORGE_SHOTS") == "suggest")
+            {
+                await Window(new SuggestWindow("A timer for Masuda method eggs\nFor Brilliant Diamond: show how long it takes on average."), Path.Combine(dir, "6_suggest.png"), log);
+                await Window(new SuggestWindow(), Path.Combine(dir, "6_suggest_empty.png"), log);
                 File.WriteAllLines(Path.Combine(dir, "screens.log"), log);
                 desktop.Shutdown();
                 return;
@@ -389,6 +406,94 @@ public static class Screenshots
         }
         s.Turbo = mine;
         s.Save();
+    }
+
+    /// <summary>The guide's pictures that show the sidebar. The Collection tab uses a demo OpenHome in Data\OpenHome demo, never the user's own.</summary>
+    private static async Task GuideShots(MainWindow main, string dir, List<string> log)
+    {
+        Task Take(string name) => Snap(main, Path.Combine(dir, name + ".png"), log);
+        async Task<GamePage> Open(string id, EncounterBot.PokeRoutineType? bot = null)
+        {
+            if (bot != null) AppSettings.Current.For(id).EncounterRoutine = bot.ToString()!;
+            main.ShowGames();   // (a game page that's already open would be shown again as it is, with its old bot)
+            await Settle(500);
+            main.OpenGame(GameCatalog.Get(id));
+            await Settle(2500);
+            return main.GetVisualDescendants().OfType<GamePage>().First();
+        }
+        async Task Tab(GamePage page, int tab, string name)
+        {
+            page.SelectTab(tab);
+            await Settle(1500);
+            await Take(name);
+        }
+        Services.OpenHome.OpenHomeBanks.TestDataDir = Path.Combine(AppPaths.DataDir, "OpenHome demo");
+        Services.OpenHome.OpenHomeBanks.IsOpen = () => false;
+        await Services.OpenHome.OpenHomeBanks.FillAsync(GameCatalog.Get("sw_shield"), log.Add);
+
+        // Home as on a PC with every program set up: the ones the demo copy doesn't have aren't listed (Tools & Updates looks again)
+        foreach (var d in DependencyService.All.Where(d => d.State == DepState.Missing)) d.State = DepState.Ok;
+        AppSettings.Current.RecentGames = new() { "sw_shield", "sw_violet", "3ds_umoon", "sw_frlg_lg" };
+        main.ShowHome();
+        await Settle(1500);
+        await Take("home");
+        main.ShowGames();
+        await Settle(2000);
+        await Take("games");
+        await Open("sw_frlg_lg");
+        await Take("hunt-frlg");
+        var moon = await Open("3ds_umoon");
+        await Take("hunt-3ds");
+        await Tab(moon, 4, "tab-console-tools-3ds");
+        await Open("sw_violet", EncounterBot.PokeRoutineType.SV_EggBot);
+        await Take("picnic-eggs");
+        await Open("sw_violet", EncounterBot.PokeRoutineType.SV_MiniorBot);
+        await Take("shiny-minior");
+        await Open("sw_shield", EncounterBot.PokeRoutineType.SWSH_EggBot);
+        await Take("egg-boxes");
+        await Open("sw_shield", EncounterBot.PokeRoutineType.SWSH_AntiqueDen);
+        await Take("antique-sinistea");
+        AppSettings.Current.For("sw_shield").EncounterRoutine = "";
+        var shield = await Open("sw_shield");
+        await Take("hunt-encounter-bot");
+        await Tab(shield, 1, "tab-record");
+        await Tab(shield, 2, "tab-collection");
+        await Tab(shield, 3, "tab-saves");
+        await Tab(shield, 4, "tab-console-tools");
+        main.ShowGames();
+        await Settle(500);
+        main.Navigate(() => new GamePage(GameCatalog.Home), "Pokémon HOME");
+        await Settle(2000);
+        await Take("pokemon-home-page");
+        main.ShowHunts();
+        await Settle(2000);
+        await Take("hunts");
+        main.ShowAchievements();
+        await Settle(2000);
+        await Take("achievements");
+        main.ShowAchievements("nds_black");
+        await Settle(2000);
+        await Take("retroachievements");
+        main.ShowTurbo();
+        await Settle(1000);
+        await Take("turbo");
+        main.ShowTools();
+        await Settle(2500);
+        await Take("tools");
+        main.ShowSettings();
+        await Settle(1000);
+        var settings = main.GetVisualDescendants().OfType<SettingsPage>().First();
+        foreach (var (section, name) in new[] { (0, "settings-consoles"), (4, "settings-notifications"), (8, "settings-stream") })
+        {
+            settings.Select(section);
+            await Settle(800);
+            await Take(name);
+        }
+        settings.Select(0);
+        main.ShowHome();
+        main.ShowHealth();
+        await Settle(1500);
+        await Take("system-check");
     }
 
     private static async Task Settle(int ms)

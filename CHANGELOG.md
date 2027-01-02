@@ -2,6 +2,17 @@
 
 All notable changes to ShinyForge. Versions are `X.Y.Z`: `X` for a rebuild, `Y` for big updates, `Z` for patches and small fixes. Up to 1.0.15 the last number was the build number (the count of git commits), so older entries say "build N" = version 1.0.N.
 
+## 3.10.0
+
+Two new features: a tool that repairs Bad Eggs in your save, and a button to suggest what ShinyForge should do next.
+
+### Added
+- **Bad Egg Fixer, a separate download (`Bad-Egg-Fixer.exe`).** Drop a Pokémon save file on it, from Ruby and Sapphire up to Legends: Z-A, and it lists every Bad Egg in the party and the boxes with what's wrong. Where the Pokémon's data is still there, it's restored. What can't be saved is removed, and empty slots the game shows as Bad Eggs are cleaned up. You choose for each one, your save is backed up first, and it doesn't need ShinyForge.
+- **Suggest a feature.** A button in the sidebar, under Guide. Type your idea and press **Send to GitHub**. Only your text and ShinyForge's version are sent, and suggestions are public. If the GitHub CLI is signed in on your PC it's posted right away. Otherwise GitHub opens in your browser with the text filled in, and you press **Create** there.
+
+### Changed
+- **New pictures in the guide and the README.** Every picture that shows the sidebar was taken again, with the new button.
+
 ## 3.9.3
 
 The first How To videos, and fixes for the problems found while filming them.

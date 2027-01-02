@@ -74,6 +74,7 @@ Get the newest version from **[Releases](https://github.com/Domsanna/ShinyForge/
 - **`ShinyForge-Setup.exe`**: the installer, one file, no admin rights needed.
 - **`ShinyForge-Portable.zip`**: unzip and run. Everything stays in its folder, so it works from a USB drive.
 - **`RoCs-PC-Fixer.exe`** (optional, doesn't need ShinyForge): makes the illegal Pokémon in your [RoCs-PC](https://github.com/ReignOfComputer/RoCs-PC) collection legal where that's possible, and lists what the others need. Your originals are backed up first, and you can undo it. [How it works](tools/RocsPcFixer/README.md).
+- **`Bad-Egg-Fixer.exe`** (optional, doesn't need ShinyForge): drop a Pokémon save file on it and it finds the Bad Eggs in the party and the boxes. It restores the Pokémon where that's possible and removes what can't be saved. Your save is backed up first. [How it works](tools/BadEggFixer/README.md).
 - **`ShinyForge-How-To-Videos.zip`** (optional): 20 short narrated videos about setting up ShinyForge, several of the bots and other features. More are being made, and each release has the newest set.
 
 ShinyForge checks this page for new versions when it starts. You can also check from **Tools & Updates**. Updates download only the program files (about 130 MB), and your settings, spreadsheets and saves are kept. See the [changelog](CHANGELOG.md).
@@ -122,7 +123,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Inno Setup 6
 ```powershell
 git clone --recurse-submodules https://github.com/Domsanna/ShinyForge.git
 cd ShinyForge
-.\build.ps1        # → dist\ShinyForge-Setup.exe, dist\ShinyForge-Portable.zip, dist\RoCs-PC-Fixer.exe, dist\SHA256SUMS.txt
+.\build.ps1        # → dist\ShinyForge-Setup.exe, dist\ShinyForge-Portable.zip, dist\RoCs-PC-Fixer.exe, dist\Bad-Egg-Fixer.exe, dist\SHA256SUMS.txt
 ```
 
 **Releases are built by GitHub Actions** ([`.github/workflows/build.yml`](.github/workflows/build.yml)) with the same
@@ -145,6 +146,7 @@ Or double-click `Install tools and build.bat`, which installs the SDK and Inno S
 | `installer/` | Inno Setup script |
 | `tools/SelfTest/` | Test harness: `dotnet run -- <workdir> ui homeplan checkpoint inputredirection health features ...` |
 | `tools/RocsPcFixer/` | The RoCs-PC Fixer, a program of its own ([README](tools/RocsPcFixer/README.md)) |
+| `tools/BadEggFixer/` | The Bad Egg Fixer, a program of its own ([README](tools/BadEggFixer/README.md)); `tools/BadEggFixer.Test/` checks it on real saves |
 | `tools/SwitchProbe/` | Developer tool for finding memory offsets in Switch games ([README](tools/SwitchProbe/README.md)) |
 | `ThreeDS/` | ShinyForge Link, the 3DS module, and its launcher. `tools/build-3ds.sh` builds them into `ShinyForge/Assets/ThreeDS` |
 | `events/` | Event cards every user's trade bot gets ([README](events/README.md)) |

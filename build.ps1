@@ -70,6 +70,15 @@ if ($LASTEXITCODE -ne 0) { throw "RoCs-PC Fixer publish failed" }
 Move-Item (Join-Path $fixer "RoCs-PC Fixer.exe") (Join-Path $dist "RoCs-PC-Fixer.exe")
 Remove-Item $fixer -Recurse -Force
 
+# Bad Egg Fixer (tools\BadEggFixer): the same kind of download, with a window.
+$eggs = Join-Path $dist "BadEggFixer"
+& $dotnet publish (Join-Path $root "tools\BadEggFixer\BadEggFixer.csproj") -c Release -r win-x64 --self-contained true `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=none -p:ContinuousIntegrationBuild=$onCi -o $eggs -nologo -v q
+if ($LASTEXITCODE -ne 0) { throw "Bad Egg Fixer publish failed" }
+Move-Item (Join-Path $eggs "Bad Egg Fixer.exe") (Join-Path $dist "Bad-Egg-Fixer.exe")
+Remove-Item $eggs -Recurse -Force
+
 # Checksums of the downloads, so anyone can check a file is exactly what this build made.
 Get-ChildItem $dist -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
     "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
